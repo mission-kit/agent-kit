@@ -246,7 +246,7 @@ describe("classifyInstall", () => {
     expect(
       classifyInstall({ ...base, origin: null, cliPackageName: "@dadado/agent-kit-cli", git: wt }),
     ).toBe("factory");
-    expect(classifyInstall({ ...base, cliPackageName: "@missionkit/mission-cli" })).toBe("factory");
+    expect(classifyInstall({ ...base, cliPackageName: "@missionkit/agent-kit" })).toBe("factory");
   });
 });
 

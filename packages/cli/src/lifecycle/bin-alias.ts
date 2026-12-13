@@ -8,7 +8,7 @@ import path from "node:path";
  * shape in English and names the new package.
  */
 export const AGENT_KIT_ALIAS_DEPRECATION =
-  "agent-kit is deprecated: renamed to Mission Kit CLI (@missionkit/mission-cli). Run: npx missionkit (this alias is removed in 7.0).";
+  "agent-kit is deprecated: renamed to Mission Kit CLI (@missionkit/agent-kit). Run: npx missionkit (this alias is removed in 7.0).";
 
 /** True when the process was started through the `agent-kit` bin alias (not `missionkit`). */
 export function isAgentKitAliasInvocation(argv1: string | undefined): boolean {

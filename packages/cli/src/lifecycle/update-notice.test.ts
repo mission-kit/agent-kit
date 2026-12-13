@@ -16,7 +16,7 @@ import {
 
 const NOW = new Date("2026-11-26T12:00:00.000Z");
 
-/** Stub npm: `@dadado/agent-kit-cli` answers `version`, `@missionkit/mission-cli` 404s (unpublished until the r2 operator window). */
+/** Stub npm: `@dadado/agent-kit-cli` answers `version`, `@missionkit/agent-kit` 404s (unpublished until the r2 operator window). */
 function npmStub(version: string | null): NpmFetch & ReturnType<typeof vi.fn> {
   return vi.fn(async (url: string) => {
     if (version && url.includes("@dadado%2Fagent-kit-cli")) {

@@ -26,7 +26,7 @@ describe("agent-kit bin alias deprecation (Mission Kit rename r2, decision 2)", 
   });
 
   it("names the new package and the removal version (decision 8 shape)", () => {
-    expect(AGENT_KIT_ALIAS_DEPRECATION).toContain("@missionkit/mission-cli");
+    expect(AGENT_KIT_ALIAS_DEPRECATION).toContain("@missionkit/agent-kit");
     expect(AGENT_KIT_ALIAS_DEPRECATION).toContain("npx missionkit");
     expect(AGENT_KIT_ALIAS_DEPRECATION).toContain("7.0");
   });

@@ -106,7 +106,7 @@ describe("assessNodeManager", () => {
     expect(result.detail).not.toContain(HOME);
   });
 
-  it("mise: missionkit binary gets the @missionkit/mission-cli entry", () => {
+  it("mise: missionkit binary gets the @missionkit/agent-kit entry", () => {
     const result = assessNodeManager({
       binPath: `${HOME}/.local/share/mise/installs/node/26.8.2/bin/missionkit`,
       binRealPath: null,
@@ -114,7 +114,7 @@ describe("assessNodeManager", () => {
       platform: "linux",
       homeDir: HOME,
     });
-    expect(result.fix).toBe(miseToolEntry("@missionkit/mission-cli"));
+    expect(result.fix).toBe(miseToolEntry("@missionkit/agent-kit"));
   });
 
   it("nvm: reinstall-packages-from the old version, plus the fixed-prefix alternative", () => {
@@ -222,9 +222,9 @@ describe("assessGlobalCli", () => {
   it("the renamed package can be the newest", () => {
     const result = assessGlobalCli({
       ...base,
-      latest: { packageName: "@missionkit/mission-cli", version: "7.0.0" },
+      latest: { packageName: "@missionkit/agent-kit", version: "7.0.0" },
     });
-    expect(result.fix).toBe("npm i -g @missionkit/mission-cli@7.0.0");
+    expect(result.fix).toBe("npm i -g @missionkit/agent-kit@7.0.0");
   });
 
   it("current or ahead is ok", () => {
@@ -408,7 +408,7 @@ describe("helpers", () => {
 
   it("packageForBin maps both binaries", () => {
     expect(packageForBin("agent-kit")).toBe("@dadado/agent-kit-cli");
-    expect(packageForBin("missionkit.cmd")).toBe("@missionkit/mission-cli");
+    expect(packageForBin("missionkit.cmd")).toBe("@missionkit/agent-kit");
   });
 
   it("homeRelative handles both separators", () => {
