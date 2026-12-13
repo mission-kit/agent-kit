@@ -193,12 +193,12 @@ export const NPM_CLI_LATEST_URL = "https://registry.npmjs.org/@dadado%2Fagent-ki
  * Every npm name this CLI ships (or will ship) under, with its binary. The
  * Mission Kit rename (plan `missionkit-rename-2026-11-22` r2) owns the package
  * itself; checks accept both names until then. The renamed name is
- * `@missionkit/mission-cli` (ADR 2026-11-26 decision 13); it replaces the
- * never-published `@missionkit/cli` (decision 11) added by #1604.
+ * `@missionkit/agent-kit` (plan decision 14, 2026-12-13, replacing decision 13's
+ * `@missionkit/mission-cli`); neither it nor `@missionkit/cli` (decision 11) was published.
  */
 export const CLI_NPM_PACKAGES = [
   { name: "@dadado/agent-kit-cli", bin: "agent-kit" },
-  { name: "@missionkit/mission-cli", bin: "missionkit" },
+  { name: "@missionkit/agent-kit", bin: "missionkit" },
 ] as const;
 
 export type CliNpmPackageName = (typeof CLI_NPM_PACKAGES)[number]["name"];

@@ -39,10 +39,10 @@ export const KIT_PACKAGE_SPEC = "@dadado/agent-kit-cli";
 
 /**
  * Renamed npm name of this CLI (Mission Kit rename, plan `missionkit-rename-2026-11-22`
- * r2, ADR 2026-11-26 decision 13, 2026-12-01). `@missionkit/cli` (decision 11) was
- * never published and is replaced by this name everywhere.
+ * r2, plan decision 14, 2026-12-13). It replaces `@missionkit/mission-cli` (decision 13)
+ * and `@missionkit/cli` (decision 11), neither of which was published.
  */
-export const KIT_PACKAGE_SPEC_RENAMED = "@missionkit/mission-cli";
+export const KIT_PACKAGE_SPEC_RENAMED = "@missionkit/agent-kit";
 
 /** Both npm names this CLI ships under (legacy first). Upgrade messages name the package that holds `latest`. */
 export const KIT_PACKAGE_SPECS: readonly [string, string] = [

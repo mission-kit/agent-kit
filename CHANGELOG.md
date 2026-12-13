@@ -10,6 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.31.1] - 2026-12-13
+
+### Fixed
+
+- The `agent-kit` alias notice named a package that will not exist (`@missionkit/mission-cli`). It now names `@missionkit/agent-kit`, the CLI's future npm name, and so do the update check and the install hints that look for the renamed package. 6.31.0 printed the wrong name on every command run through `agent-kit`, including `npx @dadado/agent-kit-cli`.
+
 ## [6.31.0] - 2026-12-13
 
 ### Added
