@@ -30,8 +30,25 @@ export const KIT_VERSION = PACKAGE_METADATA.version;
 /** Name of the npm package this CLI was installed from (its own package.json). */
 export const KIT_PACKAGE_NAME = PACKAGE_METADATA.name;
 
-/** npm spec of this CLI, used when telling an operator to upgrade the binary. */
+/**
+ * npm spec of this CLI, used when telling an operator to upgrade the binary.
+ * Stays the legacy published name until the r2 operator window (first staged
+ * publish + Trusted Publisher of the renamed package); checks accept both names.
+ */
 export const KIT_PACKAGE_SPEC = "@dadado/agent-kit-cli";
+
+/**
+ * Renamed npm name of this CLI (Mission Kit rename, plan `missionkit-rename-2026-11-22`
+ * r2, ADR 2026-11-26 decision 13, 2026-12-01). `@missionkit/cli` (decision 11) was
+ * never published and is replaced by this name everywhere.
+ */
+export const KIT_PACKAGE_SPEC_RENAMED = "@missionkit/mission-cli";
+
+/** Both npm names this CLI ships under (legacy first). Upgrade messages name the package that holds `latest`. */
+export const KIT_PACKAGE_SPECS: readonly [string, string] = [
+  KIT_PACKAGE_SPEC,
+  KIT_PACKAGE_SPEC_RENAMED,
+];
 
 /** Pin a publish to this exact version. Unpinned specs reuse a stale npx/global bin. */
 export function pinnedCliSpec(version: string = KIT_VERSION): string {

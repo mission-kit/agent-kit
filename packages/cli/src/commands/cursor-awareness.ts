@@ -5,7 +5,7 @@ import { logger } from "../utils/logger.js";
 export const cursorAwarenessCommand = defineCommand({
   meta: {
     name: "cursor-awareness",
-    description: "Opt-in advisory: Cursor changelog vs native-audit gaps (never apply).",
+    description: "Opt-in advisory: Grok Build releases vs native-audit gaps (never apply).",
   },
   args: {
     cwd: {
@@ -35,7 +35,7 @@ export const cursorAwarenessCommand = defineCommand({
     },
     offline: {
       type: "boolean",
-      description: "Skip changelog network fetch; inventory-only advisory",
+      description: "Skip the Grok Build version and release-notes fetch; inventory-only advisory",
       default: false,
     },
   },

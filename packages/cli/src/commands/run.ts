@@ -1,8 +1,9 @@
+import type { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import { defineCommand } from "citty";
 import { shouldUseLiveTui, withLiveTui } from "../mission-control/live-run.js";
-import type { AgentBackend, SpawnInfo } from "../plan-loop/backends.js";
+import type { AgentBackend, SpawnInfo, VersionFn } from "../plan-loop/backends.js";
 import { getBackend } from "../plan-loop/backends.js";
 import type { WhichFn } from "../plan-loop/detect.js";
 import { detectAgentBackend, listDetectBackendIds } from "../plan-loop/detect.js";
@@ -13,6 +14,7 @@ import {
   normalizeSlashName,
   promoteBlockedMessage,
   readCommandFile,
+  readDispatchStop,
   resolveOperatorNote,
   runHeadlessDispatch,
   unknownSlashMessage,
@@ -48,6 +50,7 @@ import {
 } from "../plan-loop/queue-lease.js";
 import { REVIEW_PACK_SLASH, runReviewJob } from "../plan-loop/review-job.js";
 import { type DriverRunOptions, type RunRolesOptions, runPlanLoop } from "../plan-loop/run-loop.js";
+import { dispatchStopLabel, formatDispatchStop } from "../plan-loop/usage-limit.js";
 import { logger } from "../utils/logger.js";
 import { negatedFlag } from "./negated-flag.js";
 
@@ -80,11 +83,15 @@ export interface ExecuteRunInput {
    */
   note?: string;
   whichFn?: WhichFn;
+  /** Test seam: replacement for `node:child_process` spawn (dispatch paths). */
+  spawnFn?: typeof spawn;
+  /** Test seam: `claude --version` reader (claude dispatch only). */
+  versionFn?: VersionFn;
   /** Test seam: queue lease clock, liveness and host (run-plan-all only). */
   lease?: QueueLeaseEnv;
 }
 
-/** The only slash whose dispatch has a driver mode (driver protocol 1.5.0). */
+/** The only slash whose dispatch has a driver mode (driver protocol 1.7.0). */
 export const DRIVER_DISPATCH_SLASH = "run-plan-all";
 
 export interface ExecuteRunResult {
@@ -224,6 +231,8 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
       events: input.events,
       ...(input.note !== undefined ? { note: input.note } : {}),
       whichFn: input.whichFn,
+      ...(input.spawnFn ? { spawnFn: input.spawnFn } : {}),
+      ...(input.versionFn ? { versionFn: input.versionFn } : {}),
       ...(input.lease ? { lease: input.lease } : {}),
     });
     return { exitCode };
@@ -407,13 +416,18 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
       model,
       logPath,
       ...(dispatchEnv ? { env: dispatchEnv } : {}),
+      ...(input.spawnFn ? { spawnFn: input.spawnFn } : {}),
+      ...(input.versionFn ? { versionFn: input.versionFn } : {}),
     };
     const spawned = (info: SpawnInfo) => lease?.setAgent(info.pid);
-    const result = live
+    // How the session ended is read from its log after the child exits
+    // (usage limit, or a non-zero exit with no limit); the live view shows
+    // it as a stopped phase before teardown.
+    const { result, stop } = live
       ? await withLiveTui(
           { root, backend: detected.id, logPath, noHitl: input.noHitl === true },
-          (seams) =>
-            runHeadlessDispatch({
+          async (seams) => {
+            const ran = await runHeadlessDispatch({
               ...dispatch,
               hitl: { ...seams.hitl, checkIn },
               render: seams.render,
@@ -422,14 +436,28 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
                 seams.onSpawn(info);
               },
               log: seams.log,
-            }),
+            });
+            const ended = await readDispatchStop({ backendId: detected.id, logPath, result: ran });
+            if (ended) {
+              seams.stopped({
+                label: dispatchStopLabel(ended),
+                ...(ended.kind === "usage-limit" ? { limitLine: ended.limit.detail } : {}),
+              });
+            }
+            return { result: ran, stop: ended };
+          },
         )
       : await runHeadlessDispatch({
           ...dispatch,
           hitl: { policy: input.noHitl ? "off" : "prompt", checkIn },
           onSpawn: spawned,
-        });
+        }).then(async (ran) => ({
+          result: ran,
+          stop: await readDispatchStop({ backendId: detected.id, logPath, result: ran }),
+        }));
     for (const line of formatHitlSummary(result.hitl)) console.log(line);
+    // After the live view's teardown, never inside the frame. Exit code unchanged.
+    if (stop) console.log(formatDispatchStop(detected.id, stop, path.relative(root, logPath)));
     const exitCode = hitlExitCode(result.exitCode, result.hitl);
     if (input.landOnGate) {
       await landDispatchOutcome({
@@ -630,7 +658,7 @@ export const runPlanAllCommand = defineCommand({
     events: {
       type: "string" as const,
       description:
-        "Driver mode for apps: `ndjson` writes only NDJSON events to stdout and reads HITL answers as JSON lines on stdin (no TTY needed; driver protocol 1.5.0, see docs/driver-events-protocol.md)",
+        "Driver mode for apps: `ndjson` writes only NDJSON events to stdout and reads HITL answers as JSON lines on stdin (no TTY needed; driver protocol 1.7.0, see docs/driver-events-protocol.md)",
       default: "",
     },
     note: {

@@ -19,7 +19,7 @@ const execFileAsync = promisify(execFile);
 /** Origin URL markers of the kit's own repository (factory, ADR 2026-07-31). */
 const FACTORY_REMOTE_MARKERS = ["agent-kit-dev"];
 /** CLI package names whose presence under `packages/cli` marks a kit checkout. */
-const FACTORY_CLI_PACKAGES = new Set(["@dadado/agent-kit-cli", "@missionkit/cli"]);
+const FACTORY_CLI_PACKAGES = new Set(["@dadado/agent-kit-cli", "@missionkit/mission-cli"]);
 /** Path segments that mark a test fixture rather than a repository. */
 const FIXTURE_SEGMENTS = new Set([
   "fixtures",

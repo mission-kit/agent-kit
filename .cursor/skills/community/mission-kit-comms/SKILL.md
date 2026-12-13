@@ -37,6 +37,8 @@ Forbidden in drafts: full autonomy without HITL; Cursor Marketplace "listed" unl
 3. Skip or cancel = do not post.
 4. Secrets stay out of git. Env names: `docs/comms-publish-pipeline.md`.
 
+Release posts are a separate factory flow: once a release is public, the thread is written from `docs/comms-templates/release.md`, the operator answers one Ask (`Post` / `Edit` / `Skip`) and publishes each post from a compose link (`docs/comms-publish-pipeline.md`, Release posts). Nothing posts on its own, and this skill never posts.
+
 ## Per-channel checklist
 
 Copy the channel row, then tick before Ask.
@@ -71,7 +73,7 @@ Copy the channel row, then tick before Ask.
 
 ### GitHub Discussions
 
-- [ ] Do not post; Discussions is not enabled (`.github/SUPPORT.md`)
+- [ ] Questions are answered in Discussions Q&A (`.github/SUPPORT.md`); an announcement or promotional post there still needs Ask
 
 ## Output
 

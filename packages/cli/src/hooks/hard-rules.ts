@@ -42,14 +42,14 @@ Installed **v{installed}**; latest public **v{latest}**.
 
 This is an advisory only (no files were changed). To apply, run \`/update\` and confirm via Ask questions. Bare \`agent-kit update\` is an explicit operator invoke, not a background job.`;
 
-export const CURSOR_AWARENESS_NUDGE = `## Cursor product-update awareness
+export const CURSOR_AWARENESS_NUDGE = `## Grok Build update awareness
 
-Advisory gaps vs \`docs/cursor-native-audit.md\` (check-only; no apply; no Field Reports).
+A newer Grok Build release than the stored baseline, with advisory gaps vs \`docs/cursor-native-audit.md\` (check-only; no apply; no Field Reports).
 
 Run \`/cursor-update-awareness\` (or \`agent-kit cursor-awareness --check\`) and confirm routing via Ask → \`/backlog-add\` or \`/dogfood\`.`;
 
 export const PUBLIC_INBOUND_NUDGE = `## Public inbound radar
 
-Open issues or pull requests on the public mirror \`agent-kit-startup/agent-kit\` (\`mission-kit/cli\` after the mission-kit rename; inspect-only; no merge/close).
+Open issues or pull requests on the public mirror \`mission-kit/agent-kit\` (formerly \`agent-kit-startup/agent-kit\`; \`mission-kit/cli\` after the planned rename; inspect-only; no merge/close).
 
 Run \`/public-inbound-radar\` (or \`agent-kit public-inbound-radar --json\`) and confirm routing via Ask → \`/backlog-add\`, Memory WRITE, \`/dogfood\`, \`/public-issue-triage\`, or Dismiss. Dependabot is one batch.`;

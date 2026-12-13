@@ -23,6 +23,11 @@
  *   part.
  * - any other `result.usage` with `input_tokens` / `output_tokens` (claude
  *   shape without `modelUsage`) is one turn: reports for a session add up.
+ * - grok (Grok Build stream-json): `result.usage` in camelCase,
+ *   `inputTokens` (uncached), `cacheReadTokens`, `cacheWriteTokens`,
+ *   `outputTokens`. One `result` per `grok -p` run, so it is one turn. Input
+ *   = `inputTokens + cacheReadTokens + cacheWriteTokens`; cached =
+ *   `cacheReadTokens`.
  *
  * Node built-ins only (thin-deps ADRs 2026-08-27, 2026-09-05).
  */
@@ -85,6 +90,16 @@ export function readResultUsage(event: Rec): ResultUsage | null {
   if (models) return { usage: models, cumulative: true };
   const u = event.usage;
   if (!isRecord(u)) return null;
+  const grokIn = count(u.inputTokens);
+  const grokOut = count(u.outputTokens);
+  if (grokIn !== undefined || grokOut !== undefined) {
+    const read = count(u.cacheReadTokens);
+    const write = count(u.cacheWriteTokens) ?? 0;
+    return {
+      usage: make((grokIn ?? 0) + (read ?? 0) + write, read ?? null, grokOut ?? 0),
+      cumulative: false,
+    };
+  }
   const i = count(u.input_tokens);
   const o = count(u.output_tokens);
   if (i === undefined && o === undefined) return null;

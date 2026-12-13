@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { access } from "node:fs/promises";
 import path from "node:path";
@@ -28,7 +28,14 @@ import { createStreamRenderer, type StreamSink } from "./stream-render.js";
 import { UsageTally } from "./token-usage.js";
 import { VENDOR_CLI_PINS, vendorVersionStatus } from "./vendor-cli-pins.js";
 
-export type BackendId = "cursor-agent" | "claude" | "codex" | "cursor-acp" | "openrouter" | "local";
+export type BackendId =
+  | "cursor-agent"
+  | "claude"
+  | "codex"
+  | "cursor-acp"
+  | "openrouter"
+  | "local"
+  | "grok";
 
 /** Test seam: `claude --version` reader (default: execFileSync). Null = unknown. */
 export type VersionFn = (bin: string) => string | null;
@@ -51,6 +58,8 @@ export interface BackendRunOptions {
   log?: (line: string) => void;
   /** Test seam: `claude --version` reader (claude backend only). */
   versionFn?: VersionFn;
+  /** Test seam: Grok Build folder-trust reader (grok backend only). */
+  grokTrustFn?: GrokTrustFn;
   /**
    * HITL relay policy for this run. Absent = prompt the operator on a TTY
    * (a gate on a non-TTY stdin stops the run, never a default answer).
@@ -493,10 +502,11 @@ export function claudeRunCaps(env: NodeJS.ProcessEnv): { caps: ClaudeRunCaps; in
 /**
  * Vendor credentials a child may inherit from the operator's environment,
  * redacted by every backend whether or not that backend reads them (a tick
- * can print its environment): Claude subscription token, Cursor and OpenAI /
- * Codex keys. The kit never reads or stores these values; it only elides
- * them from the console echo, the tick log, driver events and error strings
- * (vendor terms posture: the kit never handles vendor credentials).
+ * can print its environment): Claude subscription token, Cursor, OpenAI /
+ * Codex and xAI (Grok Build) keys. The kit never reads or stores these
+ * values; it only elides them from the console echo, the tick log, driver
+ * events and error strings (vendor terms posture: the kit never handles
+ * vendor credentials).
  */
 export const VENDOR_SECRET_ENV = [
   "CLAUDE_CODE_OAUTH_TOKEN",
@@ -505,6 +515,7 @@ export const VENDOR_SECRET_ENV = [
   "OPENAI_API_KEY",
   "CODEX_API_KEY",
   "CODEX_ACCESS_TOKEN",
+  "XAI_API_KEY",
 ] as const;
 
 /**
@@ -1018,6 +1029,217 @@ export const cursorAgentBackend: AgentBackend = {
   },
 };
 
+/**
+ * Headless `grok -p` argv (Grok Build 2.0, binary `grok`) shared by the tick
+ * backend and one-shot dispatch. Recorded against `grok --help` 2.0.13 and a
+ * real `grok -p ... --output-format stream-json --always-approve --cwd <dir>`
+ * run (2026-12-06, fixture `grok-stream-2.0.13.jsonl`):
+ * - `-p <prompt>`: the prompt is `-p`'s own value, never a trailing word. A
+ *   word after a flag that names a grok command (`update`) is read as that
+ *   command (Grok Build headless docs, "Command names").
+ * - `--output-format stream-json`: claude-shaped NDJSON (`system`/`init`,
+ *   `assistant`, `tool_call` started/completed, `result`), parsed by
+ *   stream-events.ts like cursor-agent's.
+ * - `--always-approve`: parity with cursor-agent `--force --sandbox disabled`
+ *   and claude `--dangerously-skip-permissions`. Without it a headless tool
+ *   call that needs approval is refused.
+ * - `--cwd <workspace>`: the documented working-directory flag.
+ * No `--trust`: folder trust is a persistent grant (`~/.grok/trusted_folders.toml`)
+ * that also turns on project hooks and MCP servers, so it stays the
+ * operator's call. Project commands load only in a trusted folder.
+ */
+export function grokHeadlessArgs(opts: {
+  workspace: string;
+  prompt: string;
+  model?: string;
+}): string[] {
+  const args = [
+    "-p",
+    opts.prompt,
+    "--output-format",
+    "stream-json",
+    "--always-approve",
+    "--cwd",
+    opts.workspace,
+  ];
+  if (opts.model) args.push("--model", opts.model);
+  return args;
+}
+
+/**
+ * Read-only `grok -p` argv. Not wired into the review job yet: the flags are
+ * documented but not probed on a real install.
+ * - no `--always-approve`: a headless tool call that needs approval is refused;
+ * - `--sandbox read-only`: the kernel profile that reads everywhere and writes
+ *   only `~/.grok/` and temp folders (Grok Build sandbox docs, "read-only");
+ * - `--permission-mode plan`: edit tools refuse every file but the plan file.
+ *   Plan mode alone is not read-only (shell still runs, subagents start
+ *   outside the plan gate), so `--no-subagents` and the sandbox carry it.
+ */
+export function grokReviewArgs(opts: {
+  workspace: string;
+  prompt: string;
+  model?: string;
+}): string[] {
+  const args = [
+    "-p",
+    opts.prompt,
+    "--output-format",
+    "stream-json",
+    "--permission-mode",
+    "plan",
+    "--sandbox",
+    "read-only",
+    "--no-subagents",
+    "--cwd",
+    opts.workspace,
+  ];
+  if (opts.model) args.push("--model", opts.model);
+  return args;
+}
+
+/** Fails closed on a missing slash adapter; null when the prompt may run. */
+async function grokAdapterError(workspace: string, prompt: string): Promise<string | null> {
+  const adapter = await missingClaudeAdapter(workspace, prompt);
+  if (!adapter) return null;
+  return `${adapter} is missing in the workspace, so the leading slash would be sent as literal text. Generate the Claude Code adapters with \`agent-kit install --claude\` (Grok Build reads them) and retry.`;
+}
+
+/** Operator tip for a grok spawn (no values, no paths). */
+export const GROK_TRUST_TIP =
+  "Project commands load only in a folder trusted in Grok Build (run `grok --trust` there once, or `/hooks-trust`).";
+
+/** Whether Grok Build trusts the workspace (`null` = could not tell, with a reason). */
+export type GrokTrustFn = (
+  workspace: string,
+  env?: NodeJS.ProcessEnv,
+) => Promise<{ trusted: boolean | null; reason?: string }>;
+
+/**
+ * Default trust reader: `grok inspect --json` in the workspace (read-only:
+ * "Show the configuration Grok discovers for this directory"), field
+ * `projectTrusted`. Recorded on 2.0.13: `false` in an untrusted folder,
+ * `true` after `grok --trust`. The output is parsed for that one field and
+ * never logged (it lists the operator's config sources).
+ */
+export const readGrokProjectTrust: GrokTrustFn = (workspace, env) =>
+  new Promise((resolve) => {
+    execFile(
+      "grok",
+      ["inspect", "--json"],
+      {
+        cwd: workspace,
+        ...(env ? { env } : {}),
+        timeout: 20_000,
+        maxBuffer: 16 * 1024 * 1024,
+        encoding: "utf8",
+      },
+      (err, stdout) => {
+        if (err) {
+          resolve({ trusted: null, reason: "`grok inspect --json` failed" });
+          return;
+        }
+        try {
+          const parsed = JSON.parse(String(stdout)) as { projectTrusted?: unknown };
+          resolve(
+            typeof parsed.projectTrusted === "boolean"
+              ? { trusted: parsed.projectTrusted }
+              : { trusted: null, reason: "`grok inspect --json` has no projectTrusted field" },
+          );
+        } catch {
+          resolve({ trusted: null, reason: "`grok inspect --json` did not print JSON" });
+        }
+      },
+    );
+  });
+
+/**
+ * A leading-slash prompt runs only in a folder Grok Build trusts: in an
+ * untrusted folder it skips project commands, instructions and hooks, so the
+ * slash would reach an always-approve session as literal text with no kit
+ * guard. Returns the refusal, or null.
+ */
+async function grokTrustError(
+  workspace: string,
+  prompt: string,
+  trustFn: GrokTrustFn,
+  env?: NodeJS.ProcessEnv,
+): Promise<string | null> {
+  if (!/^\/[A-Za-z0-9]/.test(prompt.trimStart())) return null;
+  const { trusted, reason } = await trustFn(workspace, env);
+  if (trusted === true) return null;
+  const why =
+    trusted === false
+      ? "Grok Build does not trust this workspace"
+      : `could not confirm that Grok Build trusts this workspace (${reason ?? "unknown"})`;
+  return `${why}, so it would skip the project's commands, instructions and hooks and send the leading slash as literal text. Run \`grok --trust\` in the workspace once (a persistent grant that also enables its project hooks and MCP servers) and retry.`;
+}
+
+/** One `grok -p` spawn shared by the tick backend and one-shot dispatch. */
+export async function runGrokHeadless(
+  opts: Pick<
+    BackendRunOptions,
+    | "workspace"
+    | "prompt"
+    | "model"
+    | "logPath"
+    | "env"
+    | "spawnFn"
+    | "log"
+    | "hitl"
+    | "render"
+    | "onSpawn"
+    | "grokTrustFn"
+  >,
+  label: "tick" | "dispatch",
+): Promise<BackendRunResult> {
+  const log = opts.log ?? ((line: string) => console.log(line));
+  const env = opts.env ? mergeChildEnv(opts.env) : undefined;
+  const problem =
+    (await grokAdapterError(opts.workspace, opts.prompt)) ??
+    (await grokTrustError(
+      opts.workspace,
+      opts.prompt,
+      opts.grokTrustFn ?? readGrokProjectTrust,
+      env,
+    ));
+  if (problem) throw new Error(`grok ${label}: ${problem}`);
+  log(`grok ${label}: grok -p (always-approve, stream-json, no relay). ${GROK_TRUST_TIP}`);
+  return spawnLogged(
+    "grok",
+    grokHeadlessArgs({ workspace: opts.workspace, prompt: opts.prompt, model: opts.model }),
+    opts.logPath,
+    {
+      spawnFn: opts.spawnFn,
+      cwd: opts.workspace,
+      ...(env ? { env } : {}),
+      redact: claudeRedactions(env ?? process.env),
+      hitl: resolveHitlRunOptions(opts.hitl, { kind: "none", backend: "grok" }),
+      render: opts.render,
+      onSpawn: opts.onSpawn,
+      backendId: "grok",
+    },
+  );
+}
+
+/**
+ * Grok Build tick backend (`grok -p`). ADR 2026-12-05 grok-build-target point 3.
+ * Same transport as cursor-agent: no input channel, so a gate is detected and
+ * recorded as an honest stop (relay `none`). A leading-slash prompt needs the
+ * `.claude/commands/<name>.md` adapter and a workspace Grok Build trusts
+ * (`grok inspect --json` `projectTrusted`); without either the slash would
+ * reach an always-approve session as literal text, so the backend refuses
+ * before spawning. `cursor-agent` and `cursor-acp`
+ * are unchanged.
+ */
+export const grokBackend: AgentBackend = {
+  id: "grok",
+  async resolve() {
+    return whichBinary("grok");
+  },
+  run: (opts) => runGrokHeadless(opts, "tick"),
+};
+
 /** Oldest claude CLI that accepts `--permission-prompts` (code.claude.com/docs/en/headless). */
 export const CLAUDE_MIN_VERSION = VENDOR_CLI_PINS.claude.min ?? "2.1.259";
 
@@ -1386,6 +1608,7 @@ function backends(): Record<BackendId, AgentBackend> {
     "cursor-acp": cursorAcpBackend,
     openrouter: openrouterBackend,
     local: localBackend,
+    grok: grokBackend,
   };
 }
 

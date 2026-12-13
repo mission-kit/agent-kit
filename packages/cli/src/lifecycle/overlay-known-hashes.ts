@@ -499,4 +499,6 @@ export const KNOWN_SHIPPED_OVERLAY_HASHES: ReadonlySet<string> = new Set([
   "bcf67fd5c1762a1fc4aeefa5b508a75135028e98003678366fb39364460d0c9a",
   "d90fad55cd0cd94fdea04c89939ab2f89c1920c6565e6dd129eb4e238869fa91",
   "f7199cab522a014ce6610a6c6ab356802c069ee2e164cc1f158c431c13438c91",
+  "0bf1d5236663c9ce3deca983bf5728035a0873e4ca51e0cf4206e1c5f7e068cd",
+  "7710a60a10efeeb159437044e6033dcf981de09cb6056a969d702c500b236bd1", // mission-kit-comms/SKILL.md (release posts by compose links, 2026-12-13)
 ]);

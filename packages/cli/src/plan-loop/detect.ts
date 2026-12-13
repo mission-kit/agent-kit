@@ -16,6 +16,9 @@ export type WhichFn = (bin: string) => Promise<string | null>;
  * 2026-11-28_local-model-backend-pi point 2): a model on this machine may not
  * finish a tick, so `auto` never picks it, and it never falls back to a paid
  * engine when pi or the model is missing.
+ * `grok` (Grok Build) is explicit-only in 6.x (operator, 2026-12-06; amend to
+ * ADR 2026-12-05 grok-build-target point 3): `auto` keeps its fixed order
+ * unchanged, and a criterion-based `auto` is a separate backlog plan.
  */
 export const DETECT_ORDER: readonly BackendId[] = ["cursor-agent", "claude"];
 
@@ -25,6 +28,7 @@ export const EXPLICIT_ONLY_BACKENDS: readonly BackendId[] = [
   "cursor-acp",
   "openrouter",
   "local",
+  "grok",
 ];
 
 export const INSTALL_HINTS: Record<BackendId, string> = {
@@ -40,9 +44,14 @@ export const INSTALL_HINTS: Record<BackendId, string> = {
     "Install Ori and ensure `ori` is on PATH, then sign in with `ori login` (OpenRouter credentials). The kit never falls back to a first-party `claude` here: that would bill Anthropic instead of OpenRouter.",
   local:
     "Install pi (the coding agent Omarchy opens for local models) and ensure `pi` is on PATH, then pick a model from `agent-kit models` with `--model <source>:<id>`. The kit never falls back to a paid engine here.",
+  grok: "Install Grok Build and ensure `grok` is on PATH (https://docs.grok.com/build), then sign in with `grok login`. Trust the workspace once in Grok Build (`grok --trust`) so it loads the project's `.claude/commands`.",
 };
 
-/** The binary each backend resolves on PATH (one backend per binary, except the Cursor pair). */
+/**
+ * The binary each backend resolves on PATH (one backend per binary, except
+ * the Cursor pair). `grok` resolves `grok`, never the bare `agent` name that
+ * the Grok Build installer repoints.
+ */
 export const BACKEND_BIN: Record<BackendId, string> = {
   "cursor-agent": "cursor-agent",
   claude: "claude",
@@ -50,6 +59,7 @@ export const BACKEND_BIN: Record<BackendId, string> = {
   "cursor-acp": "cursor-agent",
   openrouter: "ori",
   local: "pi",
+  grok: "grok",
 };
 
 export function isBackendId(id: string): id is BackendId {
@@ -59,7 +69,8 @@ export function isBackendId(id: string): id is BackendId {
     id === "codex" ||
     id === "cursor-acp" ||
     id === "openrouter" ||
-    id === "local"
+    id === "local" ||
+    id === "grok"
   );
 }
 

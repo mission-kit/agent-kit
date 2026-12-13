@@ -10,15 +10,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.31.0] - 2026-12-13
+
+### Added
+
+- `missionkit` is now a bin of the CLI package (the primary binary name of the Mission Kit rename). `agent-kit` stays as an alias through 6.x and prints a deprecation notice when invoked (`Renamed to Mission Kit CLI (@missionkit/mission-cli). Run: npx missionkit`); the alias is removed in 7.0.
+
+### Changed
+
+- The Oligarchy rules engine package renames to `@missionkit/oligarchy` (from `@dadado/oligarchy-engine`); the publish job keeps its dry-run guard until the operator's first publish of the new name.
+- Update checks accept both CLI npm names (`@dadado/agent-kit-cli` and the renamed `@missionkit/mission-cli`, ADR 2026-11-26 decision 13) and name the renamed package in upgrade hints, so an old install sees the move. The first publish of the new names is an operator step (npm staged publishing + Trusted Publisher).
+
+### Fixed
+
+- The public-repository write guard recognizes the transferred public repository `mission-kit/agent-kit` (alongside the old `agent-kit-startup/agent-kit` slug, which redirects, and the planned `mission-kit/cli`). Before, a `git push` or `gh pr create`/`merge` naming the new slug was not stopped. Private `-dev` repositories still never match.
+- The published `@dadado/agent-kit-cli` and `@missionkit/oligarchy` packages name their new source repository `mission-kit/agent-kit` in `repository.url`. npm checks that field against the provenance of a publish, so with the old slug a release from the transferred repository would have been rejected.
+- `agent-kit run-plan-all` (and every `agent-kit run <slash>`) no longer hides a vendor usage limit or a failed agent exit. Before, the live view said `done`, the view closed and the process exited non-zero with no message. Now the Crew Monitor reads `stopped - usage limit` (or `stopped - exit N`), and once the view closes the terminal prints the same stop line as `agent-kit run-plan`: the vendor's message, the log path, and a hint to rerun after the reset or with `--backend <other>`. In driver mode (`--events ndjson`), `run_end.reason` is `usage-limit: <backend>` and the new `run_end.limit` field carries the detail (driver protocol 1.7.0). Exit codes are unchanged.
+
 ## [6.30.0] - 2026-12-06
 
 ### Added
 
 - `agent-kit promote rules --base main` now prints a `ruleset warning` line when the base branch rules allow a `squash` or `rebase` merge (`pull_request.allowed_merge_methods`; with several rulesets, the methods all of them allow). A promote merged that way leaves `staging` out of `main`'s history. `--json` adds `mergeMethods` (`allowed`, `risky`, `rulesetIds`); `unmodeled` and exit 0 are unchanged.
+- New `grok` headless backend for Grok Build (`--backend grok` on `agent-kit run-plan`, `run-plan-all`, `run` and `countdown`). It runs `grok -p <prompt> --output-format stream-json --always-approve --cwd <workspace>`, renders Grok Build's stream (including its `function` tool calls) in the live view, and reports its token usage in driver mode. A gate ends the tick with `no relay`, as on `cursor-agent`. `grok` is explicit-only: `--backend auto` is unchanged and never picks it. Slash prompts need the Claude Code adapters (`agent-kit install --claude`) and a workspace trusted once in Grok Build (`grok --trust`); the backend checks `grok inspect --json` and refuses a slash prompt in an untrusted workspace instead of sending it as literal text. `XAI_API_KEY` is redacted from tick logs like the other vendor keys. `cursor-agent` and `cursor-acp` are unchanged. The review job and `conflicts propose` do not accept `grok` yet, and there is no Grok Build ACP backend yet.
 
 ### Changed
 
 - Questions now go to GitHub Discussions (Q&A), which is enabled on the public repository. `.github/SUPPORT.md`, the issue chooser (new "Ask a question" link), `docs/CONTRIBUTING.md` and the README route questions there; issues stay for bugs and feature requests.
+- `/cursor-update-awareness` (`agent-kit cursor-awareness`) now follows Grok Build. It reads the Grok Build latest version from `https://x.ai/cli/unified/latest` and, when that version is new, its release notes, whose feature names are compared with the inventory. cursor.com/changelog is no longer read. A response that is not exactly one version is an error instead of a guess, which removes the bogus `20.103` reading. A baseline stored by the former Cursor check (3.x) is discarded and never compared with a Grok Build 2.0.x version: the next stamp starts a Grok Build baseline (`cursorUpdateCheck.feed: "grok-build"`). The opt-in network check in `PRIVACY.md` names the new URLs.
 
 ### Fixed
 

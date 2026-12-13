@@ -2,7 +2,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { detectUsageLimit } from "./usage-limit.js";
+import {
+  classifyDispatchEnd,
+  detectUsageLimit,
+  dispatchStopLabel,
+  formatDispatchStop,
+} from "./usage-limit.js";
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 const line = (event: unknown) => JSON.stringify(event);
@@ -71,5 +76,98 @@ describe("detectUsageLimit", () => {
       "utf8",
     );
     expect(detectUsageLimit(log)).toBe(null);
+  });
+});
+
+describe("classifyDispatchEnd (one-shot dispatch, ADR 2026-10-08 amend 2026-12-08)", () => {
+  const limitLog =
+    "ActionRequiredError: You've hit your usage limit Get Cursor Pro for more Agent usage, unlimited Tab, and more.\n";
+
+  it("names a usage limit on a non-zero exit, or on exit 0 when the session ended on an error result", () => {
+    for (const end of [{ exitCode: 1 }, { exitCode: 0, lastResultIsError: true }]) {
+      const stop = classifyDispatchEnd({
+        backendId: "cursor-agent",
+        ...end,
+        hitlStopped: false,
+        logText: limitLog,
+      });
+      expect(stop).toEqual({
+        kind: "usage-limit",
+        limit: expect.objectContaining({ source: "stderr" }),
+      });
+      if (!stop) throw new Error("expected a stop");
+      expect(dispatchStopLabel(stop)).toBe("usage limit");
+      expect(formatDispatchStop("cursor-agent", stop, "log.txt")).toBe(
+        "cursor-agent stopped on a usage limit (ActionRequiredError: You've hit your usage limit Get Cursor Pro for more Agent usage, unlimited Tab, and more.) - stopping. The plan is unchanged: run again after the reset, or with --backend <other>. See log: log.txt",
+      );
+    }
+  });
+
+  it("a non-zero exit with no limit is a generic exit stop; exit 0 is silent", () => {
+    const stop = classifyDispatchEnd({
+      backendId: "claude",
+      exitCode: 3,
+      hitlStopped: false,
+      logText:
+        '{"type":"assistant","message":{"content":[{"type":"text","text":"usage limit"}]}}\n',
+    });
+    expect(stop).toEqual({ kind: "exit", exitCode: 3 });
+    if (!stop) throw new Error("expected a stop");
+    expect(dispatchStopLabel(stop)).toBe("exit 3");
+    expect(formatDispatchStop("claude", stop, "l.log")).toBe(
+      "claude exited with code 3; see log: l.log",
+    );
+    expect(
+      classifyDispatchEnd({ backendId: "claude", exitCode: 0, hitlStopped: false, logText: "" }),
+    ).toBeNull();
+  });
+
+  it("exit 0 after a clean last result (or none) is silent even with a limit signal earlier in the log", () => {
+    const midLog = [
+      JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }),
+      "429 Too Many Requests",
+      JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "done" }),
+    ].join("\n");
+    for (const lastResultIsError of [false, undefined]) {
+      expect(
+        classifyDispatchEnd({
+          backendId: "claude",
+          exitCode: 0,
+          hitlStopped: false,
+          ...(lastResultIsError === undefined ? {} : { lastResultIsError }),
+          logText: midLog,
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it("a HITL or operator stop keeps its own record (null)", () => {
+    expect(
+      classifyDispatchEnd({
+        backendId: "claude",
+        exitCode: 1,
+        hitlStopped: true,
+        logText: limitLog,
+      }),
+    ).toBeNull();
+  });
+
+  it("the local backend is never scanned for a limit (ADR 2026-11-28 point 2)", () => {
+    expect(
+      classifyDispatchEnd({
+        backendId: "local",
+        exitCode: 1,
+        hitlStopped: false,
+        logText: limitLog,
+      }),
+    ).toEqual({ kind: "exit", exitCode: 1 });
+    expect(
+      classifyDispatchEnd({
+        backendId: "local",
+        exitCode: 0,
+        hitlStopped: false,
+        logText: limitLog,
+      }),
+    ).toBeNull();
   });
 });

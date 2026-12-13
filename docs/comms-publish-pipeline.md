@@ -21,19 +21,40 @@ Fail closed: if Ask is skipped, do not publish. The script's `--publish` flag ex
 /kit-prod Done for version X (or the Colony release routine)
   → agent writes the release thread from the closed CHANGELOG section (release template)
   → operator Ask release-post: Post / Edit / Skip
-  → Post: one compose link per post (X intent, Bluesky intent, Mastodon compose link)
+  → Post: release-mirror.mjs prints the compose links (X: post 1; Bluesky: the condensed post)
   → operator clicks and publishes; pastes each X post URL back so post N+1 replies to post N
-  → one ledger line per network (version, network, posted URL)
+  → one ledger entry per network (version, network, posted URLs)
 ```
 
 - Only a release already live on npm and missionkit.io, and only the [release template](comms-templates/release.md). Authored posts keep the Ask flow above.
 - The agent never types, clicks or schedules inside x.com or any other network and never drives a browser there (X automation rules). No posting token, no posting client, no third-party scheduler (Typefully, Buffer), no n8n. Hacker News is excluded.
-- X: Web Intent `https://x.com/intent/post?text=<urlencoded>`, from post 2 on with `&in_reply_to=<id of the previous post>`, emitted one at a time. Bluesky: `https://bsky.app/intent/compose?text=<urlencoded>`. Mastodon: a compose link on the own instance (GoToSocial has no integrated web client, so a client compose link or copy-paste, chosen in to-do `c9-native-mirror`). A network with no verified reply parameter gets one condensed post. Link shapes are verified against the official docs in c9 before the script emits them.
-- A network row is active only once its account exists (Bluesky after to-do `c7-tier1-accounts`, Mastodon after `c8b-mastodon-instance`).
+- X: Web Intent `https://x.com/intent/tweet?text=<urlencoded>`, from post 2 on with `&in_reply_to=<id of the previous post>`, emitted one at a time. The [web intents overview](https://docs.x.com/x-for-websites/web-intents/overview) (read 2026-12-13) documents `https://x.com/intent/tweet` and shows `in_reply_to` on it for a reply. The page that lists the `text` parameter could not be read that day (HTTP 402 and 404), so `text` rests on the long-standing shape of that intent, not on a page read for this check. `https://x.com/intent/post`, the path named when the flow was decided, is routed like `/intent/tweet` (both redirect a signed-out request to the login page and keep the path, while an unknown intent path answers 403) but is not on the page that was read, so the script emits the documented `/intent/tweet`.
+- Bluesky: `https://bsky.app/intent/compose?text=<urlencoded>`. The [action intent links guide](https://github.com/bluesky-social/bsky-docs/blob/main/docs/advanced-guides/intent-links.md) (read 2026-12-13) lists only `compose` with a `text` parameter and a 300 grapheme limit, and the app's intent handler reads no reply parameter, so Bluesky gets the one condensed post of the template.
+- Mastodon: no row until the own instance exists. GoToSocial has no integrated web client, so there is no compose page to link; the row will print the condensed post for copy-paste (500 characters).
+- Limits are checked before any link is printed: 280 weighted characters per post on X (a link counts 23; an emoji and a character outside the Latin ranges, such as `→`, count 2; [twitter-text](https://github.com/twitter/twitter-text/blob/master/config/v3.json) config v3), 300 graphemes on Bluesky.
+- A network row is active only once its account exists: X and Bluesky are live, Mastodon waits for the instance (to-do `c8b-mastodon-instance`, deferred).
 - A step after Done never gates Done, never reopens it and never authorizes another tag. `Skip`, an unfinished thread or a missing network is one follow-up line in the release's HANDOFF record (network, evidence, next step) and is fixed outside the release. The fail-closed Done and post-prod rows of `/kit-prod` are unchanged.
 - Discord receives the release from the GitHub Release webhooks into `#releases` ([automation](community/discord-server.md#automation-zero-hosting)): the only release path that posts without an Ask (server-side, Release events only, no authored text).
 
-**Transition:** `.cursor/scripts/release-mirror.mjs` and `/kit-prod` section 6 still describe the earlier gated-client flow (every network gated, nothing posts). To-do `c9-native-mirror` reworks them into the link builder and the Ask-then-links loop. Tests today: `node --test .cursor/scripts/release-mirror.test.mjs` (no network).
+### Script
+
+`.cursor/scripts/release-mirror.mjs` (factory-only, local, never CI) is the link builder. It reads the thread the agent wrote as JSON, refuses a version without a closed `CHANGELOG.md` section, and checks the thread before printing anything: limits per post, the version, and the last post carrying the version-pinned install command, the release link and the site. It holds no token, makes no HTTP request and drives no browser.
+
+```bash
+# thread file: { product, version, install, releaseUrl, site, posts: [...], condensed }
+node .cursor/scripts/release-mirror.mjs --version X.Y.Z --thread .cursor/comms-drafts/mirror/vX.Y.Z.thread.json
+# after the operator publishes a post on X, record its URL and get the next link
+node .cursor/scripts/release-mirror.mjs --version X.Y.Z --thread <file> --network x --posted <post URL>
+# Bluesky: record the one post
+node .cursor/scripts/release-mirror.mjs --version X.Y.Z --thread <file> --network bluesky --posted <post URL>
+# Skip, or a thread left unfinished
+node .cursor/scripts/release-mirror.mjs --version X.Y.Z --thread <file> --skip
+```
+
+- One line per network: the next compose link, `posted`, `skipped` or `gated`. The ledger `.cursor/comms-drafts/mirror/<product>-vX.Y.Z.json` (gitignored) keeps the posted URLs, so a re-run prints the next link and never a repeat.
+- A pasted URL must be a post of the brand account (X `@missionKitAgent`, Bluesky `missionkit.bsky.social`); a post from another account is refused unless `--account <handle>` records it as is. Check which account the compose window is signed in to before publishing.
+- Another product (the desktop app, Oligarchy) uses the same script with `--changelog <that product's CHANGELOG.md>` and its own `product`, `install`, `releaseUrl` and `site` in the thread file. That product's release routine lives in its own repository; this repository wires only `/kit-prod` section 6.
+- Tests: `node --test .cursor/scripts/release-mirror.test.mjs` (no network; the worked example of the release template must pass the same checks).
 
 Record: ADR `2026-11-21_community-presence-discord-and-release-mirror` (Accepted 2026-11-22, amended for the rename; amendment 2026-12-05 for compose links Accepted). Channel dispositions: [comms-channel-map.md](comms-channel-map.md).
 
@@ -75,13 +96,7 @@ Do **not** create a committed `.env` file (`.env` and `.env.*` are gitignored). 
 
 | Name | Used for | Required to draft? | Required to post? |
 |------|----------|--------------------|-------------------|
-| `MISSION_KIT_COMMS_X_BEARER` | X API: operator tools only. Retired for release posts (compose links, 2026-11-24) | no | yes, if the human uses an API client |
-| `MISSION_KIT_COMMS_BLUESKY_APP_PASSWORD` | Retired for release posts (compose links, 2026-11-24); name kept until to-do `c9-native-mirror` removes it from `release-mirror.mjs` | no | no |
-| `MISSION_KIT_COMMS_MASTODON_TOKEN` | Retired for release posts (compose links, 2026-11-24); name kept until to-do `c9-native-mirror` removes it from `release-mirror.mjs` | no | no |
-| `MISSION_KIT_COMMS_THREADS_TOKEN` | Retired for release posts (2026-11-24); a future client needs its own decision | no | no |
-| `MISSION_KIT_COMMS_LINKEDIN_TOKEN` | Retired for release posts (2026-11-24); a future client needs its own decision | no | no |
-| `MISSION_KIT_COMMS_TELEGRAM_BOT_TOKEN` | Retired for release posts (2026-11-24); Tier 3 hold | no | no |
-| `MISSION_KIT_COMMS_MATRIX_TOKEN` | Retired for release posts (2026-11-24); Tier 3 hold | no | no |
+| `MISSION_KIT_COMMS_X_BEARER` | X API: operator tools only. Release posts use compose links and need no token | no | yes, if the human uses an API client |
 | `MISSION_KIT_COMMS_DISCORD_WEBHOOK` | Discord webhook | no | yes, if used |
 | `MISSION_KIT_DISCORD_BOT_TOKEN` | Discord bot token for [server provisioning](community/discord-server.md) (`discord-provision.mjs`); posts only the spec's pinned messages, after the apply Ask | no | yes, to apply |
 | `MISSION_KIT_DISCORD_GUILD_ID` | Discord server id (not a secret; kept beside the token) | no | yes, to apply |

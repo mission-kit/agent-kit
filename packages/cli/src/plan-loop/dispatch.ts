@@ -24,6 +24,7 @@ import {
   openrouterArgs,
   redactSecrets,
   resolveHitlRunOptions,
+  runGrokHeadless,
   spawnLogged,
 } from "./backends.js";
 import { codexBackend } from "./codex.js";
@@ -31,6 +32,7 @@ import { cursorAcpBackend } from "./cursor-acp.js";
 import { RESERVED_GATE_IDS } from "./hitl-relay.js";
 import { localBackend } from "./local.js";
 import type { StreamSink } from "./stream-render.js";
+import { classifyDispatchEnd, type DispatchStop } from "./usage-limit.js";
 
 /** Project-run L0 set. `run-plan` aliases the existing loop; the rest dispatch the file. */
 export const RUN_CATALOG = [
@@ -262,6 +264,25 @@ export async function runHeadlessDispatch(opts: {
       onSpawn: opts.onSpawn,
     });
   }
+  if (opts.backendId === "grok") {
+    // Same spawn as the tick loop (runGrokHeadless): `grok -p <prompt>
+    // --output-format stream-json --always-approve --cwd <workspace>`, relay
+    // `none`. Never falls through to the cursor-agent argv below.
+    return runGrokHeadless(
+      {
+        workspace: opts.workspace,
+        prompt: opts.prompt,
+        model: opts.model,
+        logPath: opts.logPath,
+        spawnFn: opts.spawnFn,
+        log: opts.log,
+        hitl: opts.hitl,
+        render: opts.render,
+        onSpawn: opts.onSpawn,
+      },
+      "dispatch",
+    );
+  }
   if (opts.backendId === "local") {
     // Same backend as the tick loop (local.ts): pi `--mode rpc` on the
     // `--model <source>:<id>` from `agent-kit models`. Never falls through to
@@ -370,6 +391,34 @@ export async function runHeadlessDispatch(opts: {
     render: opts.render,
     onSpawn: opts.onSpawn,
     backendId: "cursor-agent",
+  });
+}
+
+/**
+ * Read the dispatch's session log after the child exited and name how it
+ * ended (usage-limit.ts `classifyDispatchEnd`): a vendor usage limit, a
+ * non-zero exit, or null (exit 0, or a HITL / operator stop with its own
+ * record). A missing log reads as empty (spawn failed early).
+ */
+export async function readDispatchStop(opts: {
+  backendId: string;
+  logPath: string;
+  result: Pick<BackendRunResult, "exitCode" | "hitl" | "lastResult">;
+}): Promise<DispatchStop | null> {
+  const hitlStopped = Boolean(opts.result.hitl?.stop);
+  if (hitlStopped) return null;
+  let logText = "";
+  try {
+    logText = await readFile(opts.logPath, "utf8");
+  } catch {
+    // No log: nothing to scan; the exit code still names a failure.
+  }
+  return classifyDispatchEnd({
+    backendId: opts.backendId,
+    exitCode: opts.result.exitCode,
+    hitlStopped,
+    ...(opts.result.lastResult ? { lastResultIsError: opts.result.lastResult.isError } : {}),
+    logText,
   });
 }
 

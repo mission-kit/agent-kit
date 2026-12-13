@@ -11,7 +11,7 @@ import {
 import { readJson, writeJson } from "../utils/fs.js";
 import { contextConfigPath, intervalElapsed, loadContextConfig } from "./context-config.js";
 import { diffAgainstRegistry, summarizeDiff } from "./diff.js";
-import { KIT_PACKAGE_SPEC, KIT_VERSION } from "./version.js";
+import { KIT_PACKAGE_SPEC, KIT_PACKAGE_SPEC_RENAMED, KIT_VERSION } from "./version.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -192,11 +192,13 @@ export const NPM_CLI_LATEST_URL = "https://registry.npmjs.org/@dadado%2Fagent-ki
 /**
  * Every npm name this CLI ships (or will ship) under, with its binary. The
  * Mission Kit rename (plan `missionkit-rename-2026-11-22` r2) owns the package
- * itself; checks accept both names until then.
+ * itself; checks accept both names until then. The renamed name is
+ * `@missionkit/mission-cli` (ADR 2026-11-26 decision 13); it replaces the
+ * never-published `@missionkit/cli` (decision 11) added by #1604.
  */
 export const CLI_NPM_PACKAGES = [
   { name: "@dadado/agent-kit-cli", bin: "agent-kit" },
-  { name: "@missionkit/cli", bin: "missionkit" },
+  { name: "@missionkit/mission-cli", bin: "missionkit" },
 ] as const;
 
 export type CliNpmPackageName = (typeof CLI_NPM_PACKAGES)[number]["name"];
@@ -280,7 +282,10 @@ export async function fetchLatestCliNpmVersion(
  * network/parse errors. Tests inject `latestVersion` and never call this.
  */
 export async function fetchLatestNpmDistTag(): Promise<string | null> {
-  return fetchLatestNpmVersion(CLI_NPM_PACKAGES[0].name);
+  // Prefer the renamed package once the operator's first staged publish lands
+  // (Mission Kit rename r2); until then it 404s and the legacy name answers.
+  const renamed = await fetchLatestNpmVersion(KIT_PACKAGE_SPEC_RENAMED);
+  return renamed ?? fetchLatestNpmVersion(CLI_NPM_PACKAGES[0].name);
 }
 
 export function readUpdateCheckPrefs(config: unknown): UpdateCheckPrefs {
@@ -674,7 +679,19 @@ export interface CheckRunningCliOptions {
   fetchLatest?: () => Promise<string | null>;
 }
 
-function runningCliBehindMessage(running: string, latest: string): string {
+/**
+ * Behind-message for the running-vs-npm check. When `latest` was answered by
+ * the renamed package, the message names it so an old install sees the move
+ * (Mission Kit rename r2); the legacy shape stays byte-identical otherwise.
+ */
+export function runningCliBehindMessage(
+  running: string,
+  latest: string,
+  packageName?: string,
+): string {
+  if (packageName && packageName !== KIT_PACKAGE_SPEC) {
+    return `Running CLI v${running} is behind npm latest v${latest}. The package moved: @dadado/agent-kit-cli is now ${packageName}. Re-run with npx ${packageName}@latest or npm i -g ${packageName}@${latest}.`;
+  }
   return `Running CLI v${running} is behind npm latest v${latest}. Re-run with npx ${KIT_PACKAGE_SPEC}@latest or npm i -g ${KIT_PACKAGE_SPEC}@${latest}.`;
 }
 
@@ -712,13 +729,16 @@ export async function checkRunningCliVsNpmLatest(
   }
 
   let latest: string | null;
+  let latestPackage: string | undefined;
   try {
     if (options.latestVersion !== undefined) {
       latest = options.latestVersion;
     } else if (options.fetchLatest) {
       latest = await options.fetchLatest();
     } else {
-      latest = (await fetchLatestCliNpmVersion())?.version ?? null;
+      const best = await fetchLatestCliNpmVersion();
+      latest = best?.version ?? null;
+      latestPackage = best?.packageName;
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -772,7 +792,7 @@ export async function checkRunningCliVsNpmLatest(
       status: "behind",
       runningVersion: running,
       latestVersion: latest,
-      message: runningCliBehindMessage(running, latest),
+      message: runningCliBehindMessage(running, latest, latestPackage),
     };
   }
   return {

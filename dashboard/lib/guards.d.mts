@@ -44,7 +44,10 @@ export interface RoleCapability {
   readonly reviewer: boolean;
 }
 export const ROLE_CAPABILITIES: Readonly<
-  Record<"claude" | "cursor-agent" | "codex" | "openrouter" | "cursor-acp", RoleCapability>
+  Record<
+    "claude" | "cursor-agent" | "codex" | "openrouter" | "cursor-acp" | "local" | "grok",
+    RoleCapability
+  >
 >;
 export const CONFIG_ROLE_WORKER_BACKENDS: readonly string[];
 export const CONFIG_ROLE_REVIEWER_BACKENDS: readonly string[];

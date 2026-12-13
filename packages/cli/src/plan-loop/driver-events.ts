@@ -42,7 +42,7 @@ export type { DriverUsage } from "./token-usage.js";
 /** Protocol major carried by every event as `v`. Bumped only on a breaking change. */
 export const DRIVER_PROTOCOL_MAJOR = 1;
 /** Full protocol version announced in `run_start` (SemVer; minor = additive fields/events). */
-export const DRIVER_PROTOCOL_VERSION = "1.6.0";
+export const DRIVER_PROTOCOL_VERSION = "1.7.0";
 /** The only `--events` value accepted today. */
 export const DRIVER_EVENTS_FORMATS = ["ndjson"] as const;
 export type DriverEventsFormat = (typeof DRIVER_EVENTS_FORMATS)[number];
@@ -171,6 +171,12 @@ export type DriverEvent =
       replies?: DriverReplies;
       /** `run-plan-all` only (1.2.0): the gate stop that ended the session, or null. */
       stop?: DriverStop;
+      /**
+       * `run-plan-all` only (1.7.0): the vendor usage limit read from the
+       * session log after the child exited (same shape as `tick_end.limit`),
+       * or null. `reason` is then `usage-limit: <backend>`.
+       */
+      limit?: { source: "rate_limit_event" | "result" | "stderr"; detail: string } | null;
       /** 1.3.0: tokens the backend reported for the whole run (sum of the ticks), or null when none. */
       usage: DriverUsage | null;
     };

@@ -1,7 +1,8 @@
 /**
  * One-line parser for the `stream-json` NDJSON a headless agent CLI writes
- * to stdout (`claude -p --output-format stream-json --verbose` and
- * `cursor-agent -p --output-format stream-json`). Each line becomes zero or
+ * to stdout (`claude -p --output-format stream-json --verbose`,
+ * `cursor-agent -p --output-format stream-json` and
+ * `grok -p --output-format stream-json`). Each line becomes zero or
  * more renderable events; anything the renderer does not show is `silent`,
  * and a line that is not JSON is `unparsed`. Parsing never throws.
  */
@@ -225,23 +226,49 @@ function parseRateLimit(event: Json): StreamEvent {
   return { kind: "rate_limit", line: parts.join(" · "), severe: status !== "allowed" };
 }
 
-/** `cursor-agent` tool events: `{type:"tool_call", subtype, tool_call:{<kind>ToolCall:{args, result}}}`. */
+/** Arguments of a grok `function` tool call: a JSON string, else the raw text. */
+function parseFunctionArguments(raw: unknown): unknown {
+  if (typeof raw !== "string") return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * `cursor-agent` and `grok` tool events: `{type:"tool_call", subtype,
+ * tool_call:{<kind>ToolCall:{args, result}}}`. grok (Grok Build 2.0
+ * stream-json) also writes `tool_call.function:{name, arguments, result}` for
+ * every tool other than a read or a shell command, with `arguments` as a JSON
+ * string, and reports a refused or unstarted shell command as
+ * `result.spawnError`.
+ */
 function parseCursorToolCall(event: Json): StreamEvent {
   const call = isRecord(event.tool_call) ? event.tool_call : null;
   const entry = call ? Object.entries(call).find(([, v]) => isRecord(v)) : undefined;
-  const name = entry ? entry[0].replace(/ToolCall$/, "") : "tool";
   const body = entry && isRecord(entry[1]) ? entry[1] : {};
+  const isFunction = entry?.[0] === "function";
+  const name = isFunction
+    ? (asString(body.name) ?? "tool")
+    : entry
+      ? entry[0].replace(/ToolCall$/, "")
+      : "tool";
   const subtype = asString(event.subtype) ?? "";
   if (subtype === "started") {
-    return { kind: "tool_use", name, summary: summarizeToolInput(body.args) };
+    const input = isFunction ? parseFunctionArguments(body.arguments) : body.args;
+    return { kind: "tool_use", name, summary: summarizeToolInput(input) };
   }
   if (subtype === "completed") {
     const result = isRecord(body.result) ? body.result : null;
     const failed =
-      result !== null && ("error" in result || "failure" in result || "rejected" in result);
+      result !== null &&
+      ("error" in result || "failure" in result || "rejected" in result || "spawnError" in result);
     let line = "";
     if (result) {
-      const payload = failed ? (result.error ?? result.failure ?? result.rejected) : result.success;
+      const payload = failed
+        ? (result.error ?? result.failure ?? result.rejected ?? result.spawnError)
+        : result.success;
       line = firstLineOfContent(
         typeof payload === "string" ? payload : payload === undefined ? result : payload,
       );

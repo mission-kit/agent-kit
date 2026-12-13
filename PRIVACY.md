@@ -9,7 +9,7 @@ Mission Kit (Agent Kit on npm) collects no telemetry.
 Hooks in `.cursor/hooks/` call the local CLI. The shell adapters do not open a network connection. Two checks can reach the network:
 
 - Update check (on by default since 6.24.0; it only notifies): a GET of the public npm document for `@dadado/agent-kit-cli` (`agent-kit doctor` also reads `@missionkit/cli`), cached once a day on your machine. It is off under `CI`, with `AGENT_KIT_NO_UPDATE_CHECK` or `NO_UPDATE_NOTIFIER` set, or with `updateCheck.enabled: false` in `.cursor/context/config.json`.
-- Cursor changelog check (off unless `cursorUpdateCheck.enabled` is true): a GET of the changelog URL stored in that config (default `https://cursor.com/changelog`).
+- Grok Build update check (off unless `cursorUpdateCheck.enabled` is true): a GET of the version URL stored in that config (default `https://x.ai/cli/unified/latest`) and, when the version moved, a GET of that version's release notes (`https://x.ai/cli/changelogs/<version>.external.md`).
 
 Those checks do not upload a usage report.
 

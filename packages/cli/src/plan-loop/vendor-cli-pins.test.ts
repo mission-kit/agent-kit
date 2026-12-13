@@ -4,6 +4,7 @@ import {
   checkClaudeVersion,
   claudeHeadlessArgs,
   cursorAgentHeadlessArgs,
+  grokHeadlessArgs,
   resetClaudeVersionCache,
 } from "./backends.js";
 import {
@@ -23,6 +24,7 @@ describe("vendor CLI pins (contract)", () => {
     expect(VENDOR_CLI_PINS.claude).toMatchObject({ min: "2.1.259", tested: "2.1.292" });
     expect(VENDOR_CLI_PINS["cursor-agent"]).toMatchObject({ min: null, tested: "2026.10.01" });
     expect(VENDOR_CLI_PINS.codex).toMatchObject({ min: null, tested: "0.160.1" });
+    expect(VENDOR_CLI_PINS.grok).toMatchObject({ bin: "grok", min: null, tested: "2.0.13" });
     expect(CLAUDE_MIN_VERSION).toBe(VENDOR_CLI_PINS.claude.min);
   });
 
@@ -41,6 +43,8 @@ describe("vendor CLI pins (contract)", () => {
     expect(vendorVersionStatus("cursor-agent", "2026.11.02-abc").status).toBe("newer-than-tested");
     expect(vendorVersionStatus("codex", "codex-cli 0.150.0").status).toBe("supported");
     expect(vendorVersionStatus("codex", null).status).toBe("unknown");
+    expect(vendorVersionStatus("grok", "2.0.13").status).toBe("supported");
+    expect(vendorVersionStatus("grok", "2.0.14").status).toBe("newer-than-tested");
   });
 
   it("a claude newer than the tested pin runs with a named warning", () => {
@@ -77,6 +81,15 @@ describe("vendor CLI pins (contract)", () => {
       "--workspace",
       "/w",
       "p",
+    ]);
+    expect(grokHeadlessArgs({ workspace: "/w", prompt: "p" })).toEqual([
+      "-p",
+      "p",
+      "--output-format",
+      "stream-json",
+      "--always-approve",
+      "--cwd",
+      "/w",
     ]);
   });
 });

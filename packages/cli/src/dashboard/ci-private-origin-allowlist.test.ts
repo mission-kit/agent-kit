@@ -34,7 +34,7 @@ describe("ci.yml private-origin allowlist pin", () => {
     const start = body.indexOf(`\n      - name: ${name}\n`);
     if (start < 0) return "";
     const rest = body.slice(start + 1);
-    const next = rest.slice(1).search(/\n      - name: |\n    # Engine artifact/);
+    const next = rest.slice(1).search(/\n {6}- name: |\n {4}# Engine artifact/);
     return next < 0 ? rest : rest.slice(0, next + 2);
   };
 
@@ -103,20 +103,38 @@ describe("ci.yml private-origin allowlist pin", () => {
   );
 
   it.skipIf(!ciPresent)(
+    "defaults the public-sync owner and URL to mission-kit/agent-kit (transferred 2026-12-13)",
+    () => {
+      for (const job of ["sync-public", "publish-engine"]) {
+        const block = jobBlock(job);
+        expect(block).toContain("owner: ${{ vars.PUBLIC_SYNC_APP_OWNER || 'mission-kit' }}");
+        expect(block).toContain(
+          "PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/mission-kit/agent-kit.git' }}",
+        );
+      }
+      expect(body).not.toContain("'https://github.com/agent-kit-startup/agent-kit.git'");
+    },
+  );
+
+  it.skipIf(!ciPresent)(
     "runs publish-npm only on the public origin, with OIDC on a hosted runner and no secret",
     () => {
       // ADR 2026-10-26_npm-publish-from-public-repo-oidc-provenance: npm trusted
       // publishing (provenance) works only from the public repo on a GitHub-hosted
       // runner; a secret or vars.CI_RUNNER here would undo both.
       // Two public-origin sites: publish-npm and publish-oligarchy-engine (next test).
-      // Dual slug (missionkit-rename r1): each site accepts the pre- and post-transfer
-      // storefront slug, so the Trusted Publisher re-point in r3 cannot skip the job.
+      // Three storefront slugs per site: pre-transfer agent-kit-startup/agent-kit,
+      // mission-kit/agent-kit (transferred 2026-12-13) and mission-kit/cli (planned
+      // rename), so the Trusted Publisher re-point cannot skip the job.
       const publicOrigin = /github\.repository\s*==\s*'agent-kit-startup\/agent-kit'/g;
+      const publicOriginTransferred = /github\.repository\s*==\s*'mission-kit\/agent-kit'/g;
       const publicOriginRenamed = /github\.repository\s*==\s*'mission-kit\/cli'/g;
       expect(body.match(publicOrigin)?.length).toBe(2);
+      expect(body.match(publicOriginTransferred)?.length).toBe(2);
       expect(body.match(publicOriginRenamed)?.length).toBe(2);
       const publishBlock = jobBlock("publish-npm");
       expect(publishBlock).toMatch(publicOrigin);
+      expect(publishBlock).toMatch(publicOriginTransferred);
       expect(publishBlock).toMatch(publicOriginRenamed);
       expect(publishBlock).toContain("startsWith(github.ref, 'refs/tags/v')");
       expect(publishBlock).toMatch(/^ {4}runs-on: ubuntu-latest$/m);
@@ -133,11 +151,12 @@ describe("ci.yml private-origin allowlist pin", () => {
   it.skipIf(!ciPresent)(
     "publishes the Oligarchy engine the same way, only a new version, and never game content",
     () => {
-      // @dadado/oligarchy-engine has its own Trusted Publisher row (ci.yml, no environment).
+      // @missionkit/oligarchy (ex @dadado/oligarchy-engine, rename r2) has its own Trusted Publisher row (ci.yml, no environment).
       // npm binds a Trusted Publisher only to an existing package, so a name absent from npm
       // packs with --dry-run only; the first publish is the operator's.
       const block = jobBlock("publish-oligarchy-engine");
       expect(block).toMatch(/github\.repository\s*==\s*'agent-kit-startup\/agent-kit'/);
+      expect(block).toMatch(/github\.repository\s*==\s*'mission-kit\/agent-kit'/);
       expect(block).toMatch(/github\.repository\s*==\s*'mission-kit\/cli'/);
       expect(block).toContain("startsWith(github.ref, 'refs/tags/v')");
       expect(block).toMatch(/^ {4}runs-on: ubuntu-latest$/m);

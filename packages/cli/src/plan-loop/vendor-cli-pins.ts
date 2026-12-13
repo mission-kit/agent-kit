@@ -11,7 +11,7 @@
  * output, and the live binary is re-verified on a host that has it.
  */
 
-export type VendorCliId = "claude" | "cursor-agent" | "codex";
+export type VendorCliId = "claude" | "cursor-agent" | "codex" | "grok";
 
 export interface VendorCliPin {
   bin: string;
@@ -45,6 +45,14 @@ export const VENDOR_CLI_PINS: Readonly<Record<VendorCliId, VendorCliPin>> = {
     min: null,
     tested: "0.160.1",
     testedOn: "2026-10-08 `codex --version` = codex-cli 0.160.1 (Linux)",
+    versionRe: /(\d+\.\d+\.\d+)/,
+  },
+  grok: {
+    bin: "grok",
+    min: null,
+    tested: "2.0.13",
+    testedOn:
+      "2026-12-06 Grok Build 2.0.13 (ACP `initialize` agentVersion, `grok --help`, and a real `grok -p` stream-json run recorded as fixtures/grok-stream-2.0.13.jsonl; Linux)",
     versionRe: /(\d+\.\d+\.\d+)/,
   },
 };

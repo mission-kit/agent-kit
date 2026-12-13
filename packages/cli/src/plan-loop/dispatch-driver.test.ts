@@ -303,6 +303,120 @@ describe("run-plan-all driver mode (fake claude, scripted client, no TTY)", () =
     expect(events.at(-1)).toMatchObject({ type: "run_end", stop: { cause: "--no-hitl" } });
   });
 
+  it("1.7.0: a vendor usage limit in the session log ends with reason usage-limit: <backend> and run_end.limit", async () => {
+    const client = scriptedClient(() => null);
+    const { code } = await runQueue("limit", client);
+
+    // The fake claude exits 0 here; the session ended on an error `result`.
+    expect(code).toBe(0);
+    const events = client.events();
+    expect(events[0]).toMatchObject({ type: "run_start", protocol: "1.7.0" });
+    const end = events.at(-1);
+    expect(end).toMatchObject({
+      type: "run_end",
+      exitCode: code,
+      reason: "usage-limit: claude",
+      limit: {
+        source: "rate_limit_event",
+        detail: expect.stringMatching(/^five_hour rejected resets /),
+      },
+      stop: null,
+    });
+    const warn = events.find(
+      (e) => e.type === "log" && String(e.message).includes("stopped on a usage limit"),
+    );
+    expect(warn).toMatchObject({ level: "warn" });
+    expect(String(warn?.message)).toMatch(
+      /^claude stopped on a usage limit \(five_hour rejected resets .+\) - stopping\. The plan is unchanged: run again after the reset, or with --backend <other>\. See log: .+run-.+\.log$/,
+    );
+  });
+
+  it("1.7.0: a limit signal mid-session followed by a clean final result and exit 0 is not a stop", async () => {
+    const client = scriptedClient(() => null);
+    const root = await queueWorkspace();
+    const lines = [
+      {
+        type: "rate_limit_event",
+        rate_limit_info: { status: "rejected", rateLimitType: "five_hour" },
+      },
+      { type: "result", subtype: "success", is_error: false, result: "queue done", num_turns: 3 },
+    ]
+      .map((e) => JSON.stringify(e))
+      .join("\n");
+    const script = `process.stdout.write(${JSON.stringify(`${lines}\n`)}); process.stderr.write("429 Too Many Requests\\n");`;
+    const code = await runDispatchDriver({
+      root,
+      slash: "run-plan-all",
+      backend: "claude",
+      dryRun: false,
+      noHitl: false,
+      events: { input: client.input, write: client.write, writeErr: () => undefined },
+      whichFn: whichClaude,
+      spawnFn: ((_cmd: string, _args: string[], opts: Parameters<SpawnFn>[2]) =>
+        spawn(process.execPath, ["-e", script], opts ?? {})) as unknown as SpawnFn,
+      versionFn: () => "2.1.278 (Claude Code)",
+    });
+    expect(code).toBe(0);
+    expect(client.events().at(-1)).toMatchObject({
+      type: "run_end",
+      reason: "session ended",
+      limit: null,
+    });
+    expect(
+      client.events().some((e) => e.type === "log" && String(e.message).includes("usage limit")),
+    ).toBe(false);
+  });
+
+  it("1.7.0: a clean session carries run_end.limit null; a non-zero exit with no limit keeps `<backend> exited with code N`", async () => {
+    const clean = scriptedClient(() => null);
+    const { code } = await runQueue("nogate", clean);
+    expect(code).toBe(0);
+    expect(clean.events().at(-1)).toMatchObject({
+      type: "run_end",
+      reason: "session ended",
+      limit: null,
+    });
+    expect(
+      clean
+        .events()
+        .some((e) => e.type === "log" && /usage limit|exited with code/.test(String(e.message))),
+    ).toBe(false);
+
+    const failing = scriptedClient(() => null);
+    const root = await queueWorkspace();
+    const exitCode = await runDispatchDriver({
+      root,
+      slash: "run-plan-all",
+      backend: "claude",
+      dryRun: false,
+      noHitl: false,
+      events: { input: failing.input, write: failing.write, writeErr: () => undefined },
+      whichFn: whichClaude,
+      spawnFn: ((_cmd: string, _args: string[], opts: Parameters<SpawnFn>[2]) =>
+        spawn(
+          process.execPath,
+          ["-e", "process.stderr.write('fatal: rate of change unknown\\n'); process.exit(3)"],
+          opts ?? {},
+        )) as unknown as SpawnFn,
+      versionFn: () => "2.1.278 (Claude Code)",
+    });
+    expect(exitCode).toBe(3);
+    const end = failing.events().at(-1);
+    expect(end).toMatchObject({
+      type: "run_end",
+      reason: "claude exited with code 3",
+      limit: null,
+    });
+    expect(
+      failing
+        .events()
+        .some(
+          (e) =>
+            e.type === "log" && /^claude exited with code 3; see log: /.test(String(e.message)),
+        ),
+    ).toBe(true);
+  });
+
   it("--dry-run emits run_start, the prompt as log events and run_end, and starts nothing", async () => {
     const client = scriptedClient(() => null);
     const { code } = await runQueue("gate", client, { dryRun: true });
