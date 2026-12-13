@@ -2,7 +2,7 @@
 
 Where Mission Kit has, or will reserve, an account on each network, under which handle, and what each network allows. Three names are reserved on every network: the suite (Mission Kit, `missionkit`), Outpost and Oligarchy. Colony was renamed Outpost on 2026-11-21 and keeps no handle; "Colony" may survive only as a concept inside the Oligarchy game. Only Tier 1 is actively run; the other tiers keep a complete profile pointing to the site so no account goes stale.
 
-Related: [channel map](comms-channel-map.md) (dispositions and HITL depth), [publish pipeline](comms-publish-pipeline.md) (release mirror and env names), [names and logo](../TRADEMARKS.md). Record: ADR `2026-11-21_community-presence-discord-and-release-mirror` (Accepted 2026-11-22, amended for the rename). The rename of products, packages, repositories and sites is plan `missionkit-rename-2026-11-22`; links below that must work today keep the current URLs until that plan updates them.
+Related: [channel map](comms-channel-map.md) (dispositions and HITL depth), [publish pipeline](comms-publish-pipeline.md) (release posts and env names), [names and logo](../TRADEMARKS.md). Record: ADR `2026-11-21_community-presence-discord-and-release-mirror` (Accepted 2026-11-22, amended for the rename). The rename of products, packages, repositories and sites is plan `missionkit-rename-2026-11-22`; links below that must work today keep the current URLs until that plan updates them.
 
 The suite and Oligarchy columns were checked on **2026-11-21**. The Outpost column is **not checked** yet: the name changed after that check, and the re-check is owed (see Owed). Availability is read-only evidence from a public URL, never a signup attempt; a handle can be taken between the check and the signup, so the operator re-checks at creation time and this file records the URL that was actually created.
 
@@ -31,6 +31,9 @@ Bare `oligarchy` is taken on most networks; bare `outpost` has not been checked.
 | GitHub | [mission-kit](https://github.com/mission-kit) | Organization | Live (created 2026-11-21; type checked with `gh api users/mission-kit` on 2026-11-22). The public repositories move here as `mission-kit/cli` and `mission-kit/outpost` under plan `missionkit-rename-2026-11-22` |
 | GitHub | [agent-kit-startup](https://github.com/agent-kit-startup) | Operator's personal account (not an organization) | Live; owns the public `agent-kit` and `colony` repositories until the rename plan transfers them |
 | GitHub Discussions | [agent-kit-startup/agent-kit Discussions](https://github.com/agent-kit-startup/agent-kit/discussions) | Q&A and community home | Live (enabled by the operator 2026-12-04; `has_discussions=true` and six categories, Q&A included, checked with `gh api` on 2026-12-05). Moves with the repository to `mission-kit/cli` |
+| Bluesky | [missionkit.bsky.social](https://bsky.app/profile/missionkit.bsky.social) | Organization account | Live (created by the operator 2026-12-06; display name, bio and avatar checked with `app.bsky.actor.getProfile` on `public.api.bsky.app` the same day). The `missionkit.io` domain handle needs a DNS TXT record at `_atproto` and is not set up |
+| dev.to | Operator's personal account | Maker account | Live (the `missionkit` user created 2026-12-06 was renamed to the operator's maker account the same day; `dev.to/missionkit` now redirects to it, checked with `dev.to/api/users` on 2026-12-06). The Mission Kit organization is not created yet; the `missionkit` organization slug answered 404 on `dev.to/api/organizations` the same day |
+| LinkedIn | [company/missionkit](https://www.linkedin.com/company/missionkit) | Company page | Live (created by the operator 2026-12-06; tagline, About, website and logo set, and `/company/missionkit` checked to resolve to the page the same day) |
 | X | [@missionKitAgent](https://x.com/missionKitAgent) | Product account | Live. `missionkit` is taken on X (2026-11-21), so the recommendation is to keep this account; `missionkitio` and `missionkithq` appear free if a rename is ever wanted |
 | X, LinkedIn | Operator's personal accounts | Maker accounts | Used as maker accounts; handles are not recorded here |
 
@@ -107,16 +110,16 @@ Since 2026-11-24 release posts are compose links the operator clicks after the A
 
 | Network | Compose path | Active after |
 |---------|--------------|--------------|
-| X | Web Intent, chained with `in_reply_to` (verified in to-do `c9-native-mirror`) | Live account @missionKitAgent |
-| Bluesky | Intent compose link, one condensed post unless a reply parameter is verified (c9) | Account (to-do `c7-tier1-accounts`) |
-| Mastodon | Own GoToSocial instance; no integrated web client ([docs](https://docs.gotosocial.org/en/latest/), read 2026-12-05), so a client compose link or copy-paste, chosen in c9 | Instance (to-do `c8b-mastodon-instance`, deferred 2026-12-05) |
+| X | Web Intent `https://x.com/intent/tweet`, one link per post, chained with `in_reply_to` (web intents overview read 2026-12-13) | Live account @missionKitAgent |
+| Bluesky | Intent compose link `https://bsky.app/intent/compose`, one condensed post: the link takes `text` only, no reply parameter (intent links guide and app intent handler read 2026-12-13) | Live account missionkit.bsky.social (2026-12-06) |
+| Mastodon | Own GoToSocial instance; no integrated web client ([docs](https://docs.gotosocial.org/en/latest/), read 2026-12-05), so the condensed post is copied and pasted | Instance (to-do `c8b-mastodon-instance`, deferred 2026-12-05) |
 | Discord | GitHub repository webhooks into `#releases` ([automation](community/discord-server.md#automation-zero-hosting)), no Ask | Server (to-do `c3-discord-create`; Discord deferred 2026-12-05, the operator's account was suspended) |
 
 Not in release posts: Hacker News (never), Reddit (participation only), Threads, LinkedIn page, Telegram and Matrix (no release path after 2026-11-24; a future one needs its own decision), Substack (canonical cross-post by hand), Hashnode, Product Hunt, Instagram and TikTok.
 
 ## Owed
 
-- GitHub Discussions: live, enabled by the operator 2026-12-04 (https://github.com/agent-kit-startup/agent-kit/discussions, `has_discussions=true` checked with `gh api` on 2026-12-05). Operator steps: Discord server (to-do `c3-discord-create`, deferred 2026-12-05), Tier 1 accounts (to-do `c7-tier1-accounts`), Tier 2, Tier 3 and web3 handles (to-do `c8-claim-handles`). Each records its live URL in this file.
+- GitHub Discussions: live, enabled by the operator 2026-12-04 (https://github.com/agent-kit-startup/agent-kit/discussions, `has_discussions=true` checked with `gh api` on 2026-12-05). Operator steps: Discord server (to-do `c3-discord-create`, deferred 2026-12-05), Tier 1 accounts (to-do `c7-tier1-accounts`; Bluesky live 2026-12-06), Tier 2, Tier 3 and web3 handles (to-do `c8-claim-handles`; the LinkedIn page and a dev.to maker account live 2026-12-06, the dev.to organization not created yet; Reddit owed by the operator; Threads needs an Instagram account first, decision owed). Each records its live URL in this file.
 - Rows marked undetermined are settled at signup: the operator tries the first-choice handle, then the fallbacks in order.
 - Outpost column: re-run the read-only checks above for `outpost`, `outposthde` and `missionkitoutpost` (same methods, dated) before the c7 and c8 signups; until then the operator checks at signup. Colony handles are no longer reserved.
 - Credentials round (separate): `community@missionkit.io` alias, Discord bot token, the fediverse host (release posts need no network token since 2026-11-24).

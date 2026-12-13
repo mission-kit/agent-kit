@@ -263,7 +263,7 @@ jobs:
         with:
           client-id: ${{ vars.PUBLIC_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.PUBLIC_SYNC_APP_PRIVATE_KEY }}
-          owner: ${{ vars.PUBLIC_SYNC_APP_OWNER || 'agent-kit-startup' }}
+          owner: ${{ vars.PUBLIC_SYNC_APP_OWNER || 'mission-kit' }}
           repositories: ${{ vars.PUBLIC_SYNC_APP_REPOSITORIES || 'agent-kit' }}
 
       - name: Run sync
@@ -277,7 +277,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           # Slug for gh --repo is derived from this URL in sync-public.mjs (no hardcoded PUBLIC_REPO_SLUG).
-          PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/agent-kit-startup/agent-kit.git' }}
+          PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/mission-kit/agent-kit.git' }}
           PUBLIC_BRANCH: main
           # Default: auto-merge after create/update. Set repo/org var to "false" to opt out.
           PUBLIC_SYNC_AUTO_MERGE: ${{ vars.PUBLIC_SYNC_AUTO_MERGE || 'true' }}
@@ -300,13 +300,14 @@ jobs:
   # admin bypass for a creation rule would also re-allow tag delete/move.
   # Pinned in packages/cli/src/dashboard/ci-private-origin-allowlist.test.ts
   # (exactly one public-origin site, no secrets, ubuntu-latest, id-token: write).
-  # Public-origin dual slug (plan missionkit-rename r1): the Trusted Publisher
-  # record is re-pointed in the r3 transfer window, so both slugs run this job
-  # until then; exactly one public-origin guard site (two slugs).
+  # Public-origin slugs: agent-kit-startup/agent-kit (pre-transfer), mission-kit/agent-kit
+  # (transferred 2026-12-13) and mission-kit/cli (planned rename), so the Trusted Publisher
+  # re-point cannot skip this job; exactly one public-origin guard site (three slugs).
   publish-npm:
     needs: build
     if: >-
       (github.repository == 'agent-kit-startup/agent-kit'
+        || github.repository == 'mission-kit/agent-kit'
         || github.repository == 'mission-kit/cli')
       && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -374,7 +375,8 @@ jobs:
         working-directory: packages/cli
         run: npm publish --provenance --access public
 
-  # Oligarchy rules engine (packages/game-engine, @dadado/oligarchy-engine, Apache-2.0):
+  # Oligarchy rules engine (packages/game-engine, @missionkit/oligarchy - renamed from
+  # @dadado/oligarchy-engine by plan missionkit-rename-2026-11-22 r2, Apache-2.0):
   # same trust as publish-npm (public origin, hosted runner, OIDC, provenance, no secret),
   # its own npm Trusted Publisher row (workflow ci.yml, no environment). The tag names the
   # CLI version, so the gate here is the engine version: publish only a version npm does
@@ -385,6 +387,7 @@ jobs:
     needs: build
     if: >-
       (github.repository == 'agent-kit-startup/agent-kit'
+        || github.repository == 'mission-kit/agent-kit'
         || github.repository == 'mission-kit/cli')
       && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -424,8 +427,8 @@ jobs:
           set -euo pipefail
           name="$(node -p 'require("./package.json").name')"
           version="$(node -p 'require("./package.json").version')"
-          if [ "$name" != "@dadado/oligarchy-engine" ]; then
-            echo "::error::packages/game-engine/package.json name is $name, not @dadado/oligarchy-engine."
+          if [ "$name" != "@missionkit/oligarchy" ]; then
+            echo "::error::packages/game-engine/package.json name is $name, not @missionkit/oligarchy."
             exit 1
           fi
           if ! npm view "$name" name > /dev/null 2> "$RUNNER_TEMP/view.err"; then
@@ -626,7 +629,7 @@ jobs:
         with:
           client-id: ${{ vars.PUBLIC_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.PUBLIC_SYNC_APP_PRIVATE_KEY }}
-          owner: ${{ vars.PUBLIC_SYNC_APP_OWNER || 'agent-kit-startup' }}
+          owner: ${{ vars.PUBLIC_SYNC_APP_OWNER || 'mission-kit' }}
           repositories: ${{ vars.PUBLIC_SYNC_APP_REPOSITORIES || 'agent-kit' }}
 
       - name: Upload to the public Release
@@ -653,4 +656,4 @@ jobs:
           echo "Uploaded ${files[*]} to $slug Release $tag."
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/agent-kit-startup/agent-kit.git' }}
+          PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/mission-kit/agent-kit.git' }}

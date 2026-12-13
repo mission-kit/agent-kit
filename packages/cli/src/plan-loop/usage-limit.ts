@@ -117,3 +117,55 @@ export function detectUsageLimit(logText: string): UsageLimitHit | null {
   }
   return last;
 }
+
+/**
+ * How a one-shot dispatch (`agent-kit run <slash>`, `run-plan-all`) ended,
+ * when the end needs naming: a vendor usage limit, or a non-zero exit with
+ * no limit. Null for exit 0 and for a run that ended on a HITL or operator
+ * stop (that stop already has its own record). ADR 2026-10-08
+ * headless-vendor-limit-stop amend 2026-12-08.
+ */
+export type DispatchStop =
+  | { kind: "usage-limit"; limit: UsageLimitHit }
+  | { kind: "exit"; exitCode: number };
+
+export function classifyDispatchEnd(input: {
+  backendId: string;
+  /** The child's own exit code (before any HITL stop code). */
+  exitCode: number;
+  /** True when the run ended on a HITL gate or operator stop. */
+  hitlStopped: boolean;
+  /**
+   * The session's last `result` was an error (true), a success (false), or
+   * there was none / the backend reports none (undefined).
+   */
+  lastResultIsError?: boolean;
+  /** The (already redacted) session log. */
+  logText: string;
+}): DispatchStop | null {
+  if (input.hitlStopped) return null;
+  // A session that exited 0 without ending on an error result finished
+  // cleanly: a limit signal earlier in a long session (a rejected window the
+  // vendor then recovered from) is not how it ended.
+  if (input.exitCode === 0 && input.lastResultIsError !== true) return null;
+  // Same rule as the tick loop (run-loop.ts): a local model has no vendor
+  // usage limit and its log is whatever the model printed (ADR 2026-11-28
+  // local backend point 2).
+  const limit = input.backendId === "local" ? null : detectUsageLimit(input.logText);
+  if (limit) return { kind: "usage-limit", limit };
+  if (input.exitCode !== 0) return { kind: "exit", exitCode: input.exitCode };
+  return null;
+}
+
+/** The terminal / log line for a named dispatch stop (the tick loop's wording for a limit). */
+export function formatDispatchStop(backendId: string, stop: DispatchStop, relLog: string): string {
+  if (stop.kind === "usage-limit") {
+    return `${backendId} stopped on a usage limit (${stop.limit.detail}) - stopping. The plan is unchanged: run again after the reset, or with --backend <other>. See log: ${relLog}`;
+  }
+  return `${backendId} exited with code ${stop.exitCode}; see log: ${relLog}`;
+}
+
+/** Short Crew Monitor label for a named dispatch stop (`stopped - <label>`). */
+export function dispatchStopLabel(stop: DispatchStop): string {
+  return stop.kind === "usage-limit" ? "usage limit" : `exit ${stop.exitCode}`;
+}

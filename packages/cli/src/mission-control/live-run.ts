@@ -197,6 +197,11 @@ export interface LiveRunSeams {
   onSpawn: (info: SpawnInfo) => void;
   /** Operator tips (backend `log` seam) go to the Flight Log. */
   log: (line: string) => void;
+  /**
+   * The run ended on a named stop (usage limit, non-zero exit): the final
+   * frame shows `stopped - <label>` instead of `done`.
+   */
+  stopped: (stop: { label: string; limitLine?: string }) => void;
 }
 
 export interface WithLiveTuiOptions {
@@ -344,6 +349,7 @@ export async function withLiveTui<T>(
   const seams: LiveRunSeams = {
     render: feed,
     log: (line) => feed.note(line),
+    stopped: (stop) => feed.markStopped(stop),
     onSpawn: (info) => {
       spawnInfo = info;
       feed.setProcess({ backend: info.backend, pid: info.pid });
@@ -381,7 +387,7 @@ export async function withLiveTui<T>(
       hooks,
     });
     const result = await run(seams);
-    feed.setPhase("done");
+    if (feed.crew.phase !== "stopped") feed.setPhase("done");
     if (handle) await handle.repaint();
     return result;
   } finally {

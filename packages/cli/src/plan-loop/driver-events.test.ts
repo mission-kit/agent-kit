@@ -141,7 +141,7 @@ const STOP_AFTER_TICK = JSON.stringify({ type: "stop_after_tick" });
 describe("driver protocol (contract pins)", () => {
   it("pins the protocol version and the event type set", () => {
     expect(DRIVER_PROTOCOL_MAJOR).toBe(1);
-    expect(DRIVER_PROTOCOL_VERSION).toBe("1.6.0");
+    expect(DRIVER_PROTOCOL_VERSION).toBe("1.7.0");
     expect([...DRIVER_EVENT_TYPES]).toEqual([
       "run_start",
       "queue_state",
@@ -687,7 +687,7 @@ describe("run-plan driver mode end to end (fake claude, scripted client, no TTY)
 
     expect(events[0]).toMatchObject({
       type: "run_start",
-      protocol: "1.6.0",
+      protocol: "1.7.0",
       command: "run-plan",
       backend: "claude",
       plan: "driver-fixture.plan.md",

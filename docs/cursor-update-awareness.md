@@ -1,6 +1,6 @@
-# Cursor update awareness
+# Grok Build update awareness
 
-Opt-in advisory for Cursor product updates (releases, changelog entries, new MCP/hooks/skills/commands/SDK surfaces). Agent Kit reports gaps against the native-audit inventory and routes confirmed work through existing HITL conveyors.
+Opt-in advisory for Grok Build updates (releases, release notes, new MCP/hooks/skills/commands/SDK surfaces). Agent Kit reports gaps against the native-audit inventory and routes confirmed work through existing HITL conveyors. The file, command and config names keep "cursor" until 7.0 (ADR `2026-12-05_grok-build-target-via-claude-adapter.md` point 5).
 
 ## Contract
 
@@ -17,10 +17,11 @@ Opt-in advisory for Cursor product updates (releases, changelog entries, new MCP
 
 ADR: `.cursor/memory/decisions/2026-08-01_cursor-update-detection-source.md`
 
-1. **Primary:** fetch Cursor changelog (`https://cursor.com/changelog`, overridable via `cursorUpdateCheck.changelogUrl`)
-2. **Delivery:** sessionStart nudge when opt-in is enabled (same pattern as kit `updateCheck`)
-3. **Inventory:** diff open Action items and refresh staleness in `docs/cursor-native-audit.md`; validate `docs/cursor-3-features.md` presence; compare changelog headings and slash commands to those two files (feature-keyword digest). A named changelog surface absent from both files is an advisory gap. The check never rewrites the inventory.
-4. **Readiness:** may store last-seen Cursor product version later; not the probe today (`ide: cursor` only)
+1. **Primary:** the Grok Build latest version, `https://x.ai/cli/unified/latest` (a plain `X.Y.Z` body; overridable via `cursorUpdateCheck.changelogUrl`). A body that is not exactly one version is an error, never a guess. cursor.com/changelog is no longer read: it stopped at 2026-11-06 without version labels, and the grok.com RSS lags several versions and names the model ("Grok 4.7") in its text (ADR amend 2026-12-06).
+2. **Release notes:** when the version is newer than the baseline (or there is none), `https://x.ai/cli/changelogs/<version>.external.md`. It holds the newest few versions, and the check reads the sections newer than the baseline (only the newest without one). A failed read is `info` (`release-notes-unavailable`); the version check still counts.
+3. **Delivery:** sessionStart nudge when opt-in is enabled (same pattern as kit `updateCheck`)
+4. **Inventory:** diff open Action items and refresh staleness in `docs/cursor-native-audit.md`; validate `docs/cursor-3-features.md` presence; compare the feature names in the release notes (bold lead names and slash commands under `## Features`; bug fixes are skipped) to those two files. A named feature absent from both files is an advisory gap. The check never rewrites the inventory.
+5. **Readiness:** may store the last-seen Grok Build version later; not the probe today (`ide: cursor` only)
 
 ## CLI
 
@@ -53,8 +54,9 @@ Prefs and `--stamp` follow `configRoot` (also in `--json`): the checkout root th
 | `enabled` | `false` | Opt-in for sessionStart + `--respect-prefs`. Changelog extract + stamp plausibility landed (R1/R2). **Advise/stamp semantics (T3): one-shot** — sessionStart passes `--stamp`, so a `changelog-ahead` nudge advances `lastSeenCursorVersion` on that run; ignoring the nudge means it will not reappear for the same version (interval + baseline). Operators who want repeat nudges should leave `enabled=false` and run `agent-kit cursor-awareness --check` manually (or use `/cursor-update-awareness`) without relying on sessionStart. Default stays `false`; enabling accepts one-shot delivery. |
 | `intervalDays` | `7` | Minimum days between respected checks |
 | `lastCheckedAt` | `null` | Stamped by CLI/hooks (`--stamp`) |
-| `lastSeenCursorVersion` | `null` | Baseline for changelog-ahead detection |
-| `changelogUrl` | `https://cursor.com/changelog` | HTTPS only |
+| `lastSeenCursorVersion` | `null` | Grok Build baseline for changelog-ahead detection |
+| `feed` | `grok-build` | Stamped with the baseline. A `lastSeenCursorVersion` without it came from the former Cursor check (3.x) and is discarded, never compared with 2.0.x (gap `changelog-baseline-reset`, `info`); the next stamp writes a Grok Build baseline |
+| `changelogUrl` | `https://x.ai/cli/unified/latest` | HTTPS only; a stored `cursor.com` URL is ignored and replaced on the next stamp |
 
 See `.cursor/context/config.example.json`.
 
@@ -64,7 +66,7 @@ sessionStart always invokes the check with `--stamp` when `cursorUpdateCheck.ena
 
 ## Closeout expectation (network-dependent)
 
-When shipping or closing work that depends on the live changelog fetch, run one real end-to-end check (`agent-kit cursor-awareness --check` against the configured HTTPS source, or a recorded HTML fixture that includes CSS noise plus a release label) before claiming `Gaps: none` in HANDOFF. Unit tests with injected `changelogBody` alone are not sufficient for that claim.
+When shipping or closing work that depends on the live feed, run one real end-to-end check (`agent-kit cursor-awareness --check` against the configured HTTPS source) before claiming `Gaps: none` in HANDOFF. Unit tests with injected `changelogBody` / `notesBody` alone are not sufficient for that claim.
 
 ## Related
 

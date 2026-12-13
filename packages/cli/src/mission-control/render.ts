@@ -507,6 +507,11 @@ function liveLineHex(kind: string): string {
  * line), Flight Log (scrolling region), Checklist (queue or to-dos) and Crew
  * Monitor (the child process). Same color and motion gates as the snapshot.
  */
+/** Crew phase as shown: a named stop reads `stopped - <reason>` (usage limit, exit N). */
+export function crewPhaseLabel(crew: McLiveView["crew"]): string {
+  return crew.phase === "stopped" && crew.stopReason ? `stopped - ${crew.stopReason}` : crew.phase;
+}
+
 export function renderMcLive(view: McLiveView, opts: McLiveRenderOptions = {}): string {
   const color = shouldUseWelcomeColor(opts);
   const motion = shouldUseVisualMotion(opts);
@@ -521,7 +526,7 @@ export function renderMcLive(view: McLiveView, opts: McLiveRenderOptions = {}): 
   const mark = motion && running ? spinnerFrame(opts.frameIndex ?? 0) : SPACE_MARKS.tick;
   const header = hexPaint(
     HELMET_ACCENT,
-    `${mark} Mission Control ${SPACE_MARKS.star} live run ${SPACE_MARKS.tick} ${view.crew.backend ?? "agent"} ${SPACE_MARKS.tick} ${view.crew.phase}`,
+    `${mark} Mission Control ${SPACE_MARKS.star} live run ${SPACE_MARKS.tick} ${view.crew.backend ?? "agent"} ${SPACE_MARKS.tick} ${crewPhaseLabel(view.crew)}`,
     color,
   );
 
@@ -599,7 +604,7 @@ export function renderMcLive(view: McLiveView, opts: McLiveRenderOptions = {}): 
   const crewLine1 = [
     c.backend ?? "agent",
     c.pid !== undefined ? `pid ${c.pid}` : "no pid",
-    c.phase,
+    crewPhaseLabel(c),
     formatElapsed(now - c.startedAt),
     c.costUsd !== undefined ? `$${c.costUsd.toFixed(c.costUsd < 0.1 ? 4 : 2)}` : null,
     c.turns !== undefined ? `${c.turns} turn${c.turns === 1 ? "" : "s"}` : null,

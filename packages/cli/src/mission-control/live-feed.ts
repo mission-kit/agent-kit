@@ -32,7 +32,12 @@ export interface LiveLogLine {
   text: string;
 }
 
-export type LiveRunPhase = "starting" | "running" | "gate" | "stopping" | "done";
+/**
+ * `stopped`: the run ended on a named stop (a vendor usage limit, or a
+ * non-zero exit with no limit); `crew.stopReason` says which. `done` is a
+ * clean end only.
+ */
+export type LiveRunPhase = "starting" | "running" | "gate" | "stopping" | "stopped" | "done";
 
 export interface LiveCrew {
   backend: string | null;
@@ -46,6 +51,8 @@ export interface LiveCrew {
   lastResult: { ok: boolean; status: string } | null;
   rateLimit: { line: string; severe: boolean } | null;
   logPath: string | null;
+  /** Why the run stopped (`usage limit`, `exit N`) when `phase` is `stopped`. */
+  stopReason?: string;
 }
 
 /** Default Flight Log capacity (lines kept in memory). */
@@ -108,6 +115,21 @@ export class LiveRunFeed implements StreamSink {
     this.version += 1;
   }
 
+  /**
+   * The run ended on a named stop: the Crew Monitor reads `stopped - <label>`
+   * instead of `done`. A usage limit found in the log also fills the `limit`
+   * row when the stream carried no `rate_limit_event` (e.g. a vendor stderr line).
+   */
+  markStopped(stop: { label: string; limitLine?: string }): void {
+    this.crew.phase = "stopped";
+    this.crew.stopReason = stop.label;
+    this.crew.currentTool = null;
+    if (stop.limitLine && !this.crew.rateLimit?.severe) {
+      this.crew.rateLimit = { line: stop.limitLine, severe: true };
+    }
+    this.version += 1;
+  }
+
   openGate(gate: HitlGate): void {
     this.gate = gate;
     this.crew.phase = "gate";
@@ -145,7 +167,7 @@ export class LiveRunFeed implements StreamSink {
       const rest = this.lines.end();
       if (rest) this.takeLine(rest);
       this.crew.currentTool = null;
-      if (this.crew.phase !== "done") this.crew.phase = "done";
+      if (this.crew.phase !== "done" && this.crew.phase !== "stopped") this.crew.phase = "done";
       this.version += 1;
     } catch {
       // Same contract as feed(): never propagate.

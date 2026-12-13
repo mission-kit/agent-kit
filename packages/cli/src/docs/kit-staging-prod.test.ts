@@ -107,9 +107,12 @@ describe("docs-contract: kit-staging / kit-prod wrap native git", () => {
       expect(body).toMatch(/^### Store refresh$/m);
       expect(body).toMatch(/never gate Done, never reopen it/);
       expect(body).toMatch(/not live \(<date>\): <reason>/);
-      expect(body).toMatch(/^### Release mirror$/m);
-      expect(body).toMatch(/release-mirror\.mjs --version X\.Y\.Z/);
-      // 130 until §6 After Done (Store refresh, 2026-11-21: 129 -> 153 lines; Release mirror, 2026-11-22: -> 157).
+      expect(body).toMatch(/^### Release posts$/m);
+      expect(body).toMatch(/release-mirror\.mjs --version X\.Y\.Z --thread/);
+      expect(body).toMatch(/Ask `release-post`: `Post` \/ `Edit` \/ `Skip`/);
+      expect(body).toMatch(/Never type, click or schedule inside a network/);
+      // 130 until §6 After Done (Store refresh, 2026-11-21: 129 -> 153 lines; Release mirror, 2026-11-22: -> 157;
+      // Release posts replaced it in place, 2026-12-13).
       expect(body.split("\n").length).toBeLessThan(160);
     },
   );

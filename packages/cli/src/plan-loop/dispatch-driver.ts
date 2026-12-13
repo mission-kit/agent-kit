@@ -1,13 +1,15 @@
 /**
  * Driver mode for a dispatched L0 session (`agent-kit run-plan-all --events
- * ndjson`, driver protocol 1.5.0). The queue runner is one headless agent
+ * ndjson`, driver protocol 1.7.0). The queue runner is one headless agent
  * session running the L0 command, not a tick loop: the events are
  * `run_start`, `agent_event` / `agent_text`, `hitl_gate`, `log` and
  * `run_end` (no `tick_start` / `tick_end`; `tick` is always 1). Answers,
  * stops and exit codes are the `run-plan` ones: the same answer reader, the
  * same agent sink, the same relay (`policy: "driver"`). A `stop_after_tick`
  * (1.5.0) has no tick boundary here: it is logged, and the session ends at
- * its next gate as a `driver stop` (the gate is not offered).
+ * its next gate as a `driver stop` (the gate is not offered). From 1.7.0 the
+ * session log is read after the child exits: a vendor usage limit ends the
+ * run with `run_end.reason` `usage-limit: <backend>` and `run_end.limit`.
  *
  * No second tick dialect: the session runs the unchanged L0 prompt; the
  * driver only transports events and replies. Contract doc:
@@ -30,6 +32,7 @@ import {
   buildDispatchPrompt,
   ensureDispatchLogPath,
   readCommandFile,
+  readDispatchStop,
   runHeadlessDispatch,
 } from "./dispatch.js";
 import {
@@ -56,6 +59,7 @@ import {
   type QueueLeaseHandle,
 } from "./queue-lease.js";
 import type { DriverRunOptions } from "./run-loop.js";
+import { formatDispatchStop, type UsageLimitHit } from "./usage-limit.js";
 
 /** The one session of a dispatched driver run carries this tick number on its events. */
 export const DISPATCH_DRIVER_TICK = 1;
@@ -271,6 +275,7 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
     exitCode: number,
     reason: string,
     result?: BackendRunResult,
+    limit: UsageLimitHit | null = null,
   ): Promise<number> => {
     if (queue) {
       await queue.flush();
@@ -285,6 +290,7 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
       planExhausted: false,
       replies: driverReplies(result?.hitl?.replies),
       stop: driverStop(result?.hitl?.stop),
+      limit: limit ? { source: limit.source, detail: limit.detail } : null,
       usage: result?.usage?.total() ?? null,
     });
     reader.close();
@@ -416,6 +422,11 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
     }
     for (const line of formatHitlSummary(result.hitl)) say(line);
     const exitCode = hitlExitCode(result.exitCode, result.hitl);
+    // 1.7.0: the session log names a vendor usage limit (or a plain
+    // non-zero exit) after the child exits; a gate stop keeps its own record.
+    const ended = await readDispatchStop({ backendId: detected.id, logPath, result });
+    if (ended) say(formatDispatchStop(detected.id, ended, path.relative(root, logPath)), "warn");
+    const limit = ended?.kind === "usage-limit" ? ended.limit : null;
     if (opts.landOnGate) {
       await landDispatchOutcome({
         root,
@@ -430,10 +441,12 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
     const stop = result.hitl?.stop;
     const reason = stop
       ? stop.message
-      : exitCode === 0
-        ? "session ended"
-        : `${detected.id} exited with code ${exitCode}`;
-    return finish(exitCode, reason, result);
+      : limit
+        ? `usage-limit: ${detected.id}`
+        : exitCode === 0
+          ? "session ended"
+          : `${detected.id} exited with code ${exitCode}`;
+    return finish(exitCode, reason, result, limit);
   } finally {
     process.off("SIGINT", onSigInt);
     offTermination();

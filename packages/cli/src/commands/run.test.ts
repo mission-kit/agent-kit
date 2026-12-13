@@ -1,7 +1,9 @@
+import type { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { displayPath, executeRun, runCommand, runPlanAllCommand } from "./run.js";
 
 const whichCursor: (bin: string) => Promise<string | null> = async (bin) =>
@@ -325,5 +327,115 @@ describe("executeRun: model roles", () => {
     );
     const r = await executeRun({ ...input, slash: "backlog-add", cwd: root, backend: "" });
     expect(r.stdout).toContain("Backend: cursor-agent (/usr/local/bin/cursor-agent)");
+  });
+});
+
+describe("executeRun: named dispatch stops (usage limit, non-zero exit)", () => {
+  /** Prompt text that names limits the way the L0 queue contract does (never a limit signal). */
+  const LIMIT_PROSE = [
+    "| API / usage hit limit (quota, rate-limit signal, Task dispatch failure, auto model switch) | Hard stop |",
+    "Usage limit reached? Quota exceeded? Too many requests: stop and wait for the rate limit reset.",
+  ].join("\n");
+  /** The real cursor-agent stderr line from the 2026-11-27 consumer runs (exit 1, no result event). */
+  const CURSOR_LIMIT_LINE =
+    "ActionRequiredError: You've hit your usage limit Get Cursor Pro for more Agent usage, unlimited Tab, and more.";
+
+  /** A cursor-agent child: echoes its prompt as a JSON `user` event, then the scripted output. */
+  function cursorChild(input: { exitCode: number; stdout?: string[]; stderr?: string[] }) {
+    return vi.fn((_cmd: string, args: string[], _opts: unknown) => {
+      const ee = new EventEmitter() as EventEmitter & {
+        stdout: EventEmitter;
+        stderr: EventEmitter;
+        kill: () => boolean;
+        pid: number;
+      };
+      ee.stdout = new EventEmitter();
+      ee.stderr = new EventEmitter();
+      ee.kill = () => true;
+      ee.pid = 4242;
+      const prompt = args.at(-1) ?? "";
+      queueMicrotask(() => {
+        ee.stdout.emit(
+          "data",
+          Buffer.from(
+            `${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "text", text: prompt }] } })}\n`,
+          ),
+        );
+        for (const chunk of input.stdout ?? []) ee.stdout.emit("data", Buffer.from(chunk));
+        for (const chunk of input.stderr ?? []) ee.stderr.emit("data", Buffer.from(chunk));
+        ee.emit("close", input.exitCode);
+      });
+      return ee as unknown as ReturnType<typeof spawn>;
+    });
+  }
+
+  let logs: string[] = [];
+  afterEach(() => {
+    vi.restoreAllMocks();
+    logs = [];
+  });
+  const capture = () =>
+    vi.spyOn(console, "log").mockImplementation((...parts: unknown[]) => {
+      logs.push(parts.map(String).join(" "));
+    });
+
+  async function dispatch(spawnFn: ReturnType<typeof cursorChild>, body?: string) {
+    const root = await fixtureRoot();
+    if (body !== undefined) {
+      await writeFile(path.join(root, ".cursor", "commands", "backlog-add.md"), body, "utf8");
+    }
+    capture();
+    const result = await executeRun({
+      slash: "backlog-add",
+      cwd: root,
+      backend: "cursor-agent",
+      dryRun: false,
+      maxTicks: 10,
+      sleepSeconds: 5,
+      plain: true,
+      whichFn: whichCursor,
+      spawnFn: spawnFn as unknown as typeof spawn,
+    });
+    return { root, result };
+  }
+
+  it("cursor-agent usage limit on stderr: the tick loop's stop line with the log path and the --backend hint; exit code unchanged", async () => {
+    const spawnFn = cursorChild({ exitCode: 1, stderr: [`${CURSOR_LIMIT_LINE}\n`] });
+    const { result } = await dispatch(spawnFn);
+    expect(spawnFn).toHaveBeenCalledTimes(1);
+    expect(result.exitCode).toBe(1);
+    expect(result.error).toBeUndefined();
+    const stop = logs.filter((l) => l.includes("stopped on a usage limit"));
+    expect(stop).toHaveLength(1);
+    expect(stop[0]).toMatch(
+      /^cursor-agent stopped on a usage limit \(ActionRequiredError: You've hit your usage limit Get Cursor Pro for more Agent usage, unlimited Tab, and more\.\) - stopping\. The plan is unchanged: run again after the reset, or with --backend <other>\. See log: \.cursor\/loop-logs\/run-\d{8}-\d{9}\.log$/,
+    );
+    expect(logs.some((l) => l.includes("exited with code"))).toBe(false);
+  });
+
+  it("a non-zero exit without a limit prints `<backend> exited with code N; see log` (prompt text naming limits is never scanned)", async () => {
+    // A prompt that names usage and rate limits, echoed by the child as a JSON `user` event.
+    const spawnFn = cursorChild({ exitCode: 2, stderr: ["Error: connection reset\n"] });
+    const { result } = await dispatch(spawnFn, `---\nname: backlog-add\n---\n\n${LIMIT_PROSE}`);
+    expect(result.exitCode).toBe(2);
+    expect(logs.some((l) => l.includes("usage limit"))).toBe(false);
+    const stop = logs.filter((l) => l.includes("exited with code"));
+    expect(stop).toEqual([
+      expect.stringMatching(
+        /^cursor-agent exited with code 2; see log: \.cursor\/loop-logs\/run-.*\.log$/,
+      ),
+    ]);
+  });
+
+  it("an exit 0 run prints nothing new, even when the prompt names limits", async () => {
+    const spawnFn = cursorChild({
+      exitCode: 0,
+      stdout: [
+        `${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "ok" })}\n`,
+      ],
+    });
+    const { result } = await dispatch(spawnFn, `---\nname: backlog-add\n---\n\n${LIMIT_PROSE}`);
+    expect(result.exitCode).toBe(0);
+    expect(logs.some((l) => /usage limit|exited with code/.test(l))).toBe(false);
   });
 });

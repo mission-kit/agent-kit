@@ -32,6 +32,7 @@ export const ROLE_CAPABILITIES: Readonly<Record<BackendId, RoleCapability>> = Ob
   openrouter: { workerModel: true, subworkerModel: false, reviewer: false },
   "cursor-acp": { workerModel: false, subworkerModel: false, reviewer: false },
   local: { workerModel: true, subworkerModel: false, reviewer: false },
+  grok: { workerModel: true, subworkerModel: false, reviewer: false },
 });
 
 /** Model ids: aliases, full ids, OpenRouter `vendor/model`, Cursor `[k=v,...]` parameters, local `<source>:<id>`. Argv/env only, never a shell. */

@@ -33,7 +33,7 @@ Do not market unchecked full autonomy. Staging may be automatic; production (`/g
 
 ## Release posts (decided 2026-11-24)
 
-After each release that is already public (a GitHub Release, a closed `CHANGELOG.md` version live on npm and on missionkit.io), the agent writes the release thread from the [release template](comms-templates/release.md), asks once (`Post` / `Edit` / `Skip`), and on `Post` hands over compose links (X intent chained with `in_reply_to`, Bluesky intent, Mastodon compose link) that the operator clicks. The agent never types or clicks inside a network. No posting token, client, scheduler or n8n. Hacker News is never mirrored. Every authored post or reply (recap, contributor ask, launch copy, answer) keeps the per-post Ask.
+After each release that is already public (a GitHub Release, a closed `CHANGELOG.md` version live on npm and on missionkit.io), the agent writes the release thread from the [release template](comms-templates/release.md), asks once (`Post` / `Edit` / `Skip`), and on `Post` hands over compose links (an X thread chained with `in_reply_to`, one condensed Bluesky post; Mastodon by copy-paste once the instance exists) that the operator clicks. The agent never types or clicks inside a network. No posting token, client, scheduler or n8n. Hacker News is never mirrored. Every authored post or reply (recap, contributor ask, launch copy, answer) keeps the per-post Ask.
 
 The only release path that posts without an Ask is the Discord Release webhook into `#releases` (server-side, Release events only). A step after Done never gates Done, never reopens it and never authorizes another tag; a skipped or failed network is a follow-up fixed outside the release. Flow and transition notes: [comms-publish-pipeline.md](comms-publish-pipeline.md). Record: ADR `2026-11-21_community-presence-discord-and-release-mirror` (Accepted 2026-11-22; amendment 2026-12-05 for compose links Accepted).
 
@@ -48,7 +48,7 @@ Bind every cycle to artifacts that already exist:
 | Cycle | Trigger (must be real) | Output | Channels |
 |-------|------------------------|--------|----------|
 | Recap | Merged CHANGELOG `[Unreleased]` items that have reached `staging`, or a dated recap of what already shipped in the current release | [recap template](comms-templates/recap.md) | X (short), Medium/newsletter (optional) |
-| Release | GitHub Release / closed CHANGELOG version / missionkit.io already showing that version | [release template](comms-templates/release.md) | Site, X, HN (optional), Medium |
+| Release | GitHub Release / closed CHANGELOG version / missionkit.io already showing that version | [release template](comms-templates/release.md) | X (thread), Bluesky (one condensed post); Hacker News never |
 | Contributor-ask | Open issues or registry contribution paths that are actually ready | [contributor-ask template](comms-templates/contributor-ask.md) | GitHub, X, launch paste follow-up |
 
 If CHANGELOG, Releases, and missionkit.io disagree, **stop and fix docs**; do not invent a feature in the recap.

@@ -43,7 +43,7 @@ The domain layout and the database cannot change after the instance federates, s
 1. DNS: an A or AAAA record for the chosen subdomain; for the apex layout, redirects on missionkit.io for `/.well-known/webfinger` (and `host-meta`, `nodeinfo` for GoToSocial) to the subdomain, without redirecting `/api/`.
 2. Deploy per the chosen project's official guide (container or binary), TLS on, backups scheduled before the first account exists.
 3. Create the accounts for Mission Kit, Outpost and Oligarchy (handles from [presence](../comms-presence.md)); 2FA where supported; recovery codes in the password manager.
-4. One user token per account with `write:statuses` only, stored in the untracked `.env` under the names the release mirror documents.
+4. No posting token for release posts: since 2026-11-24 they are compose links or copy-paste the operator publishes ([pipeline](../comms-publish-pipeline.md)). A future posting client needs its own decision and env name.
 
 ## Federation check (agent, read-only)
 

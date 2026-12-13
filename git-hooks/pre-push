@@ -2,8 +2,9 @@
 # Block direct pushes to the production branch (main/master) on any remote.
 # main is promoted only via `git prod` (merge from staging). Feature/staging pushes are fine.
 # Also block force-updating or deleting published v* tags (immutability).
-# Also block any direct push to the public mirror repo (agent-kit-startup/agent-kit,
-# mission-kit/cli after the rename, not the -dev private repo): agents ship product
+# Also block any direct push to the public mirror repo (mission-kit/agent-kit since
+# 2026-12-13, ex agent-kit-startup/agent-kit; mission-kit/cli is a planned rename;
+# never the -dev private repo under either owner): agents ship product
 # changes there only via scripts/sync-public.mjs (CI-driven private->public sync),
 # never a direct push from this checkout.
 # Install: cp git-hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
@@ -29,9 +30,11 @@ remote_name="$1"
 remote_url="$2"
 
 case "$remote_url" in
-  # Dual slug (plan missionkit-rename r1): the public mirror becomes
-  # mission-kit/cli in the r3 transfer window; both slugs stay blocked.
-  *agent-kit-startup/agent-kit|*agent-kit-startup/agent-kit.git|*mission-kit/cli|*mission-kit/cli.git)
+  # The public mirror moved to mission-kit/agent-kit on 2026-12-13 (the old
+  # agent-kit-startup/agent-kit URL redirects); mission-kit/cli is a planned
+  # rename. All three stay blocked. Patterns are anchored at the end, so the
+  # private agent-kit-dev URLs under either owner never match.
+  *agent-kit-startup/agent-kit|*agent-kit-startup/agent-kit.git|*mission-kit/agent-kit|*mission-kit/agent-kit.git|*mission-kit/cli|*mission-kit/cli.git)
     if [ "${ALLOW_PUBLIC_PUSH:-}" = "1" ]; then
       echo "pre-push: ALLOW_PUBLIC_PUSH=1 - allowing direct push to public mirror (${remote_url})." >&2
     else

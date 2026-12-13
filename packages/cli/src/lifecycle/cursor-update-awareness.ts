@@ -4,8 +4,34 @@ import { fileURLToPath } from "node:url";
 import { fileExists, writeJson } from "../utils/fs.js";
 import { contextConfigPath, intervalElapsed, loadContextConfig } from "./context-config.js";
 
-/** Official Cursor product changelog (detection source SoT). */
-export const DEFAULT_CURSOR_CHANGELOG_URL = "https://cursor.com/changelog";
+/**
+ * Detection source SoT (ADR 2026-08-01 cursor-update-detection-source, amend
+ * 2026-12-06): the Grok Build latest-version endpoint, a plain-text body that
+ * is exactly the newest version (`2.0.13`). The name is kept (internal
+ * identifiers stay until 7.0, ADR 2026-12-05 grok-build-target point 5).
+ * cursor.com/changelog is no longer read: it stopped at 2026-11-06 without
+ * version labels.
+ */
+export const DEFAULT_CURSOR_CHANGELOG_URL = "https://x.ai/cli/unified/latest";
+
+/** Per-version Grok Build release notes (markdown; the newest few versions, newest first). */
+export const GROK_BUILD_RELEASE_NOTES_URL_PREFIX = "https://x.ai/cli/changelogs/";
+
+/** Release notes URL for one Grok Build version. */
+export function grokBuildReleaseNotesUrl(version: string): string {
+  return `${GROK_BUILD_RELEASE_NOTES_URL_PREFIX}${version}.external.md`;
+}
+
+/**
+ * Feed marker stamped next to `lastSeenCursorVersion`. A stored baseline
+ * without it came from the former Cursor changelog (3.x, or the `20.103`
+ * markup noise) and is discarded, never compared with a Grok Build 2.0.x
+ * version.
+ */
+export const CURSOR_UPDATE_FEED = "grok-build";
+
+/** Hosts of the former Cursor changelog: a stored `changelogUrl` on them falls back to the default. */
+const LEGACY_CHANGELOG_HOSTS = new Set(["cursor.com", "www.cursor.com"]);
 
 /**
  * In-child changelog fetch timeout. sessionStart spawn timeout must exceed this
@@ -129,8 +155,13 @@ export interface CursorUpdateCheckPrefs {
   enabled: boolean;
   intervalDays: number;
   lastCheckedAt: string | null;
+  /** Grok Build baseline; null when unset or when the stored one came from another feed. */
   lastSeenCursorVersion: string | null;
   changelogUrl: string;
+  /** Feed the baseline belongs to (`grok-build`). */
+  feed: string;
+  /** A stored baseline from the former Cursor feed, discarded (reported once as info). */
+  discardedBaseline: string | null;
 }
 
 export interface CursorAwarenessGap {
@@ -162,6 +193,8 @@ export interface CursorAwarenessResult {
   /** Feature map path relative to inventoryRoot. */
   featuresPath: string;
   changelogUrl: string | null;
+  /** Grok Build release notes read for the feature keywords, or null. */
+  releaseNotesUrl: string | null;
   latestCursorVersion: string | null;
   lastSeenCursorVersion: string | null;
   inventoryRefreshed: string | null;
@@ -180,8 +213,10 @@ export interface CursorAwarenessOptions {
   offline?: boolean;
   /** Override changelog URL (HTTPS). */
   changelogUrl?: string;
-  /** Injected changelog body (tests). */
+  /** Injected latest-version body (tests). Without `fetchText`, release notes are not fetched. */
   changelogBody?: string;
+  /** Injected release notes markdown (tests). */
+  notesBody?: string;
   /** Injected fetch implementation (tests). */
   fetchText?: (url: string) => Promise<string>;
   /** Override the CLI package inventory directories (tests). */
@@ -194,7 +229,25 @@ const DEFAULT_PREFS: CursorUpdateCheckPrefs = {
   lastCheckedAt: null,
   lastSeenCursorVersion: null,
   changelogUrl: DEFAULT_CURSOR_CHANGELOG_URL,
+  feed: CURSOR_UPDATE_FEED,
+  discardedBaseline: null,
 };
+
+/** Keys persisted under `cursorUpdateCheck` (the derived `discardedBaseline` is never written). */
+function persistedPrefs(prefs: CursorUpdateCheckPrefs): Record<string, unknown> {
+  const { discardedBaseline: _derived, ...rest } = prefs;
+  return rest;
+}
+
+/** HTTPS and not the former Cursor changelog host. */
+function usableChangelogUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !value.startsWith("https://")) return false;
+  try {
+    return !LEGACY_CHANGELOG_HOSTS.has(new URL(value).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 const CONVEYOR_HINT =
   "Confirmed gaps: Ask HITL then `/backlog-add` or `/dogfood` (lane-aware). Never auto Field Reports. Native-audit version prose owned by parked Marketplace plan.";
@@ -212,21 +265,28 @@ export function readCursorUpdateCheckPrefs(config: unknown): CursorUpdateCheckPr
     typeof uc.intervalDays === "number" && Number.isInteger(uc.intervalDays) && uc.intervalDays >= 1
       ? uc.intervalDays
       : DEFAULT_PREFS.intervalDays;
-  const changelogUrl =
-    typeof uc.changelogUrl === "string" && uc.changelogUrl.startsWith("https://")
-      ? uc.changelogUrl
-      : DEFAULT_PREFS.changelogUrl;
+  const changelogUrl = usableChangelogUrl(uc.changelogUrl)
+    ? uc.changelogUrl
+    : DEFAULT_PREFS.changelogUrl;
+  const storedSeen = typeof uc.lastSeenCursorVersion === "string" ? uc.lastSeenCursorVersion : null;
+  const sameFeed = uc.feed === CURSOR_UPDATE_FEED;
   return {
     enabled: uc.enabled === true,
     intervalDays,
     lastCheckedAt: typeof uc.lastCheckedAt === "string" ? uc.lastCheckedAt : null,
-    lastSeenCursorVersion:
-      typeof uc.lastSeenCursorVersion === "string" ? uc.lastSeenCursorVersion : null,
+    lastSeenCursorVersion: sameFeed ? storedSeen : null,
     changelogUrl,
+    feed: CURSOR_UPDATE_FEED,
+    discardedBaseline: sameFeed ? null : storedSeen,
   };
 }
 
-/** Persist cursorUpdateCheck prefs; refuses implausible lastSeenCursorVersion values. */
+/**
+ * Persist cursorUpdateCheck prefs; refuses implausible lastSeenCursorVersion
+ * values. Every stamp writes the Grok Build feed marker, drops a baseline
+ * stored by the former Cursor feed and replaces a stored cursor.com
+ * `changelogUrl` with the default, so an old baseline is never written back.
+ */
 export async function stampCursorUpdateCheck(
   cwd: string,
   patch: { lastSeenCursorVersion?: string | null },
@@ -236,23 +296,22 @@ export async function stampCursorUpdateCheck(
     existing.cursorUpdateCheck && typeof existing.cursorUpdateCheck === "object"
       ? { ...(existing.cursorUpdateCheck as Record<string, unknown>) }
       : {};
+  const sameFeed = prev.feed === CURSOR_UPDATE_FEED;
   const nextSeen =
     patch.lastSeenCursorVersion !== undefined ? patch.lastSeenCursorVersion : undefined;
   // Refuse to persist implausible versions (e.g. CSS 49.511) as the baseline.
-  if (nextSeen !== undefined && nextSeen !== null && !isPlausibleCursorVersion(nextSeen)) {
-    existing.cursorUpdateCheck = {
-      ...DEFAULT_PREFS,
-      ...prev,
-      lastCheckedAt: new Date().toISOString(),
-    };
-    await writeJson(contextConfigPath(cwd), existing);
-    return;
-  }
+  const acceptSeen =
+    nextSeen !== undefined && (nextSeen === null || isPlausibleCursorVersion(nextSeen));
   existing.cursorUpdateCheck = {
-    ...DEFAULT_PREFS,
+    ...persistedPrefs(DEFAULT_PREFS),
     ...prev,
+    ...(sameFeed ? {} : { lastSeenCursorVersion: null }),
+    ...(usableChangelogUrl(prev.changelogUrl)
+      ? {}
+      : { changelogUrl: DEFAULT_CURSOR_CHANGELOG_URL }),
+    feed: CURSOR_UPDATE_FEED,
     lastCheckedAt: new Date().toISOString(),
-    ...(nextSeen !== undefined ? { lastSeenCursorVersion: nextSeen } : {}),
+    ...(acceptSeen ? { lastSeenCursorVersion: nextSeen } : {}),
   };
   await writeJson(contextConfigPath(cwd), existing);
 }
@@ -270,46 +329,82 @@ export function isPlausibleCursorVersion(version: string): boolean {
   return true;
 }
 
-/** Extract highest plausible Cursor product version from changelog HTML/text. */
-export function extractLatestCursorVersion(changelogText: string): string | null {
-  const text = String(changelogText ?? "");
-  const candidates: string[] = [];
+/**
+ * Read the Grok Build version from the latest-version body: the whole
+ * trimmed body must be one `X.Y.Z` version (an optional leading `v` is
+ * accepted). Anything else is null, never a guess: no any-token fallback (it
+ * read `20.103` from markup noise on cursor.com/changelog), no HTML or RSS
+ * scraping (the RSS titles say "Grok 4.7" for the model, not the product).
+ */
+export function extractLatestCursorVersion(body: string): string | null {
+  const m = /^v?(\d+\.\d+\.\d+)$/.exec(String(body ?? "").trim());
+  if (!m?.[1]) return null;
+  return isPlausibleCursorVersion(m[1]) ? m[1] : null;
+}
 
-  const push = (major: string, minor: string, patch?: string) => {
-    const version = patch !== undefined ? `${major}.${minor}.${patch}` : `${major}.${minor}`;
-    if (isPlausibleCursorVersion(version)) candidates.push(version);
+/** One release notes section: `# 2.0.13 — 2026-12-04` up to the next `# `. */
+interface ReleaseNotesSection {
+  version: string;
+  body: string;
+}
+
+function releaseNotesSections(markdown: string): ReleaseNotesSection[] {
+  const out: ReleaseNotesSection[] = [];
+  let current: ReleaseNotesSection | null = null;
+  for (const line of String(markdown ?? "").split("\n")) {
+    const heading = /^#\s+v?(\d+\.\d+\.\d+)\b/.exec(line);
+    if (heading?.[1]) {
+      current = { version: heading[1], body: "" };
+      out.push(current);
+      continue;
+    }
+    if (current) current.body += `${line}\n`;
+  }
+  return out;
+}
+
+/**
+ * Named features in Grok Build release notes: the bold lead name of each
+ * bullet under `## Features`, plus slash commands in those bullets. Bug-fix
+ * and performance sections are skipped (they name existing commands, not new
+ * surfaces). Only versions newer than `since` count; with no baseline, only
+ * the newest section.
+ */
+export function extractReleaseNotesFeatureKeywords(
+  markdown: string,
+  since: string | null,
+): { version: string; keyword: string }[] {
+  const sections = releaseNotesSections(markdown);
+  const picked = since
+    ? sections.filter((s) => compareCursorVersion(s.version, since) > 0)
+    : sections.slice(0, 1);
+  const out: { version: string; keyword: string }[] = [];
+  const seen = new Set<string>();
+  const push = (version: string, raw: string) => {
+    const keyword = normalizeFeatureKeyword(raw.replace(/`/g, ""));
+    if (!keyword) return;
+    const key = keyword.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ version, keyword });
   };
-
-  // Prefer cursor.com/changelog release labels: <span class="label">3.11</span>
-  for (const m of text.matchAll(/<span class="label">(\d+)\.(\d+)(?:\.(\d+))?<\/span>/gi)) {
-    push(m[1] ?? "", m[2] ?? "", m[3]);
-  }
-
-  // Plain-text / markdown changelog lines: "3.6 May 29 · Changelog"
-  for (const m of text.matchAll(
-    /\b(\d+)\.(\d+)(?:\.(\d+))?\b(?=[^\n]{0,48}(?:Changelog|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec))/gi,
-  )) {
-    push(m[1] ?? "", m[2] ?? "", m[3]);
-  }
-
-  // Fallback: any plausible token (never CSS/layout majors like 49.511).
-  if (candidates.length === 0) {
-    for (const m of text.matchAll(/\b(\d+)\.(\d+)(?:\.(\d+))?\b/g)) {
-      push(m[1] ?? "", m[2] ?? "", m[3]);
+  for (const section of picked) {
+    let inFeatures = false;
+    for (const line of section.body.split("\n")) {
+      const sub = /^##\s+(.+)$/.exec(line);
+      if (sub) {
+        inFeatures = /^(new\s+)?features?$/i.test((sub[1] ?? "").trim());
+        continue;
+      }
+      if (!inFeatures || !/^\s*[-*]\s+/.test(line)) continue;
+      const lead = /^\s*[-*]\s+\*\*(.+?)\*\*/.exec(line);
+      if (lead?.[1]) push(section.version, lead[1]);
+      for (const m of line.matchAll(/(^|[\s>`(])(\/[a-z][a-z0-9-]{1,32})(?![/\w-])/gi)) {
+        push(section.version, m[2] ?? "");
+      }
     }
   }
-
-  let best: string | null = null;
-  let bestScore = -1;
-  for (const version of candidates) {
-    const parts = version.split(".").map(Number);
-    const score = (parts[0] ?? 0) * 1_000_000 + (parts[1] ?? 0) * 1_000 + (parts[2] ?? 0);
-    if (score > bestScore) {
-      bestScore = score;
-      best = version;
-    }
-  }
-  return best;
+  return out;
 }
 
 /** Compare loose Cursor product versions (X.Y or X.Y.Z). Returns -1 / 0 / 1. */
@@ -378,6 +473,9 @@ const HEADING_NOISE = new Set([
   "what's new in cursor",
   "latest updates",
   "release notes",
+  "features",
+  "new features",
+  "performance",
 ]);
 
 const MAX_FEATURE_KEYWORD_GAPS = 12;
@@ -481,12 +579,12 @@ async function defaultFetchText(url: string): Promise<string> {
     throw new Error(`Refusing non-HTTPS changelog URL: ${url}`);
   }
   const res = await fetch(url, {
-    headers: { Accept: "text/html,text/plain;q=0.9,*/*;q=0.8" },
+    headers: { Accept: "text/plain,text/markdown;q=0.9,*/*;q=0.8" },
     redirect: "follow",
     signal: AbortSignal.timeout(CHANGELOG_FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
-    throw new Error(`Changelog fetch failed: HTTP ${res.status}`);
+    throw new Error(`fetch failed: HTTP ${res.status}`);
   }
   return res.text();
 }
@@ -494,11 +592,12 @@ async function defaultFetchText(url: string): Promise<string> {
 function baseResult(
   partial: Omit<
     CursorAwarenessResult,
-    "applyRecommended" | "fieldReportRecommended" | "conveyorHint"
-  >,
+    "applyRecommended" | "fieldReportRecommended" | "conveyorHint" | "releaseNotesUrl"
+  > & { releaseNotesUrl?: string | null },
 ): CursorAwarenessResult {
   return {
     ...partial,
+    releaseNotesUrl: partial.releaseNotesUrl ?? null,
     applyRecommended: false,
     fieldReportRecommended: false,
     conveyorHint: CONVEYOR_HINT,
@@ -506,8 +605,10 @@ function baseResult(
 }
 
 /**
- * Advisory Cursor product-update awareness check.
- * Diffs changelog / inventory signals; never applies; never recommends Field Reports.
+ * Advisory Grok Build update awareness check (the former Cursor check; names
+ * kept until 7.0). Reads the Grok Build latest version and, when it moved,
+ * that version's release notes; diffs them against the inventory; never
+ * applies; never recommends Field Reports.
  */
 export async function checkCursorUpdateAwareness(
   cwd: string,
@@ -662,52 +763,25 @@ export async function checkCursorUpdateAwareness(
     });
   }
 
+  if (prefs.discardedBaseline) {
+    gaps.push({
+      id: "changelog-baseline-reset",
+      severity: "info",
+      path: "cursorUpdateCheck.lastSeenCursorVersion",
+      evidence: `Stored baseline ${prefs.discardedBaseline} came from the former Cursor changelog; it is not compared with Grok Build versions, and the next stamp starts a new Grok Build baseline`,
+      suggestedRoute: "none",
+    });
+  }
+
   let latestCursorVersion: string | null = null;
+  let releaseNotesUrl: string | null = null;
   if (!options.offline) {
-    try {
-      const body =
-        options.changelogBody ?? (await (options.fetchText ?? defaultFetchText)(changelogUrl));
-      latestCursorVersion = extractLatestCursorVersion(body);
-      const haystack = `${inventoryMd}\n${featuresMd}`;
-      const missingKeywords = findMissingInventoryKeywords(
-        extractChangelogFeatureKeywords(body),
-        haystack,
-      );
-      for (const keyword of missingKeywords.slice(0, MAX_FEATURE_KEYWORD_GAPS)) {
-        const slug = slugifyFeatureKeyword(keyword);
-        if (!slug) continue;
-        gaps.push({
-          id: `feature-keyword-miss:${slug}`,
-          severity: "advisory",
-          path: featuresRel,
-          evidence: `Changelog names "${keyword}" which is not listed in native-audit or cursor-3-features`,
-          suggestedRoute: "backlog-add",
-        });
-      }
-      if (
-        latestCursorVersion &&
-        prefs.lastSeenCursorVersion &&
-        compareCursorVersion(latestCursorVersion, prefs.lastSeenCursorVersion) > 0
-      ) {
-        gaps.push({
-          id: "changelog-ahead",
-          severity: "advisory",
-          path: changelogUrl,
-          evidence: `Changelog latest ${latestCursorVersion} is ahead of lastSeenCursorVersion ${prefs.lastSeenCursorVersion}`,
-          suggestedRoute: "backlog-add",
-        });
-      } else if (latestCursorVersion && !prefs.lastSeenCursorVersion) {
-        gaps.push({
-          id: "changelog-baseline",
-          severity: "info",
-          path: changelogUrl,
-          evidence: `Changelog latest ${latestCursorVersion}; no lastSeenCursorVersion baseline yet (stamp to baseline)`,
-          suggestedRoute: "none",
-        });
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return baseResult({
+    // An injected version body without an injected fetcher never touches the
+    // network for the release notes (tests pass `notesBody` when they need them).
+    const fetcher =
+      options.fetchText ?? (options.changelogBody !== undefined ? null : defaultFetchText);
+    const failed = (message: string) =>
+      baseResult({
         status: "error",
         inventoryRoot,
         inventorySource,
@@ -720,8 +794,83 @@ export async function checkCursorUpdateAwareness(
         inventoryRefreshed,
         openActionIds,
         gaps,
-        message: `Changelog fetch error: ${msg}`,
+        message,
       });
+    let body: string;
+    try {
+      body = options.changelogBody ?? (await (fetcher ?? defaultFetchText)(changelogUrl));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return failed(`Grok Build version fetch error: ${msg}`);
+    }
+    latestCursorVersion = extractLatestCursorVersion(body);
+    if (!latestCursorVersion) {
+      return failed(
+        `Grok Build version feed returned no X.Y.Z version (${changelogUrl}); nothing was compared or stamped.`,
+      );
+    }
+
+    if (
+      prefs.lastSeenCursorVersion &&
+      compareCursorVersion(latestCursorVersion, prefs.lastSeenCursorVersion) > 0
+    ) {
+      gaps.push({
+        id: "changelog-ahead",
+        severity: "advisory",
+        path: changelogUrl,
+        evidence: `Grok Build latest ${latestCursorVersion} is ahead of lastSeenCursorVersion ${prefs.lastSeenCursorVersion}`,
+        suggestedRoute: "backlog-add",
+      });
+    } else if (!prefs.lastSeenCursorVersion) {
+      gaps.push({
+        id: "changelog-baseline",
+        severity: "info",
+        path: changelogUrl,
+        evidence: `Grok Build latest ${latestCursorVersion}; no lastSeenCursorVersion baseline yet (stamp to baseline)`,
+        suggestedRoute: "none",
+      });
+    }
+
+    // Release notes are secondary: a failed read is info, never an error.
+    const ahead =
+      !prefs.lastSeenCursorVersion ||
+      compareCursorVersion(latestCursorVersion, prefs.lastSeenCursorVersion) > 0;
+    if (ahead && (options.notesBody !== undefined || fetcher)) {
+      releaseNotesUrl = grokBuildReleaseNotesUrl(latestCursorVersion);
+      try {
+        const notes = options.notesBody ?? (await (fetcher ?? defaultFetchText)(releaseNotesUrl));
+        const haystack = `${inventoryMd}\n${featuresMd}`;
+        const named = extractReleaseNotesFeatureKeywords(notes, prefs.lastSeenCursorVersion);
+        const missing = new Set(
+          findMissingInventoryKeywords(
+            named.map((n) => n.keyword),
+            haystack,
+          ),
+        );
+        let added = 0;
+        for (const { version, keyword } of named) {
+          if (!missing.has(keyword) || added >= MAX_FEATURE_KEYWORD_GAPS) continue;
+          const slug = slugifyFeatureKeyword(keyword);
+          if (!slug) continue;
+          added += 1;
+          gaps.push({
+            id: `feature-keyword-miss:${slug}`,
+            severity: "advisory",
+            path: featuresRel,
+            evidence: `Grok Build ${version} release notes name "${keyword}", which is not listed in native-audit or cursor-3-features`,
+            suggestedRoute: "backlog-add",
+          });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        gaps.push({
+          id: "release-notes-unavailable",
+          severity: "info",
+          path: releaseNotesUrl,
+          evidence: `Grok Build ${latestCursorVersion} release notes could not be read (${msg}); the version check still ran`,
+          suggestedRoute: "none",
+        });
+      }
     }
   }
 
@@ -734,7 +883,7 @@ export async function checkCursorUpdateAwareness(
   const status: CursorAwarenessStatus = gaps.length > 0 ? "gaps-found" : "current";
   const message =
     status === "current"
-      ? "No advisory Cursor-update gaps vs inventory (check-only)."
+      ? "No advisory Grok Build update gaps vs inventory (check-only)."
       : `Found ${gaps.length} advisory gap(s). ${CONVEYOR_HINT}`;
 
   return baseResult({
@@ -745,6 +894,7 @@ export async function checkCursorUpdateAwareness(
     inventoryPath: inventoryRel,
     featuresPath: featuresRel,
     changelogUrl: options.offline ? null : changelogUrl,
+    releaseNotesUrl,
     latestCursorVersion,
     lastSeenCursorVersion: prefs.lastSeenCursorVersion,
     inventoryRefreshed,

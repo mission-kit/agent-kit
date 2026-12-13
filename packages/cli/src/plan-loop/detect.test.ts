@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DETECT_ORDER, detectAgentBackend, INSTALL_HINTS, listDetectBackendIds } from "./detect.js";
+import {
+  BACKEND_BIN,
+  DETECT_ORDER,
+  detectAgentBackend,
+  INSTALL_HINTS,
+  listDetectBackendIds,
+} from "./detect.js";
 
 describe("detectAgentBackend", () => {
   it("auto picks the first available binary in DETECT_ORDER", async () => {
@@ -28,6 +34,8 @@ describe("detectAgentBackend", () => {
     expect(result.message).toContain("No agent CLI found on PATH");
     expect(result.message).toContain(INSTALL_HINTS["cursor-agent"]);
     expect(result.message).toContain(INSTALL_HINTS.claude);
+    expect(result.message).toContain("tried: cursor-agent, claude).");
+    expect(result.message).not.toContain("grok");
   });
 
   it("fails a pinned missing binary with an install hint", async () => {
@@ -78,6 +86,7 @@ describe("detectAgentBackend", () => {
       "cursor-acp",
       "openrouter",
       "local",
+      "grok",
     ]);
   });
 
@@ -117,5 +126,45 @@ describe("detectAgentBackend", () => {
       bin === "cursor-agent" ? "/opt/cursor-agent" : null,
     );
     expect(result).toEqual({ ok: true, id: "cursor-acp", bin: "/opt/cursor-agent" });
+  });
+
+  it("grok is explicit-only: auto never resolves to it (operator, 2026-12-06)", async () => {
+    expect(DETECT_ORDER).toEqual(["cursor-agent", "claude"]);
+    const seen: string[] = [];
+    const auto = await detectAgentBackend("auto", async (bin) => {
+      seen.push(bin);
+      return bin === "grok" ? "/home/u/.local/bin/grok" : null;
+    });
+    expect(auto.ok).toBe(false);
+    expect(seen).not.toContain("grok");
+    // Every binary present: auto still picks cursor-agent, never grok.
+    expect(await detectAgentBackend("auto", async (bin) => `/bin/${bin}`)).toEqual({
+      ok: true,
+      id: "cursor-agent",
+      bin: "/bin/cursor-agent",
+    });
+    expect(await detectAgentBackend("grok", async (bin) => `/bin/${bin}`)).toEqual({
+      ok: true,
+      id: "grok",
+      bin: "/bin/grok",
+    });
+  });
+
+  it("--backend grok resolves `grok`, never the bare `agent` the installer repoints", async () => {
+    const seen: string[] = [];
+    const result = await detectAgentBackend("grok", async (bin) => {
+      seen.push(bin);
+      return bin === "agent" ? "/home/u/.local/bin/agent" : null;
+    });
+    expect(seen).toEqual(["grok"]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.message).toContain("grok not found on PATH");
+    expect(result.message).toContain("https://docs.grok.com/build");
+    expect(result.message).toContain("grok login");
+  });
+
+  it("no backend resolves the bare `agent` binary", () => {
+    expect(Object.values(BACKEND_BIN)).not.toContain("agent");
   });
 });

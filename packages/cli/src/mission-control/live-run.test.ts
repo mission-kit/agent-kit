@@ -385,6 +385,79 @@ describe("withLiveTui (loop driven by the feed, keys through the input line)", (
     expect(h.writes.join("")).not.toContain('"type":"assistant"');
   });
 
+  it("a named stop (usage limit from stderr) is the final frame's phase, not done, and fills the limit row", async () => {
+    const h = harness();
+    let feed = null as LiveRunFeed | null;
+    const limitLine =
+      "ActionRequiredError: You've hit your usage limit Get Cursor Pro for more Agent usage, unlimited Tab, and more.";
+    await withLiveTui(
+      {
+        ...h.opts,
+        onFeed: (f) => {
+          feed = f;
+        },
+      },
+      async (seams) => {
+        seams.onSpawn({ backend: "cursor-agent", pid: 13, stop: () => undefined });
+        seams.render.feed(`${limitLine}\n`);
+        // The backend closes the sink on child exit, before the run lane reads the log.
+        seams.render.end();
+        seams.stopped({ label: "usage limit", limitLine });
+        // A late end() (e.g. a second close) keeps the stopped phase.
+        seams.render.end();
+        return null;
+      },
+    );
+    expect(feed?.crew.phase).toBe("stopped");
+    expect(feed?.crew.stopReason).toBe("usage limit");
+    expect(feed?.crew.rateLimit).toEqual({ line: limitLine, severe: true });
+    const last = h.frames().at(-1) ?? "";
+    expect(last).toContain("stopped - usage limit");
+    expect(last).not.toMatch(/cursor-agent .{0,3} done/);
+    expect(last).toContain("limit ");
+    expect(last).toContain("ActionRequiredError");
+  });
+
+  it("a non-zero exit reads `stopped - exit N`; a clean run still ends `done`", async () => {
+    const h = harness();
+    let feed = null as LiveRunFeed | null;
+    await withLiveTui(
+      {
+        ...h.opts,
+        onFeed: (f) => {
+          feed = f;
+        },
+      },
+      async (seams) => {
+        seams.onSpawn({ backend: "claude", pid: 14, stop: () => undefined });
+        seams.render.end();
+        seams.stopped({ label: "exit 2" });
+        return null;
+      },
+    );
+    expect(feed?.crew.phase).toBe("stopped");
+    expect(feed?.crew.rateLimit).toBeNull();
+    expect(h.frames().at(-1) ?? "").toContain("stopped - exit 2");
+
+    const clean = harness();
+    let cleanFeed = null as LiveRunFeed | null;
+    await withLiveTui(
+      {
+        ...clean.opts,
+        onFeed: (f) => {
+          cleanFeed = f;
+        },
+      },
+      async (seams) => {
+        seams.onSpawn({ backend: "claude", pid: 15, stop: () => undefined });
+        seams.render.end();
+        return null;
+      },
+    );
+    expect(cleanFeed?.crew.phase).toBe("done");
+    expect(clean.frames().at(-1) ?? "").not.toContain("stopped");
+  });
+
   it("q outside a gate stops the child with the operator quit record and no default answer", async () => {
     const h = harness();
     const stops: HitlStop[] = [];

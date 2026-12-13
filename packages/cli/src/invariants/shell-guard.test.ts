@@ -368,8 +368,79 @@ describe("evaluateShellCommand", () => {
     }
   });
 
-  // Renamed slugs (plan missionkit-rename r1): the public mirror becomes
-  // mission-kit/cli in the r3 transfer; these must keep being guarded from day one.
+  // Transferred slug (2026-12-13): the public mirror now lives at
+  // mission-kit/agent-kit; the old agent-kit-startup URL only redirects.
+  // mission-kit/cli is the planned rename; all three slugs must stay guarded.
+  const PUBLIC_SLUGS = ["mission-kit/agent-kit", "agent-kit-startup/agent-kit", "mission-kit/cli"];
+
+  it("denies writes targeting every public slug in every URL form", () => {
+    for (const slug of PUBLIC_SLUGS) {
+      const denyForms = [
+        `git push https://github.com/${slug}.git HEAD:main`,
+        `git push https://github.com/${slug} sync/x`,
+        `git push git@github.com:${slug}.git staging`,
+        `git push git@github.com:${slug} sync/x`,
+        `gh pr create --repo ${slug} --base main --head sync/x`,
+        `gh pr create -R ${slug} --base main --head sync/x`,
+        `gh pr merge 12 -R ${slug} --squash`,
+        `gh pr merge 12 --repo ${slug} --squash`,
+        `gh pr merge https://github.com/${slug}/pull/12 --squash`,
+      ];
+      for (const cmd of denyForms) {
+        const r = evaluateShellCommand(cmd);
+        expect(r.permission, cmd).toBe("deny");
+        expect(r.rule, cmd).toBe("public-repo-direct-write");
+      }
+    }
+  });
+
+  it("resolves a named remote to every public slug via opts.remotes (https and ssh)", () => {
+    for (const slug of PUBLIC_SLUGS) {
+      for (const url of [
+        `https://github.com/${slug}.git`,
+        `https://github.com/${slug}`,
+        `git@github.com:${slug}.git`,
+      ]) {
+        const r = evaluateShellCommand("git push public sync/x", { remotes: { public: url } });
+        expect(r.permission, url).toBe("deny");
+        expect(r.rule, url).toBe("public-repo-direct-write");
+      }
+    }
+  });
+
+  it("does not match the private factory under either owner (agent-kit-dev), even via opts.remotes", () => {
+    for (const slug of ["agent-kit-startup/agent-kit-dev", "mission-kit/agent-kit-dev"]) {
+      const allowForms = [
+        `git push https://github.com/${slug}.git staging`,
+        `git push git@github.com:${slug}.git staging`,
+        `gh pr create -R ${slug} --base staging --head feat/x`,
+      ];
+      for (const cmd of allowForms) {
+        expect(evaluateShellCommand(cmd).permission, cmd).toBe("allow");
+      }
+      // A merge may still be denied by the protected-base rule (base unresolved
+      // offline), but never by the public-repo guard.
+      for (const flag of ["-R", "--repo"]) {
+        const cmd = `gh pr merge 12 ${flag} ${slug} --squash`;
+        expect(evaluateShellCommand(cmd).rule, cmd).not.toBe("public-repo-direct-write");
+      }
+      const remotes = { origin: `git@github.com:${slug}.git` };
+      expect(evaluateShellCommand("git push origin staging", { remotes }).permission, slug).toBe(
+        "allow",
+      );
+    }
+  });
+
+  it("allows the authorized ALLOW_PUBLIC_PUSH=1 bypass for the transferred slug", () => {
+    expect(
+      evaluateShellCommand(
+        "ALLOW_PUBLIC_PUSH=1 git push https://github.com/mission-kit/agent-kit.git sync/x",
+      ).permission,
+    ).toBe("allow");
+  });
+
+  // Planned rename: the public mirror may later become mission-kit/cli;
+  // these must keep being guarded from day one.
   it("denies git push directly targeting the renamed public repo (mission-kit/cli) by URL or -R/--repo", () => {
     const denyForms = [
       "git push https://github.com/mission-kit/cli.git HEAD:main",

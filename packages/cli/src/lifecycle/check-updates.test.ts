@@ -16,6 +16,7 @@ import {
   pickLatestSemverTag,
   readUpdateApplyPrefs,
   readUpdateCheckPrefs,
+  runningCliBehindMessage,
   stampLastCheckedAt,
   warnIfRunningCliBehindNpm,
 } from "./check-updates.js";
@@ -441,7 +442,11 @@ describe("checkRunningCliVsNpmLatest", () => {
   });
 });
 
-describe("dual-name npm latest (@dadado/agent-kit-cli + @missionkit/cli)", () => {
+describe("dual-name npm latest (@dadado/agent-kit-cli + @missionkit/mission-cli)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   function stubRegistry(versions: Record<string, string | null>): NpmFetch {
     return async (url) => {
       const hit = Object.entries(versions).find(([name]) => url === npmLatestUrl(name));
@@ -453,8 +458,8 @@ describe("dual-name npm latest (@dadado/agent-kit-cli + @missionkit/cli)", () =>
   }
 
   it("builds the scoped abbreviated URL", () => {
-    expect(npmLatestUrl("@missionkit/cli")).toBe(
-      "https://registry.npmjs.org/@missionkit%2Fcli/latest",
+    expect(npmLatestUrl("@missionkit/mission-cli")).toBe(
+      "https://registry.npmjs.org/@missionkit%2Fmission-cli/latest",
     );
     expect(CLI_BIN_NAMES).toEqual(["agent-kit", "missionkit"]);
   });
@@ -468,9 +473,47 @@ describe("dual-name npm latest (@dadado/agent-kit-cli + @missionkit/cli)", () =>
   it("picks the newer of both names", async () => {
     await expect(
       fetchLatestCliNpmVersion(
-        stubRegistry({ "@dadado/agent-kit-cli": "6.22.1", "@missionkit/cli": "7.0.0" }),
+        stubRegistry({ "@dadado/agent-kit-cli": "6.22.1", "@missionkit/mission-cli": "7.0.0" }),
       ),
-    ).resolves.toEqual({ packageName: "@missionkit/cli", version: "7.0.0" });
+    ).resolves.toEqual({ packageName: "@missionkit/mission-cli", version: "7.0.0" });
+  });
+
+  it("prefers the renamed package once it is published (dist-tag poll)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("@missionkit%2Fmission-cli")) {
+          return { ok: true, json: async () => ({ version: "6.31.0" }) };
+        }
+        if (url.includes("@dadado%2Fagent-kit-cli")) {
+          return { ok: true, json: async () => ({ version: "6.30.0" }) };
+        }
+        return { ok: false, json: async () => ({}) };
+      }),
+    );
+    await expect(fetchLatestNpmDistTag()).resolves.toBe("6.31.0");
+  });
+
+  it("falls back to the legacy name while the renamed package is unpublished", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.includes("@dadado%2Fagent-kit-cli")) {
+          return { ok: true, json: async () => ({ version: "6.30.0" }) };
+        }
+        return { ok: false, json: async () => ({}) };
+      }),
+    );
+    await expect(fetchLatestNpmDistTag()).resolves.toBe("6.30.0");
+  });
+
+  it("behind message names the renamed package when it holds latest", () => {
+    expect(runningCliBehindMessage("6.22.1", "6.31.0", "@missionkit/mission-cli")).toContain(
+      "The package moved: @dadado/agent-kit-cli is now @missionkit/mission-cli",
+    );
+    expect(runningCliBehindMessage("6.22.1", "6.31.0")).toBe(
+      "Running CLI v6.22.1 is behind npm latest v6.31.0. Re-run with npx @dadado/agent-kit-cli@latest or npm i -g @dadado/agent-kit-cli@6.31.0.",
+    );
   });
 
   it("fails open to null when npm is unreachable", async () => {
