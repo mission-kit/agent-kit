@@ -50,7 +50,7 @@ agent-kit update --check [--json] [--respect-prefs] [--stamp]
 2. **Check the latest public release:**
    - Prefer `agent-kit update --check --json` (or equivalent tag list)
    - Fallback: `git ls-remote --tags` on the public HTTPS URL; parse `vX.Y.Z`; pick highest
-   - Alternative: `gh release list --repo agent-kit-startup/agent-kit` if available
+   - Alternative: `gh release list --repo mission-kit/agent-kit` if available
 
 3. **Compare versions:**
    - Parse current and latest as semver (major.minor.patch)
@@ -83,7 +83,7 @@ agent-kit update --check [--json] [--respect-prefs] [--stamp]
      operator choice, never a default. `--check` is not gated.
 
 5. **Show what will update (diff):**
-   - Run `npx @dadado/agent-kit-cli@latest diff --url https://github.com/agent-kit-startup/agent-kit --ref main` (or the latest tag ref)
+   - Run `npx @dadado/agent-kit-cli@latest diff --url https://github.com/mission-kit/agent-kit --ref main` (or the latest tag ref)
    - Show the summary: drift, missing-local, missing-registry, protected counts
 
 6. **Confirm via Ask questions:**
@@ -97,9 +97,9 @@ agent-kit update --check [--json] [--respect-prefs] [--stamp]
 7. **On confirmation, run the update:**
    ```bash
    # globally installed CLI, upgraded in step 4:
-   agent-kit update --url https://github.com/agent-kit-startup/agent-kit --ref main
+   agent-kit update --url https://github.com/mission-kit/agent-kit --ref main
    # or, without a global install (never unpinned):
-   npx @dadado/agent-kit-cli@latest update --url https://github.com/agent-kit-startup/agent-kit --ref main
+   npx @dadado/agent-kit-cli@latest update --url https://github.com/mission-kit/agent-kit --ref main
    ```
    - This will sync from the public repo's `main` branch
    - Protected paths are automatically respected by the CLI
@@ -119,7 +119,7 @@ agent-kit update --check [--json] [--respect-prefs] [--stamp]
 |--------|--------------------------|---------------|
 | Direction | Public → local | Local → public |
 | What it touches | `.cursor/` + `autogit/` only | Full source tree via allowlist |
-| Registry URL | `agent-kit-startup/agent-kit` | `agent-kit-startup/agent-kit-dev` |
+| Registry URL | `mission-kit/agent-kit` | `agent-kit-startup/agent-kit-dev` |
 | Protected paths | Respected | N/A (full tree copy) |
 | Version source | GitHub releases / tags | Local `package.json` |
 
@@ -139,7 +139,7 @@ Agent: Running agent-kit update... Done! 8 updated, 2 added, 1 protected.
 
 - **"Cannot find public remote"**: The `public` remote may not exist. Add it:
   ```bash
-  git remote add public git@github-agent-kit:agent-kit-startup/agent-kit.git
+  git remote add public git@github-agent-kit:mission-kit/agent-kit.git
   ```
   Or use the URL directly via `--url`.
 

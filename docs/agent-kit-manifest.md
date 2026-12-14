@@ -72,7 +72,7 @@ Add your project's own domain rules as extra `protected` patterns or `overrides`
   ],
   "overrides": [],
   "registry": {
-    "url": "https://github.com/agent-kit-startup/agent-kit",
+    "url": "https://github.com/mission-kit/agent-kit",
     "ref": "v3.0.0"
   },
   "installedAt": "2026-07-16T15:00:00.000Z"

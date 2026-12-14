@@ -1,6 +1,6 @@
 # What a Mission Kit install puts in your project
 
-When you install via the Agent Kit CLI (`npx @dadado/agent-kit-cli@latest install`), it does not copy the kit repository into your project. It writes just the files your project needs: a few rules and commands under `.cursor/`, a git routine under `autogit/`, and a small manifest that tracks what was installed. This page shows exactly what lands where and why.
+When you install via the Agent Kit CLI (`npx missionkit@latest install`), it does not copy the kit repository into your project. It writes just the files your project needs: a few rules and commands under `.cursor/`, a git routine under `autogit/`, and a small manifest that tracks what was installed. This page shows exactly what lands where and why.
 
 ## The layout you get
 
@@ -38,13 +38,13 @@ If you copy `.cursor/hooks/agent/*.sh` by hand (chat / Port B install), run `chm
 From your project's root:
 
 ```bash
-npx @dadado/agent-kit-cli@latest install
+npx missionkit@latest install
 ```
 
 With optional packs:
 
 ```bash
-npx @dadado/agent-kit-cli@latest install --pack clean-code,context-management
+npx missionkit@latest install --pack clean-code,context-management
 ```
 
 What `install` does:

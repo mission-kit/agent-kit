@@ -329,7 +329,7 @@ A browser is not required to read Mission, Flight Log, Checklist, or Crew Monito
 |---|---|
 | `/agent-kit-onboard` | `agent-kit doctor --json` then `agent-kit doctor --fix-safe` |
 | `/start-project` | Create a plan file in `.cursor/plans/` with to-dos, then resume from HANDOFF |
-| `/dashboard` | `agent-kit dashboard` or `npx @dadado/agent-kit-cli dashboard` (browser panel) |
+| `/dashboard` | `agent-kit dashboard` or `npx missionkit@latest dashboard` (browser panel) |
 | `/agent-kit` (Claude Code) | `agent-kit mission-control --once` (ASCII snapshot; live TUI is `agent-kit mission-control`) |
 
 ### Readiness without slash

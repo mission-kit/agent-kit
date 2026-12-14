@@ -8,7 +8,7 @@ import { contextConfigPath, intervalElapsed, loadContextConfig } from "./context
 const execFileAsync = promisify(execFile);
 
 /** Public mirror SoT for inbound inspect (never the private factory issues board). */
-export const PUBLIC_INBOUND_REPO = "agent-kit-startup/agent-kit";
+export const PUBLIC_INBOUND_REPO = "mission-kit/agent-kit";
 
 export type PublicInboundStatus =
   | "ok"

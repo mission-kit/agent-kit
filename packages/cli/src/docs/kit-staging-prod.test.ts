@@ -66,7 +66,7 @@ describe("docs-contract: kit-staging / kit-prod wrap native git", () => {
       expect(body).toMatch(/--dry-run/);
       expect(body).toMatch(/data-release-version/);
       expect(body).toMatch(/data-changelog-content/);
-      expect(body).toMatch(/agent-kit-startup\/agent-kit/);
+      expect(body).toMatch(/mission-kit\/agent-kit/);
       expect(body).toMatch(/CHANGELOG\.md` as `--notes-file`/);
       expect(body).toMatch(/1200/);
       expect(body).toMatch(/agent-kit-dev/);
@@ -94,7 +94,7 @@ describe("docs-contract: kit-staging / kit-prod wrap native git", () => {
       expect(body).toMatch(/--dry-run/);
       expect(body).toMatch(/data-release-version/);
       expect(body).toMatch(/data-changelog-content/);
-      expect(body).toMatch(/agent-kit-startup\/agent-kit/);
+      expect(body).toMatch(/mission-kit\/agent-kit/);
       expect(body).toMatch(/CHANGELOG\.md` as `--notes-file`/);
       expect(body).toMatch(/1200/);
       expect(body).toMatch(/agent-kit-dev/);
@@ -107,13 +107,15 @@ describe("docs-contract: kit-staging / kit-prod wrap native git", () => {
       expect(body).toMatch(/^### Store refresh$/m);
       expect(body).toMatch(/never gate Done, never reopen it/);
       expect(body).toMatch(/not live \(<date>\): <reason>/);
+      expect(body).toMatch(/^### Sibling CLI pins$/m);
+      expect(body).toMatch(/stamp-cli-pins\.mjs --external/);
       expect(body).toMatch(/^### Release posts$/m);
       expect(body).toMatch(/release-mirror\.mjs --version X\.Y\.Z --thread/);
       expect(body).toMatch(/Ask `release-post`: `Post` \/ `Edit` \/ `Skip`/);
       expect(body).toMatch(/Never type, click or schedule inside a network/);
       // 130 until §6 After Done (Store refresh, 2026-11-21: 129 -> 153 lines; Release mirror, 2026-11-22: -> 157;
-      // Release posts replaced it in place, 2026-12-13).
-      expect(body.split("\n").length).toBeLessThan(160);
+      // Release posts replaced it in place, 2026-12-13; Sibling CLI pins, 2026-12-14: -> 160).
+      expect(body.split("\n").length).toBeLessThan(165);
     },
   );
 

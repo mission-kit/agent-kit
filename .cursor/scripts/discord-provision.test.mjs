@@ -24,7 +24,7 @@ import {
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const spec = extractSpec(readFileSync(join(repoRoot, SPEC_PATH), "utf8"));
 const TOKEN = ["fixture", "credential", "value"].join(".");
-const VARS = { discussionsUrl: "https://github.com/agent-kit-startup/agent-kit/discussions" };
+const VARS = { discussionsUrl: "https://github.com/orgs/mission-kit/discussions" };
 
 /** In-memory Discord guild behind the same REST paths the script uses. */
 function fakeDiscord(guildId = "100") {

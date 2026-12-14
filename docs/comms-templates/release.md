@@ -76,10 +76,10 @@ One post instead of a thread: the hook, then the version and the release link. W
 
 | Product | Name in the post | Install or download line | Release link | Site |
 |---------|------------------|--------------------------|--------------|------|
-| Mission Kit (CLI, Mission Control, plugins) | `Mission Kit` | `npx @dadado/agent-kit-cli@{{version}} install` | `https://github.com/agent-kit-startup/agent-kit/releases/tag/v{{version}}` | `https://agent.missionkit.io` |
+| Mission Kit (CLI, Mission Control, plugins) | `Mission Kit` | `npx missionkit@{{version}} install` | `https://github.com/mission-kit/agent-kit/releases/tag/v{{version}}` | `https://agent.missionkit.io` |
 | The desktop app and Oligarchy | The name on that product's own release | The line its release notes give | That product's GitHub Release | That product's site |
 
-The npm package and the repository in the first row are the ones live today; they change with the rename only once the new names are published. Never write an install line that does not resolve.
+The npm package and the repository in the first row are the ones live today; they change with the rename only once the new names are published. `missionkit` is published with every CLI release at the same version and runs `@dadado/agent-kit-cli` at that version; releases before the first lockstep `missionkit` publish exist only as `@dadado/agent-kit-cli@<version>` (the 6.22.1 example below is one). Never write an install line that does not resolve.
 
 ## Example (Mission Kit 6.22.1)
 
@@ -118,7 +118,7 @@ Mission Kit 6.22.1
 
 npx @dadado/agent-kit-cli@6.22.1 install
 
-Notes: https://github.com/agent-kit-startup/agent-kit/releases/tag/v6.22.1
+Notes: https://github.com/mission-kit/agent-kit/releases/tag/v6.22.1
 Site: https://agent.missionkit.io
 ```
 
@@ -130,5 +130,5 @@ A second model can now check every step of your coding agent's run.
 → a finding stops the run before the agent builds on a mistake
 → build with Opus, review with Sonnet or Fable on one Claude plan
 
-Mission Kit 6.22.1: https://github.com/agent-kit-startup/agent-kit/releases/tag/v6.22.1
+Mission Kit 6.22.1: https://github.com/mission-kit/agent-kit/releases/tag/v6.22.1
 ```

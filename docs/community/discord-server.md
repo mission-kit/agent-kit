@@ -4,7 +4,7 @@ The source of truth for the Mission Kit Discord server: categories, channels, ro
 
 Related: [channel map](../comms-channel-map.md), [presence](../comms-presence.md), [publish pipeline](../comms-publish-pipeline.md), [Code of Conduct](../../.github/CODE_OF_CONDUCT.md), [support](../../.github/SUPPORT.md), [names and logo](../../TRADEMARKS.md).
 
-Names follow ADR `2026-11-21_community-presence-discord-and-release-mirror` as amended on 2026-11-21: the desktop app is Outpost (renamed from Colony). Links in the rules and pins (Code of Conduct, Support, Contributing, the public repository) keep the current `agent-kit-startup/agent-kit` URLs because they must resolve today; plan `missionkit-rename-2026-11-22` updates them after the repositories move to `mission-kit`, and the next provisioning run converges the pins.
+Names follow ADR `2026-11-21_community-presence-discord-and-release-mirror` as amended on 2026-11-21: the desktop app is Outpost (renamed from Colony). Links in the rules and pins (Code of Conduct, Support, Contributing, the public repository) point at `mission-kit/agent-kit`: the public repositories moved from the `agent-kit-startup` account to the `mission-kit` organization on 2026-12-13 and keep those names. The next provisioning run converges pins posted with the old URLs.
 
 ## Principles
 
@@ -75,9 +75,9 @@ Maintainers and moderators are exempt from the keyword rules.
 
 > **Mission Kit community rules**
 >
-> 1. Follow the [Code of Conduct](https://github.com/agent-kit-startup/agent-kit/blob/main/.github/CODE_OF_CONDUCT.md). Be kind, assume good intent, no harassment.
+> 1. Follow the [Code of Conduct](https://github.com/mission-kit/agent-kit/blob/main/.github/CODE_OF_CONDUCT.md). Be kind, assume good intent, no harassment.
 > 2. Stay on topic per channel. Off-topic chat goes to `#off-topic`.
-> 3. Questions others will search for later go to GitHub Discussions; bugs go to Issues. See [Support](https://github.com/agent-kit-startup/agent-kit/blob/main/.github/SUPPORT.md).
+> 3. Questions others will search for later go to GitHub Discussions; bugs go to Issues. See [Support](https://github.com/mission-kit/agent-kit/blob/main/.github/SUPPORT.md).
 > 4. Never post secrets, tokens or private repository content. Security reports follow `SECURITY.md`, never a public channel.
 > 5. No spam, no unsolicited DMs, no vote or star requests.
 > 6. English in every channel except `#pt-br`.
@@ -103,7 +103,7 @@ Everything below runs on Discord's and GitHub's own servers: no bot process to h
 
 | Need | Mechanism | Who sets it up | Posts authored text? |
 |------|-----------|----------------|----------------------|
-| Release feed in `#releases` | A Discord channel webhook on `#releases`, added as a GitHub repository webhook on `mission-kit/cli` and `mission-kit/outpost` (today `agent-kit-startup/agent-kit` and `agent-kit-startup/colony`, until plan `missionkit-rename-2026-11-22` transfers them) with Discord's GitHub-compatible endpoint (the webhook URL plus `/github`), subscribed to the `release` event only ([webhook resource](https://docs.discord.com/developers/resources/webhook)) | Operator | No: GitHub's release event, rendered by Discord |
+| Release feed in `#releases` | A Discord channel webhook on `#releases`, added as a GitHub repository webhook on `mission-kit/agent-kit` and `mission-kit/colony` with Discord's GitHub-compatible endpoint (the webhook URL plus `/github`), subscribed to the `release` event only ([webhook resource](https://docs.discord.com/developers/resources/webhook)) | Operator | No: GitHub's release event, rendered by Discord |
 | Moderation | Native AutoMod rules from the spec, applied by `discord-provision.mjs` | Script, after the apply Ask | No |
 | Q&A | The `#support` forum pin links GitHub Discussions; searchable answers live there | Script, after Discussions is enabled | No (pin text is in this spec) |
 | Onboarding and roles | Discord onboarding, from the spec | Operator (printed by the script) | No |
@@ -111,7 +111,7 @@ Everything below runs on Discord's and GitHub's own servers: no bot process to h
 ### Release feed setup (operator steps)
 
 1. In Discord, `#releases` > Edit Channel > Integrations > Webhooks > New Webhook, named `GitHub releases`. Copy its URL. The URL is a secret: anyone holding it can post to the channel. It stays in Discord and in GitHub's webhook settings only; it is never committed, pasted into a plan, HANDOFF or chat, or stored in CI.
-2. In GitHub, for each public repository (`mission-kit/cli` and `mission-kit/outpost`; before the transfer they are still `agent-kit-startup/agent-kit` and `agent-kit-startup/colony`, so a hook added now is added there and re-checked in Settings > Webhooks after the transfer): Settings > Webhooks > Add webhook. Payload URL: the Discord URL followed by `/github`. Content type `application/json`. "Let me select individual events": **Releases** only. Active.
+2. In GitHub, for each public repository (`mission-kit/agent-kit` and `mission-kit/colony`; a hook added before their 2026-12-13 transfer from the `agent-kit-startup` account is re-checked in Settings > Webhooks): Settings > Webhooks > Add webhook. Payload URL: the Discord URL followed by `/github`. Content type `application/json`. "Let me select individual events": **Releases** only. Active.
 3. GitHub's Recent Deliveries for the hook shows the ping delivered. The first real check is the next public release: one post in `#releases`, recorded with its link in [presence](../comms-presence.md).
 
 This feed posts GitHub's own release event and no authored text. It counts as part of the release mirror and needs no per-post Ask, limited to Release events (open question (a) of ADR `2026-11-21_community-presence-discord-and-release-mirror`, resolved at the accept on 2026-11-21).
@@ -235,11 +235,11 @@ The provisioning script reads only the JSON between the two markers. Keys are st
     { "key": "scam-links", "name": "Scam links", "trigger": "keyword", "keywords": ["*free nitro*", "*discord-gift*", "*discordgift*", "*steam gift*", "*airdrop claim*", "*wallet connect support*", "*dm me for support*"], "actions": ["block", "alert:mod-log"], "exemptRoles": ["maintainer", "moderator"] }
   ],
   "pins": [
-    { "channel": "welcome", "key": "welcome", "text": "Welcome to Mission Kit, the building gear pack for AI coding agents: orchestrated plans with to-dos, human confirmation gates, and a staging-then-prod git flow. It ships as the Agent Kit CLI on npm, with the Mission Control dashboard and the Outpost desktop app.\n\nSite: https://missionkit.io\nCode: https://github.com/agent-kit-startup/agent-kit\nGetting started: https://github.com/agent-kit-startup/agent-kit/blob/main/docs/getting-started.md\n\nQuick help: #support. Searchable Q&A: {{discussionsUrl}}. Bugs: GitHub Issues." },
-    { "channel": "rules", "key": "rules", "text": "Mission Kit community rules\n\n1. Follow the Code of Conduct: https://github.com/agent-kit-startup/agent-kit/blob/main/.github/CODE_OF_CONDUCT.md. Be kind, assume good intent, no harassment.\n2. Stay on topic per channel. Off-topic chat goes to #off-topic.\n3. Questions others will search for later go to GitHub Discussions; bugs go to Issues. See https://github.com/agent-kit-startup/agent-kit/blob/main/.github/SUPPORT.md.\n4. Never post secrets, tokens or private repository content. Security reports follow SECURITY.md, never a public channel.\n5. No spam, no unsolicited DMs, no vote or star requests.\n6. English in every channel except #pt-br.\n\nModerators may remove messages and time out or remove members who break these rules." },
+    { "channel": "welcome", "key": "welcome", "text": "Welcome to Mission Kit, the building gear pack for AI coding agents: orchestrated plans with to-dos, human confirmation gates, and a staging-then-prod git flow. It ships as the Agent Kit CLI on npm, with the Mission Control dashboard and the Outpost desktop app.\n\nSite: https://missionkit.io\nCode: https://github.com/mission-kit/agent-kit\nGetting started: https://github.com/mission-kit/agent-kit/blob/main/docs/getting-started.md\n\nQuick help: #support. Searchable Q&A: {{discussionsUrl}}. Bugs: GitHub Issues." },
+    { "channel": "rules", "key": "rules", "text": "Mission Kit community rules\n\n1. Follow the Code of Conduct: https://github.com/mission-kit/agent-kit/blob/main/.github/CODE_OF_CONDUCT.md. Be kind, assume good intent, no harassment.\n2. Stay on topic per channel. Off-topic chat goes to #off-topic.\n3. Questions others will search for later go to GitHub Discussions; bugs go to Issues. See https://github.com/mission-kit/agent-kit/blob/main/.github/SUPPORT.md.\n4. Never post secrets, tokens or private repository content. Security reports follow SECURITY.md, never a public channel.\n5. No spam, no unsolicited DMs, no vote or star requests.\n6. English in every channel except #pt-br.\n\nModerators may remove messages and time out or remove members who break these rules." },
     { "channel": "releases", "key": "releases", "text": "This channel gets one post per public release of Mission Kit, after the version is live on npm and missionkit.io. Nothing else is posted here." },
-    { "channel": "support", "key": "support", "text": "Tag your post. Include the CLI version and the output of `npx @dadado/agent-kit-cli doctor --json`. Questions others will search for later belong in GitHub Discussions: {{discussionsUrl}}. Bugs go to GitHub Issues." },
-    { "channel": "contributors", "key": "contributors", "text": "Contributing guide: https://github.com/agent-kit-startup/agent-kit/blob/main/docs/CONTRIBUTING.md. The Contributor role is granted by a maintainer after a merged contribution." },
+    { "channel": "support", "key": "support", "text": "Tag your post. Include the CLI version and the output of `npx missionkit@latest doctor --json`. Questions others will search for later belong in GitHub Discussions: {{discussionsUrl}}. Bugs go to GitHub Issues." },
+    { "channel": "contributors", "key": "contributors", "text": "Contributing guide: https://github.com/mission-kit/agent-kit/blob/main/docs/CONTRIBUTING.md. The Contributor role is granted by a maintainer after a merged contribution." },
     { "channel": "pt-br", "key": "pt-br", "text": "Canal para conversar em português sobre o Mission Kit. Bugs vão para as Issues do GitHub, em inglês ou português." }
   ]
 }

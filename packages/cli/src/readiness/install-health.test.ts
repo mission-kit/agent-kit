@@ -298,7 +298,7 @@ describe("assessRegistryPin", () => {
   const base = {
     hasManifest: true,
     installedVersion: "5.9.0",
-    registryUrl: "https://github.com/agent-kit-startup/agent-kit.git",
+    registryUrl: "https://github.com/mission-kit/agent-kit.git",
     cliVersion: "5.9.0",
   };
 

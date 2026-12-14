@@ -18,7 +18,7 @@
       "longBio": "Mission Kit is a suite for developing and maintaining long-term projects with your own coding agents: Outpost for Linux, Mission Control for IDE, Agent Kit CLI and the Oligarchy game. Open source under Apache-2.0.",
       "links": [
         "https://missionkit.io",
-        "https://github.com/agent-kit-startup/agent-kit"
+        "https://github.com/mission-kit/agent-kit"
       ],
       "avatar": ".claude-plugin/icon.png",
       "banner": "https://missionkit.io/assets/og-cover.png"
@@ -34,7 +34,7 @@
       "longBio": "Outpost is a hybrid development environment built on a Rust core and Tauri 2, with project management and DevOps built in. Alpha for Linux. Part of Mission Kit.",
       "links": [
         "https://colony.missionkit.io",
-        "https://github.com/agent-kit-startup/colony"
+        "https://github.com/mission-kit/colony"
       ],
       "avatar": "https://colony.missionkit.io/assets/colony-icon.svg",
       "banner": "https://colony.missionkit.io/assets/og-cover.png"

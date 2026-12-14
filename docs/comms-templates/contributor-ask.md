@@ -13,8 +13,8 @@ Want to help Mission Kit?
 - Code of Conduct: .github/CODE_OF_CONDUCT.md
 - Security: private channel in SECURITY.md (never a public issue)
 
-Public repo: https://github.com/agent-kit-startup/agent-kit
-Install: npx @dadado/agent-kit-cli@5.0.0 install
+Public repo: https://github.com/mission-kit/agent-kit
+Install: npx missionkit@latest install
 ```
 
 ## Maintainer reply draft (HITL before posting)

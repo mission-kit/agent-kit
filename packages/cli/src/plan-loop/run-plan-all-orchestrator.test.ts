@@ -461,7 +461,7 @@ describe("readDeferredGatesFromHandoff (agent-kit queue gates)", () => {
     "- **Queue outcomes:**",
     "  (fifth pass, confirmed 2026-10-26: queue-confirm operator reply 1 Run as proposed)",
     "  done.plan.md: completed (to-dos: d0, d1)",
-    "  colony-shell.plan.md: deferred-operator (gate: operator merges Colony #64 t2 plan CRUD (gh pr merge 64 -R agent-kit-startup/colony --merge), runs the smoke in manual mode, t6 dogfood; agent-inferred, 2026-10-26) (worker blocked; 4/7 completed)",
+    "  colony-shell.plan.md: deferred-operator (gate: operator merges Colony #64 t2 plan CRUD (gh pr merge 64 -R mission-kit/colony --merge), runs the smoke in manual mode, t6 dogfood; agent-inferred, 2026-10-26) (worker blocked; 4/7 completed)",
     "  kit-release.plan.md: deferred-operator (gate: Ask kit-public-release-adr-accept + operator applies the ruleset (p2 checklist step 1))",
     "  dep.plan.md: deferred-operator (gate: kit-release.plan.md)",
     "- **Ship auth:** per-plan-release",
@@ -471,7 +471,7 @@ describe("readDeferredGatesFromHandoff (agent-kit queue gates)", () => {
   it("returns basename -> gate for deferred rows only, with nested parentheses kept", () => {
     expect(readDeferredGatesFromHandoff(handoff)).toEqual({
       "colony-shell.plan.md":
-        "operator merges Colony #64 t2 plan CRUD (gh pr merge 64 -R agent-kit-startup/colony --merge), runs the smoke in manual mode, t6 dogfood; agent-inferred, 2026-10-26",
+        "operator merges Colony #64 t2 plan CRUD (gh pr merge 64 -R mission-kit/colony --merge), runs the smoke in manual mode, t6 dogfood; agent-inferred, 2026-10-26",
       "kit-release.plan.md":
         "Ask kit-public-release-adr-accept + operator applies the ruleset (p2 checklist step 1)",
       "dep.plan.md": "kit-release.plan.md",

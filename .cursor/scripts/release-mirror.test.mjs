@@ -33,7 +33,7 @@ function templateExample() {
     product: "Mission Kit",
     version: "6.22.1",
     install: "npx @dadado/agent-kit-cli@6.22.1 install",
-    releaseUrl: "https://github.com/agent-kit-startup/agent-kit/releases/tag/v6.22.1",
+    releaseUrl: "https://github.com/mission-kit/agent-kit/releases/tag/v6.22.1",
     site: "https://agent.missionkit.io",
     posts: blocks.slice(0, 5),
     condensed: blocks[5],

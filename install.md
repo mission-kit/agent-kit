@@ -15,10 +15,10 @@
 If Node.js is available, in the **consumer project root**:
 
 ```bash
-npx @dadado/agent-kit-cli@latest install
+npx missionkit@latest install
 ```
 
-Use `@latest` so npx does not reuse a stale cached CLI. Pin a version when you need a reproducible install: `npx @dadado/agent-kit-cli@x.y.z install` (replace `x.y.z` with a version from npm).
+Use `@latest` so npx does not reuse a stale cached CLI. Pin a version when you need a reproducible install: `npx missionkit@x.y.z install` (replace `x.y.z` with a version from npm).
 
 **Project-root guard:** before any write, `install`, `update`, and `init` refuse `/` and the home directory, a folder with neither `.git` nor `.cursor/agent-kit.json`, and a folder that has `.git` but also contains two or more child repositories (parent-of-repos). Interactive terminals get a `Proceed anyway?` prompt defaulting to **no**; `--yes` / CI refuses outright with exit 1 and no files written. `--force-root` is the explicit bypass and skips every root check - confirm the absolute path first. Details: [docs/getting-started.md](docs/getting-started.md#project-root-guard).
 
@@ -27,18 +27,18 @@ Use `@latest` so npx does not reuse a stale cached CLI. Pin a version when you n
 Claude Code plugin (optional, core skills only; it does not replace the install above, which writes the slash commands, `CLAUDE.md` and `.cursor/agent-kit.json`):
 
 ```text
-/plugin install agent-kit --marketplace agent-kit-startup/agent-kit
+/plugin install agent-kit --marketplace mission-kit/agent-kit
 ```
 
-On Claude Code before 2.1.275: `/plugin marketplace add agent-kit-startup/agent-kit`, then `/plugin install agent-kit@agent-kit`.
+On Claude Code before 2.1.275: `/plugin marketplace add mission-kit/agent-kit`, then `/plugin install agent-kit@agent-kit`.
 
 Optional L1 packs (separate command):
 
 ```bash
-npx @dadado/agent-kit-cli@latest install --pack clean-code,context-management
+npx missionkit@latest install --pack clean-code,context-management
 ```
 
-After: `npx @dadado/agent-kit-cli status`. `npx` is ephemeral - it leaves no `agent-kit` on `PATH`, so keep prefixing subcommands with `npx @dadado/agent-kit-cli` (or run `npm i -g @dadado/agent-kit-cli` once if you want the bare `agent-kit` bin). Kit L0 does **not** copy Mission Control's `dashboard/` tree into the project. The panel runs from the CLI package, which ships `dashboard/` from 4.8.2 onward, or from an agent-kit checkout (see [Getting started - Mission Control](docs/getting-started.md#mission-control-production-ship-constraints)). If `/dashboard` or the `dashboard` subcommand reports missing `start.mjs`, the installed CLI predates 4.8.2: upgrade it, or set kit-host env/sibling.
+After: `npx missionkit@latest status`. `npx` is ephemeral - it leaves no `agent-kit` on `PATH`, so keep prefixing subcommands with `npx missionkit@latest` (or run `npm i -g @dadado/agent-kit-cli` once if you want the bare `agent-kit` bin). Kit L0 does **not** copy Mission Control's `dashboard/` tree into the project. The panel runs from the CLI package, which ships `dashboard/` from 4.8.2 onward, or from an agent-kit checkout (see [Getting started - Mission Control](docs/getting-started.md#mission-control-production-ship-constraints)). If `/dashboard` or the `dashboard` subcommand reports missing `start.mjs`, the installed CLI predates 4.8.2: upgrade it, or set kit-host env/sibling.
 
 Contributors working from a kit monorepo checkout: use the local CLI examples in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) (Working on the kit). Do not paste monorepo `pnpm --filter` commands into a consumer project.
 
@@ -46,7 +46,7 @@ If CLI runs successfully, skip to **Onboarding** below.
 
 ## Port B: install via chat (no CLI)
 
-Entry path: either the user drags `install.md` into chat, or they paste the agent brief from [install-prompt.md](install-prompt.md) which points to this contract. Before any file writes, confirm the absolute workspace root path using **Ask questions** tool (fallback to chat if unavailable). Prefer running `npx @dadado/agent-kit-cli@latest install` when Node.js/npx are available; use the file sync below only when CLI is not available.
+Entry path: either the user drags `install.md` into chat, or they paste the agent brief from [install-prompt.md](install-prompt.md) which points to this contract. Before any file writes, confirm the absolute workspace root path using **Ask questions** tool (fallback to chat if unavailable). Prefer running `npx missionkit@latest install` when Node.js/npx are available; use the file sync below only when CLI is not available.
 
 > **Multi-workspace safety:** the Port B chat install performs the same root-confirm duty as the CLI's `confirmProjectRoot`. The Ask above is the Port B equivalent of that guard: confirm the workspace root before any L0 write. The shared registry cache is locked during CLI installs/updates, and each workspace keeps its own `.cursor/` tree plus its own Mission Control listen port.
 
@@ -174,12 +174,12 @@ chmod +x .cursor/hooks/agent/*.sh .cursor/hooks/pre-commit/check-secrets.sh
 
 Managed `agent-kit install` / `update` already preserves the executable bit via `copyFile`. `git-hooks/prepare-commit-msg` needs no chmod: the signature gate runs it as `sh git-hooks/prepare-commit-msg --check -`.
 
-If the agent has the Agent Kit monorepo open as workspace, use those paths. If only in consumer project, prefer **Port A** (`npx @dadado/agent-kit-cli@latest install`) so files come from the integrity-checked npm package. Port B raw fetches have **no package checksum**: treat them as a fallback only.
+If the agent has the Agent Kit monorepo open as workspace, use those paths. If only in consumer project, prefer **Port A** (`npx missionkit@latest install`) so files come from the integrity-checked npm package. Port B raw fetches have **no package checksum**: treat them as a fallback only.
 
-Default public base URL: `https://raw.githubusercontent.com/agent-kit-startup/agent-kit/main/` + each file path. Use **Ask questions** for any registry source confirmation:
+Default public base URL: `https://raw.githubusercontent.com/mission-kit/agent-kit/main/` + each file path. Use **Ask questions** for any registry source confirmation:
 Options: `Fetch from public registry` / `Use different registry URL` / `Skip registry for now`
 
-When the operator picks **Use different registry URL**, stop and require an explicit trust decision before fetching. Do not silently substitute an untrusted host. Prefer pinning a known public commit SHA (or tag) in the URL path over floating `main` when the operator needs reproducibility. After copy, run `npx @dadado/agent-kit-cli doctor` / `npx @dadado/agent-kit-cli status` when the CLI is available so the install can be validated.
+When the operator picks **Use different registry URL**, stop and require an explicit trust decision before fetching. Do not silently substitute an untrusted host. Prefer pinning a known public commit SHA (or tag) in the URL path over floating `main` when the operator needs reproducibility. After copy, run `npx missionkit@latest doctor` / `npx missionkit@latest status` when the CLI is available so the install can be validated.
 
 **Fallback:** if Ask questions tool unavailable, ask the same options in chat as numbered list.
 
@@ -203,7 +203,7 @@ Create if it doesn't exist (adjust `version` / `registry` to current SoT):
     ".cursor/context/backups/**"
   ],
   "registry": {
-    "url": "https://github.com/agent-kit-startup/agent-kit",
+    "url": "https://github.com/mission-kit/agent-kit",
     "ref": "main"
   }
 }
@@ -232,7 +232,7 @@ cp .cursor/hooks/pre-commit/check-secrets.sh .git/hooks/  # only if repo flow re
 
 ### 6. Repository readiness onboarding
 
-After L0 files are written, run `npx @dadado/agent-kit-cli doctor --json` (bare `agent-kit doctor --json` only after a global `npm i -g @dadado/agent-kit-cli`) to refresh `.cursor/context/readiness.json`, then run or offer `/agent-kit-onboard`. The command is the sole coordinator for progressive repository preparation. Follow [`.cursor/commands/agent-kit-onboard.md`](.cursor/commands/agent-kit-onboard.md).
+After L0 files are written, run `npx missionkit@latest doctor --json` (bare `agent-kit doctor --json` only after a global `npm i -g @dadado/agent-kit-cli`) to refresh `.cursor/context/readiness.json`, then run or offer `/agent-kit-onboard`. The command is the sole coordinator for progressive repository preparation. Follow [`.cursor/commands/agent-kit-onboard.md`](.cursor/commands/agent-kit-onboard.md).
 
 The first useful message reports current readiness progress, detected facts, safe fixes, and exactly one next action. It does not ask about skins, external review, or a first deliverable before essential readiness passes.
 

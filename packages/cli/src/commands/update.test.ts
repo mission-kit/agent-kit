@@ -9,6 +9,7 @@ import {
   QUEUE_LEASE_RELPATH,
   QUEUE_LEASE_SESSION_ENV,
 } from "../plan-loop/queue-lease.js";
+import { LEGACY_REGISTRY_URLS } from "../registry/resolve.js";
 import { updateCommand } from "./update.js";
 
 const mockSyncFromManifest = vi.hoisted(() =>
@@ -32,6 +33,9 @@ describe("updateCommand", () => {
   // Under full-suite parallel load this test can exceed the default 5s
   // (passes alone ~4s); raise headroom so "tests green" claims stay honest (R7).
   it("preserves personalization and overrides on apply", async () => {
+    // An install from before the 2026-12-13 repo transfer: its recorded
+    // registry URL is the old slug and must survive the update unchanged.
+    const LEGACY_REGISTRY_URL = LEGACY_REGISTRY_URLS[0];
     const root = await mkdtemp(path.join(tmpdir(), "ak-update-preserve-"));
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     const personalization = {
@@ -52,7 +56,7 @@ describe("updateCommand", () => {
           protected: [".cursor/HANDOFF.md"],
           overrides: [{ path: ".cursor/rules/custom.mdc", note: "local" }],
           personalization,
-          registry: { url: "https://github.com/agent-kit-startup/agent-kit", ref: "main" },
+          registry: { url: LEGACY_REGISTRY_URL, ref: "main" },
           installedAt: "2026-07-30T00:00:00.000Z",
         },
         null,
@@ -86,7 +90,7 @@ describe("updateCommand", () => {
     expect(saved.packs).toEqual(["clean-code"]);
     expect(saved.skills).toEqual(["json-data-config"]);
     expect(saved.registry).toEqual({
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: LEGACY_REGISTRY_URL,
       ref: "main",
     });
     // ADR factory-pseudo-consumer decision 4: no version change must keep the
@@ -197,7 +201,7 @@ describe("updateCommand", () => {
         packs: [],
         skills: [],
         protected: [],
-        registry: { url: "https://github.com/agent-kit-startup/agent-kit", ref: "main" },
+        registry: { url: "https://github.com/mission-kit/agent-kit", ref: "main" },
       }),
       "utf8",
     );
@@ -269,7 +273,7 @@ describe("updateCommand", () => {
           packs: [],
           skills: [],
           protected: [],
-          registry: { url: "https://github.com/agent-kit-startup/agent-kit", ref: "main" },
+          registry: { url: "https://github.com/mission-kit/agent-kit", ref: "main" },
           installedAt: "2026-07-30T00:00:00.000Z",
         }),
         "utf8",
@@ -448,7 +452,7 @@ describe("updateCommand", () => {
       packs: [],
       skills: [],
       protected: [],
-      registry: { url: "https://github.com/agent-kit-startup/agent-kit", ref: "main" },
+      registry: { url: "https://github.com/mission-kit/agent-kit", ref: "main" },
       installedAt: "2026-07-30T00:00:00.000Z",
     });
 

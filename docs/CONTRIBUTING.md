@@ -41,7 +41,7 @@ Participation is covered by the [Code of Conduct](../.github/CODE_OF_CONDUCT.md)
 - Update docs when behavior changes
 - **Changelog:** public surfaces (public GitHub file, GitHub Releases, landing product notes) take consumer and contributor product notes only. Fence factory-only bullets. See [DEVELOPMENT.md](DEVELOPMENT.md#public-changelog).
 - **Base branch by repo:** target `main` for the **public repository** (`agent-kit`); target `staging` for the **private factory repository** (`agent-kit-dev`). The public repository has no long-lived `staging` branch. See [DEVELOPMENT.md](DEVELOPMENT.md) for the factory Git flow.
-- **Cross-repo issue close form:** when a factory (`agent-kit-dev`) PR closes a public issue, use `Closes agent-kit-startup/agent-kit#N` (or the full issue URL). Bare `Closes #N` resolves against the PR's repository and will not close the public issue.
+- **Cross-repo issue close form:** when a factory (`agent-kit-dev`) PR closes a public issue, use `Closes mission-kit/agent-kit#N` (or the full issue URL). Bare `Closes #N` resolves against the PR's repository and will not close the public issue.
 - **Cursor-native tooling:** prefer Cursor-supported MCP servers, workspace hooks, and the official SDK. Do not add or document parallel agent gateways - see [cursor-3-features.md](cursor-3-features.md#mcp-hooks-and-sdk).
 
 ## What belongs in Git (vs local-only)
@@ -114,7 +114,7 @@ See [contribute-upstream.md](contribute-upstream.md). Registry contributions now
 
 ## Contributor funnel (issues to PR to upstream)
 
-1. **Question:** [GitHub Discussions Q&A](https://github.com/agent-kit-startup/agent-kit/discussions/categories/q-a). **Bug or feature request:** GitHub issue forms. Routing: [SUPPORT.md](../.github/SUPPORT.md).
+1. **Question:** [GitHub Discussions Q&A](https://github.com/orgs/mission-kit/discussions/categories/q-a). **Bug or feature request:** GitHub issue forms. Routing: [SUPPORT.md](../.github/SUPPORT.md).
 2. **Code or skill PR:** this guide; public repo targets `main`, factory targets `staging`.
 3. **Consumer-project drift:** [`agent-kit contribute`](contribute-upstream.md) (CLI never pushes).
 4. **Vulnerability:** [SECURITY.md](../SECURITY.md) private channel only.

@@ -120,7 +120,7 @@ After filing locally, you may offer a public GitHub issue **only if**:
    - `Create public issue`
    - `Keep local only`
 
-If the operator chooses `Create public issue`: `gh issue create` against the public `agent-kit-startup/agent-kit` repository, title `[Dogfood] <topic>`, body = concise anonymized summary plus the local file path (never the full file if it holds non-public detail). No Field Report card or cadence warning.
+If the operator chooses `Create public issue`: `gh issue create` against the public `mission-kit/agent-kit` repository, title `[Dogfood] <topic>`, body = concise anonymized summary plus the local file path (never the full file if it holds non-public detail). No Field Report card or cadence warning.
 
 If the operator chooses `Keep local only`, stop. The local file is the record.
 

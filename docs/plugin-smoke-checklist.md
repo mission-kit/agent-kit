@@ -84,7 +84,7 @@ rm -rf "$fake"
 After the operator has run `/git-prod` → tag → public sync (see the promote sequence in [marketplace.md](marketplace.md)):
 
 ```bash
-git clone --depth 1 https://github.com/agent-kit-startup/agent-kit /tmp/ak-public-smoke
+git clone --depth 1 https://github.com/mission-kit/agent-kit /tmp/ak-public-smoke
 cd /tmp/ak-public-smoke
 ```
 

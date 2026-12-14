@@ -34,5 +34,5 @@ Do not schedule Cursor Marketplace submit here. That work is parked.
 - [ ] Version and features match the shipped docs for the current release (getting-started, README, five-layer matrix)
 - [ ] HITL / staging→prod confirmation is stated; no "posts itself" or "full autonomy"
 - [ ] License: Apache-2.0, free for any use (never MIT wording; no sales contact)
-- [ ] Public GitHub: `https://github.com/agent-kit-startup/agent-kit`
+- [ ] Public GitHub: `https://github.com/mission-kit/agent-kit`
 - [ ] No Marketplace listing claimed as done

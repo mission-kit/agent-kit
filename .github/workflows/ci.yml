@@ -148,6 +148,12 @@ jobs:
           # What L0 ships must resolve in a consumer: every repo path an L0 file
           # reads is L0, CLI-package resolved, or allowlisted with a reason.
           pnpm check:l0-deps
+          # No new pre-transfer repo slugs, single-repo Discussions links or
+          # hand-pinned CLI versions; exceptions are reviewed in
+          # scripts/stale-refs-allowlist.json.
+          pnpm check:stale-refs
+          # Required CLI pins (scripts/cli-pin-stamps.json) carry the release version.
+          pnpm check:cli-pins
           # Game content canon: private path, so this stays in the private-origin step.
           pnpm check:game-content
           pnpm landing:build
@@ -299,10 +305,11 @@ jobs:
   # collaborator set (sole admin today). Accepted as applied on 2026-10-27: an
   # admin bypass for a creation rule would also re-allow tag delete/move.
   # Pinned in packages/cli/src/dashboard/ci-private-origin-allowlist.test.ts
-  # (exactly one public-origin site, no secrets, ubuntu-latest, id-token: write).
+  # (no secrets, ubuntu-latest, id-token: write).
   # Public-origin slugs: agent-kit-startup/agent-kit (pre-transfer), mission-kit/agent-kit
   # (transferred 2026-12-13) and mission-kit/cli (planned rename), so the Trusted Publisher
-  # re-point cannot skip this job; exactly one public-origin guard site (three slugs).
+  # re-point cannot skip this job. Exactly three public-origin guard sites, three slugs each:
+  # publish-npm, publish-oligarchy-engine and publish-missionkit (the test pins the count).
   publish-npm:
     needs: build
     if: >-
@@ -481,6 +488,111 @@ jobs:
       - name: Publish (trusted publishing, provenance)
         if: steps.version.outputs.mode == 'publish'
         working-directory: packages/game-engine
+        run: npm publish --provenance --access public
+
+  # The `missionkit` wrapper (packages/missionkit): same trust as publish-npm (public
+  # origin, hosted runner, OIDC, provenance, no secret), its own npm Trusted Publisher row
+  # (workflow ci.yml, no environment). Lockstep with the CLI: its version and its exact
+  # @dadado/agent-kit-cli dependency equal packages/cli/package.json (scripts/stamp-cli-pins.mjs,
+  # pnpm check:cli-pins), so every release gives `npx missionkit@latest` a new version and the
+  # npx cache cannot keep a stale CLI. Runs after publish-npm and waits (bounded) until npm
+  # serves the exact CLI version, so the dependency resolves for users. A version already on
+  # npm is a notice, so a re-run stays green.
+  publish-missionkit:
+    needs: publish-npm
+    if: >-
+      (github.repository == 'agent-kit-startup/agent-kit'
+        || github.repository == 'mission-kit/agent-kit'
+        || github.repository == 'mission-kit/cli')
+      && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm >= 11.5.1 on Node >= 22.14; Node 22 bundles npm 10.
+      - name: Upgrade npm for trusted publishing
+        run: |
+          set -euo pipefail
+          npm install -g npm@^11.5.1
+          node -e 'const [a,b,c]=process.versions.node.split(".").map(Number); if (a<22||(a===22&&b<14)) { console.error(`::error::Node ${process.versions.node} < 22.14`); process.exit(1) }'
+          npm_v="$(npm --version)"
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a<11||(a===11&&(b<5||(b===5&&c<1)))) { console.error(`::error::npm ${process.argv[1]} < 11.5.1`); process.exit(1) }' "$npm_v"
+          echo "node $(node --version), npm $npm_v"
+
+      # The tag must name the missionkit version, which must equal the CLI version and
+      # its exact dependency (never a range or workspace: spec).
+      - name: Check tag, lockstep and published version
+        id: version
+        working-directory: packages/missionkit
+        run: |
+          set -euo pipefail
+          name="$(node -p 'require("./package.json").name')"
+          version="$(node -p 'require("./package.json").version')"
+          dep="$(node -p 'require("./package.json").dependencies["@dadado/agent-kit-cli"] ?? ""')"
+          cli="$(node -p 'require("../cli/package.json").version')"
+          if [ "$name" != "missionkit" ]; then
+            echo "::error::packages/missionkit/package.json name is $name, not missionkit."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match packages/missionkit/package.json version $version; npm publish did not run."
+            exit 1
+          fi
+          if [ "$version" != "$cli" ] || [ "$dep" != "$cli" ]; then
+            echo "::error::missionkit $version depends on @dadado/agent-kit-cli '$dep'; both must equal the CLI version $cli (node scripts/stamp-cli-pins.mjs)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          published="$(npm view "missionkit@$version" version 2>/dev/null || true)"
+          if [ "$published" = "$version" ]; then
+            echo "::notice::missionkit@$version is already on npm; publish skipped."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish dry run
+        if: steps.version.outputs.skip != 'true'
+        working-directory: packages/missionkit
+        run: npm publish --dry-run --access public
+
+      # publish-npm finished, but the registry can lag: publish only once the exact
+      # dependency resolves, or `npx missionkit@latest` would fail for users meanwhile.
+      - name: Wait for the CLI version on npm
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            seen="$(npm view "@dadado/agent-kit-cli@$VERSION" version 2>/dev/null || true)"
+            if [ "$seen" = "$VERSION" ]; then
+              echo "@dadado/agent-kit-cli@$VERSION is on npm (attempt $attempt)."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::@dadado/agent-kit-cli@$VERSION was not on npm after 10 minutes; missionkit was not published. Re-run this job on the same tag."
+          exit 1
+
+      # npm (not pnpm) publishes, so the npm >= 11.5.1 above does the OIDC exchange.
+      # packages/missionkit is outside the pnpm workspace: its dependency is already exact.
+      - name: Publish (trusted publishing, provenance)
+        if: steps.version.outputs.skip != 'true'
+        working-directory: packages/missionkit
         run: npm publish --provenance --access public
 
   # ── Stamp + promote agent.missionkit.io from public GitHub Release Latest ──

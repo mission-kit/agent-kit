@@ -42,6 +42,6 @@ Order as published. The first image is the cover. Files live in `assets/brand/`.
 
 | Field | Value |
 |---|---|
-| Website | https://github.com/agent-kit-startup/agent-kit (swap for the landing URL when it is live) |
-| Docs | https://github.com/agent-kit-startup/agent-kit/tree/main/docs |
-| Source | https://github.com/agent-kit-startup/agent-kit |
+| Website | https://github.com/mission-kit/agent-kit (swap for the landing URL when it is live) |
+| Docs | https://github.com/mission-kit/agent-kit/tree/main/docs |
+| Source | https://github.com/mission-kit/agent-kit |

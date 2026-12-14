@@ -316,7 +316,7 @@ describe("file-issue", () => {
     const ok = await fileDogfoodIssue(root, { ...base, approvedPublic: true }, deps);
     expect(ok.status).toBe("filed");
     expect(calls[0]?.args).toEqual(
-      expect.arrayContaining(["--repo", "agent-kit-startup/agent-kit", "[Dogfood] gap"]),
+      expect.arrayContaining(["--repo", "mission-kit/agent-kit", "[Dogfood] gap"]),
     );
 
     const consumerRoot = await mkdtemp(path.join(os.tmpdir(), "dogfood-consumer-"));

@@ -25,7 +25,6 @@ describe("ci.yml private-origin allowlist pin", () => {
   const allowlist = "github.repository == 'agent-kit-startup/agent-kit-dev'";
   const allowlistRenamed = "github.repository == 'mission-kit/agent-kit-dev'";
   const publicSlug = "github.repository == 'agent-kit-startup/agent-kit'";
-  const publicSlugRenamed = "github.repository == 'mission-kit/cli'";
   // Tolerant denylist pin (\s* around !=; single or double quotes), same technique as allowlist count.
   const denylistRe = /github\.repository\s*!=\s*['"]agent-kit-startup\/agent-kit['"]/;
 
@@ -122,16 +121,16 @@ describe("ci.yml private-origin allowlist pin", () => {
       // ADR 2026-10-26_npm-publish-from-public-repo-oidc-provenance: npm trusted
       // publishing (provenance) works only from the public repo on a GitHub-hosted
       // runner; a secret or vars.CI_RUNNER here would undo both.
-      // Two public-origin sites: publish-npm and publish-oligarchy-engine (next test).
-      // Three storefront slugs per site: pre-transfer agent-kit-startup/agent-kit,
-      // mission-kit/agent-kit (transferred 2026-12-13) and mission-kit/cli (planned
-      // rename), so the Trusted Publisher re-point cannot skip the job.
+      // Three public-origin sites: publish-npm, publish-oligarchy-engine and
+      // publish-missionkit (next tests). Three storefront slugs per site: pre-transfer
+      // agent-kit-startup/agent-kit, mission-kit/agent-kit (transferred 2026-12-13) and
+      // mission-kit/cli (planned rename), so the Trusted Publisher re-point cannot skip the job.
       const publicOrigin = /github\.repository\s*==\s*'agent-kit-startup\/agent-kit'/g;
       const publicOriginTransferred = /github\.repository\s*==\s*'mission-kit\/agent-kit'/g;
       const publicOriginRenamed = /github\.repository\s*==\s*'mission-kit\/cli'/g;
-      expect(body.match(publicOrigin)?.length).toBe(2);
-      expect(body.match(publicOriginTransferred)?.length).toBe(2);
-      expect(body.match(publicOriginRenamed)?.length).toBe(2);
+      expect(body.match(publicOrigin)?.length).toBe(3);
+      expect(body.match(publicOriginTransferred)?.length).toBe(3);
+      expect(body.match(publicOriginRenamed)?.length).toBe(3);
       const publishBlock = jobBlock("publish-npm");
       expect(publishBlock).toMatch(publicOrigin);
       expect(publishBlock).toMatch(publicOriginTransferred);
@@ -175,6 +174,46 @@ describe("ci.yml private-origin allowlist pin", () => {
       expect(block).toContain("npm publish --provenance --access public");
       // The tag names the CLI version; the engine has its own version gate.
       expect(block).not.toContain("GITHUB_REF_NAME");
+    },
+  );
+
+  it.skipIf(!ciPresent)(
+    "publishes missionkit after publish-npm, in lockstep with the CLI, once the CLI is on npm",
+    () => {
+      // Plan missionkit-lockstep m2: same trust as publish-npm, its own Trusted Publisher row
+      // (ci.yml, no environment). The tag, the missionkit version and its exact CLI dependency
+      // must agree, and the job waits (bounded) for the exact CLI version on npm.
+      const block = jobBlock("publish-missionkit");
+      expect(block).toMatch(/^ {4}needs: publish-npm$/m);
+      expect(block).toMatch(/github\.repository\s*==\s*'agent-kit-startup\/agent-kit'/);
+      expect(block).toMatch(/github\.repository\s*==\s*'mission-kit\/agent-kit'/);
+      expect(block).toMatch(/github\.repository\s*==\s*'mission-kit\/cli'/);
+      expect(block).toContain("startsWith(github.ref, 'refs/tags/v')");
+      expect(block).toMatch(/^ {4}runs-on: ubuntu-latest$/m);
+      expect(block).toContain("id-token: write");
+      expect(block).toContain("persist-credentials: false");
+      expect(block).toContain("npm install -g npm@^11.5.1");
+      expect(block).not.toContain("environment:");
+      expect(block).not.toContain("secrets.");
+      expect(block).not.toContain("CI_RUNNER");
+      expect(block).not.toContain(allowlist);
+      expect(block).toContain("working-directory: packages/missionkit");
+      expect(block).toContain('"$GITHUB_REF_NAME" != "v$version"');
+      expect(block).toContain('[ "$dep" != "$cli" ]');
+      expect(block).toContain('npm view "missionkit@$version" version');
+      expect(block).toContain('npm view "@dadado/agent-kit-cli@$VERSION" version');
+      expect(block).toMatch(/for attempt in \$\(seq 1 \d+\)/);
+      const dryRun = block.indexOf("npm publish --dry-run --access public");
+      const wait = block.indexOf("- name: Wait for the CLI version on npm");
+      const publish = block.indexOf("npm publish --provenance --access public");
+      expect(dryRun).toBeGreaterThan(-1);
+      expect(wait).toBeGreaterThan(dryRun);
+      expect(publish).toBeGreaterThan(wait);
+      // Same pinned action SHAs as publish-npm.
+      const uses = (b: string) => [...b.matchAll(/uses: (\S+)/g)].map((m) => m[1]);
+      for (const action of uses(block)) {
+        expect(uses(jobBlock("publish-npm"))).toContain(action);
+      }
     },
   );
 
