@@ -137,7 +137,7 @@ describe("canonical L0 inventory", () => {
     expect(procedure).toContain("Relevant skills");
     expect(procedure).toContain(".cursor/agent-kit.json");
     expect(procedure).toContain("onboarding.domainSkills");
-    expect(procedure).toContain("https://github.com/agent-kit-startup/agent-kit/issues/36");
+    expect(procedure).toContain("https://github.com/mission-kit/agent-kit/issues/36");
   });
 
   it("keeps registry and Port B install sources aligned with the canonical inventory", async () => {

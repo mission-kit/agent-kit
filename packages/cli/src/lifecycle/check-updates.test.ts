@@ -36,7 +36,7 @@ describe("compareSemver / normalizeSemver", () => {
   });
 });
 
-const DEFAULT_PUBLIC = "https://github.com/agent-kit-startup/agent-kit";
+const DEFAULT_PUBLIC = "https://github.com/mission-kit/agent-kit";
 
 describe("isFactoryOrDevRegistry", () => {
   it("detects agent-kit-dev URL", () => {
@@ -46,9 +46,9 @@ describe("isFactoryOrDevRegistry", () => {
   });
 
   it("detects staging/develop refs", () => {
-    expect(
-      isFactoryOrDevRegistry("https://github.com/agent-kit-startup/agent-kit", "staging"),
-    ).toBe(true);
+    expect(isFactoryOrDevRegistry("https://github.com/mission-kit/agent-kit", "staging")).toBe(
+      true,
+    );
     expect(isFactoryOrDevRegistry(DEFAULT_PUBLIC, "develop")).toBe(true);
   });
 
@@ -146,7 +146,7 @@ describe("checkForUpdates", () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
     temps.push(cwd);
     await writeManifest(cwd, "4.7.0", {
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     // Latest tag ahead of this CLI: /update alone would re-apply KIT_VERSION,
@@ -161,7 +161,7 @@ describe("checkForUpdates", () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
     temps.push(cwd);
     await writeManifest(cwd, "0.1.0", {
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     // Manifest behind, but this CLI can deliver the target: no upgrade nag.
@@ -175,7 +175,7 @@ describe("checkForUpdates", () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
     temps.push(cwd);
     await writeManifest(cwd, "4.7.0", {
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     const result = await checkForUpdates(cwd, { latestVersion: "4.7.2" });
@@ -190,7 +190,7 @@ describe("checkForUpdates", () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
     temps.push(cwd);
     await writeManifest(cwd, "4.7.2", {
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     const result = await checkForUpdates(cwd, { latestVersion: "4.7.2" });
@@ -202,7 +202,7 @@ describe("checkForUpdates", () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
     temps.push(cwd);
     await writeManifest(cwd, "4.7.0", {
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     await writeConfig(cwd, { updateCheck: { enabled: false } });
@@ -217,7 +217,7 @@ describe("checkForUpdates", () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
     temps.push(cwd);
     await writeManifest(cwd, "4.7.0", {
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     await writeConfig(cwd, {
@@ -247,7 +247,7 @@ describe("checkForUpdates", () => {
     const kit = await mkdtemp(path.join(tmpdir(), "ak-check-kit-"));
     temps.push(cwd, kit);
     await writeManifest(cwd, "5.0.0", {
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     await mkdir(path.join(kit, "registry"), { recursive: true });
@@ -274,7 +274,7 @@ describe("checkForUpdates", () => {
     const kit = await mkdtemp(path.join(tmpdir(), "ak-check-drift-k-"));
     temps.push(cwd, kit);
     await writeManifest(cwd, "5.0.0", {
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     await mkdir(path.join(kit, "registry"), { recursive: true });

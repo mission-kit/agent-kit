@@ -25,16 +25,34 @@ const releaseCacheLock = releaseDirLock;
 // these are re-exported from a package entry point.
 export { acquireCacheLock, refreshLockOwner, releaseCacheLock };
 
-export const DEFAULT_REGISTRY_URL = "https://github.com/agent-kit-startup/agent-kit";
+export const DEFAULT_REGISTRY_URL = "https://github.com/mission-kit/agent-kit";
 export const DEFAULT_REGISTRY_REF = "main";
 
 /**
- * Post-transfer storefront slug (plan missionkit-rename r1; ADR
- * 2026-11-26_missionkit-rename-cli-outpost-org): the public registry moves to
- * mission-kit/cli in the r3 transfer window. Both URLs name the same registry,
- * so manifest comparisons accept either; the constant flips in r4.
+ * Pre-transfer URLs of the default registry. The public repo moved from the
+ * agent-kit-startup account to mission-kit/agent-kit on 2026-12-13 and GitHub
+ * redirects the old URL, so installs that recorded it in `.cursor/agent-kit.json`
+ * keep fetching from it and must not get the untrusted-registry warning.
  */
-export const RENAMED_REGISTRY_URL = "https://github.com/mission-kit/cli";
+export const LEGACY_REGISTRY_URLS: readonly string[] = [
+  "https://github.com/agent-kit-startup/agent-kit",
+];
+
+function normalizeRegistryUrl(url: string): string {
+  return url
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\.git$/i, "")
+    .toLowerCase();
+}
+
+/** True when `url` names the default registry, under its current or a pre-transfer URL. */
+export function isDefaultRegistryUrl(url: string): boolean {
+  const normalized = normalizeRegistryUrl(url);
+  return [DEFAULT_REGISTRY_URL, ...LEGACY_REGISTRY_URLS].some(
+    (known) => normalizeRegistryUrl(known) === normalized,
+  );
+}
 
 // url/ref can come from a project's committed .cursor/agent-kit.json — treat as
 // untrusted input. Restrict to https and block git argument injection (leading -)

@@ -5,13 +5,13 @@ The base install is intentionally small - just the rules and commands every long
 Add one anytime:
 
 ```bash
-npx @dadado/agent-kit-cli add clean-code
+npx missionkit@latest add clean-code
 ```
 
 Or list the packs you want when you first install:
 
 ```bash
-npx @dadado/agent-kit-cli@latest install --pack clean-code,cybersec,context-management
+npx missionkit@latest install --pack clean-code,cybersec,context-management
 ```
 
 ## Available packs
@@ -38,8 +38,8 @@ Packs hold **discipline** knowledge that isn't tied to any particular language o
 - **Language- and service-specific tools** (n8n, SQL, Node, PHP, JSON helpers, and similar) are installed individually as skills, not as pack members. Add them on demand:
 
 ```bash
-npx @dadado/agent-kit-cli add sql-postgres
-npx @dadado/agent-kit-cli add n8n-workflows
+npx missionkit@latest add sql-postgres
+npx missionkit@latest add n8n-workflows
 ```
 
 ## Agents that are not pack-installable (dogfood / demoted)

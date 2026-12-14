@@ -1,5 +1,5 @@
 {
-  "$id": "https://github.com/agent-kit-startup/agent-kit/blob/main/docs/contracts/mission-control-skins.json",
+  "$id": "https://github.com/mission-kit/agent-kit/blob/main/docs/contracts/mission-control-skins.json",
   "title": "Mission Control Interface Skins",
   "description": "Token sets of the two Mission Control Interface Skins, extracted from dashboard/dashboard.html (CSS custom properties without the leading --). Every skin shares the sharedTokens; a skin overrides exactly the surfaceTokens. A host app that embeds Mission Control reads this file to match its look without forking dashboard.html. Versioned with SemVer: an added token or skin is a minor bump; a removed or renamed token or skin id, or a changed default, is a major bump; a changed value is a patch. A test keeps it equal to dashboard.html.",
   "version": "1.0.0",

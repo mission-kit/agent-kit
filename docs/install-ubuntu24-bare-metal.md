@@ -45,7 +45,7 @@ git init
 ## 3. Install the kit with a dedicated npm cache
 
 ```bash
-npm_config_cache=$HOME/.cache/agent-kit/npm-cache npx -y @dadado/agent-kit-cli@latest install --yes
+npm_config_cache=$HOME/.cache/agent-kit/npm-cache npx -y missionkit@latest install --yes
 ```
 
 Three things in that line matter on a fresh box:
@@ -54,15 +54,15 @@ Three things in that line matter on a fresh box:
 - `-y` answers npx's own "Ok to proceed?" question, which npx asks the first time it has to fetch a package. npx asks it only when stdin is a terminal; with no terminal, or when it detects CI, it prints a warning and installs (npm 7 and later, checked against npm 11's `libnpmexec`). Keeping `-y` makes the line behave the same whether you paste it into an SSH session or a provisioning script.
 - `--yes` runs the CLI install with defaults instead of the wizard. The CLI also switches to non-interactive mode on its own when `CI=true`, `AGENT_KIT_YES=1`, or stdin is not a terminal, so `--yes` is belt and braces in a provisioning script.
 
-Use `@latest` so npx does not reuse a stale cached CLI; pin `@x.y.z` when the provisioning run has to be reproducible. Both forms are fine, an unpinned `npx @dadado/agent-kit-cli` is not.
+Use `@latest` so npx does not reuse a stale cached CLI; pin `@x.y.z` when the provisioning run has to be reproducible. Both forms are fine, an unpinned `npx missionkit` is not.
 
 ## 4. Verify
 
 ```bash
-npx @dadado/agent-kit-cli@latest status
+npx missionkit@latest status
 ```
 
-`status` lists the installed version and the L0 tree. Then open the project in Cursor or Claude Code and run `/agent-kit-onboard`, or run `npx @dadado/agent-kit-cli@latest doctor` from the same shell. `npx` leaves no `agent-kit` on `PATH`; run `npm i -g @dadado/agent-kit-cli` once if you want the bare command. With the NodeSource node from step 1 the global survives node upgrades; under mise, nvm or fnm use the install from [Getting started](getting-started.md#how-to-invoke-them) instead, or the next node switch drops it.
+`status` lists the installed version and the L0 tree. Then open the project in Cursor or Claude Code and run `/agent-kit-onboard`, or run `npx missionkit@latest doctor` from the same shell. `npx` leaves no `agent-kit` on `PATH`; run `npm i -g @dadado/agent-kit-cli` once if you want the bare command. With the NodeSource node from step 1 the global survives node upgrades; under mise, nvm or fnm use the install from [Getting started](getting-started.md#how-to-invoke-them) instead, or the next node switch drops it.
 
 ## If it fails
 

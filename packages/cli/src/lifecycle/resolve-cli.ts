@@ -2,7 +2,7 @@ import type { AgentKitManifest } from "../manifest/types.js";
 import {
   DEFAULT_REGISTRY_REF,
   DEFAULT_REGISTRY_URL,
-  RENAMED_REGISTRY_URL,
+  isDefaultRegistryUrl,
   type ResolvedRegistry,
   resolveRegistryRoot,
 } from "../registry/resolve.js";
@@ -23,10 +23,9 @@ export async function resolveRegistryFromCli(options: {
   if (!options.registry && !options.url && fromManifest?.url) {
     const ref = options.ref ?? fromManifest.ref ?? DEFAULT_REGISTRY_REF;
     logger.info(`registry: ${fromManifest.url}@${ref} (from manifest)`);
-    // Both storefront slugs name the default registry (missionkit-rename r1):
-    // installs that recorded the old URL stay trusted after the r4 flip, and
-    // the new URL is trusted before the transfer.
-    if (fromManifest.url !== DEFAULT_REGISTRY_URL && fromManifest.url !== RENAMED_REGISTRY_URL) {
+    // Installs that recorded a pre-transfer URL (LEGACY_REGISTRY_URLS) name
+    // the same registry as the current default and stay trusted.
+    if (!isDefaultRegistryUrl(fromManifest.url)) {
       logger.warn(
         `registry url from .cursor/agent-kit.json is not the default ${DEFAULT_REGISTRY_URL}; verify you trust ${fromManifest.url}`,
       );

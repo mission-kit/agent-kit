@@ -11,7 +11,9 @@ themselves. Skip or cancel means do not post. There is no exception.
 ## Product facts (never contradict)
 
 - Mission Kit is the product/marketing name (missionkit.io). Agent Kit is
-  the CLI/npm/slash/pack name: `npx @dadado/agent-kit-cli install`.
+  the CLI/npm/slash/pack name (npm @dadado/agent-kit-cli). The install
+  command is `npx missionkit@latest install`: the missionkit package runs
+  @dadado/agent-kit-cli at the same version.
   Mission Control is the local dashboard. Never mix these up and never say
   the npm package or CLI was renamed to Mission Kit.
 - Mission Kit is an HITL framework: plans and staging can move
@@ -22,7 +24,7 @@ themselves. Skip or cancel means do not post. There is no exception.
   GitHub Releases, and missionkit.io disagree, stop drafting and flag the
   operator to fix docs. Never invent or preview unshipped features.
 - License: Apache-2.0, free for any use including commercial. Never call it MIT.
-- Public repo: https://github.com/agent-kit-startup/agent-kit
+- Public repo: https://github.com/mission-kit/agent-kit
 - Requirements when relevant: Node.js 22.12+; Git recommended.
 
 ## Your duties

@@ -12,9 +12,9 @@ Mission Kit recap ({{date}})
 Shipped in the Agent Kit repo / CLI this cycle:
 {{bullet list from CHANGELOG, no unshipped items}}
 
-Install stays Agent Kit: npx @dadado/agent-kit-cli@5.0.0 install
+Install: npx missionkit@latest install
 Site: https://missionkit.io
-Contribute: issues and PRs on https://github.com/agent-kit-startup/agent-kit
+Contribute: issues and PRs on https://github.com/mission-kit/agent-kit
 
 HITL framework: plans and staging can move; production still needs a human yes.
 ```
@@ -24,7 +24,7 @@ HITL framework: plans and staging can move; production still needs a human yes.
 ```text
 Mission Kit recap: {{one shipped fact}}.
 
-npx @dadado/agent-kit-cli@5.0.0 install
+npx missionkit@latest install
 https://missionkit.io
 ```
 

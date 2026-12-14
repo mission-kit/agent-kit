@@ -7,7 +7,7 @@ Local guards for the DevOps spine (staging -> prod flow). Git doesn't version `.
 | Hook | What it does |
 |------|--------------|
 | `pre-commit` | Aborts direct commit to `main`/`master` first. Then, if `.cursor/hooks/pre-commit/` exists, runs `validate-all-json.sh` then `check-secrets.sh`. Work goes to a working branch or `staging`. |
-| `pre-push` | Aborts direct push to `main`/`master` on any remote, unless `ALLOW_MAIN_PUSH=1` (used by `/git-prod`). Also aborts force-update or delete of `refs/tags/v*` unless `ALLOW_TAG_FORCE=1`. Also aborts any direct push to the public mirror repo (`agent-kit-startup/agent-kit`), regardless of branch, unless `ALLOW_PUBLIC_PUSH=1` — see "Public repo is humans-only" below. |
+| `pre-push` | Aborts direct push to `main`/`master` on any remote, unless `ALLOW_MAIN_PUSH=1` (used by `/git-prod`). Also aborts force-update or delete of `refs/tags/v*` unless `ALLOW_TAG_FORCE=1`. Also aborts any direct push to the public mirror repo (`mission-kit/agent-kit`), regardless of branch, unless `ALLOW_PUBLIC_PUSH=1` — see "Public repo is humans-only" below. |
 | `prepare-commit-msg` | Agent signature guard: removes coding-agent co-author trailers, session-link trailers and "Generated with <agent>" lines (Claude Code, Cursor, Copilot, Codex, Gemini, Devin, Aider, peers) from the commit message. Human `Co-authored-by:` trailers are kept. `--check` scans a message and exits 1 on a match; `--check-authors` exits 1 when a commit's author or committer is an agent identity; the `/git-staging` and `/git-prod` routines run both before push and before merge (hard stop). |
 
 ## Install matrix
@@ -81,9 +81,9 @@ ALLOW_TAG_FORCE=1 git push --force origin vX.Y.Z
 
 ## Public repo is humans-only (`pre-push` + `agent-kit guard shell`)
 
-Agents ship product changes to the public mirror (`agent-kit-startup/agent-kit`) only through `scripts/sync-public.mjs`, driven by CI (`v*` tag → `sync-public` workflow, or `pnpm git:trigger-public-sync` fallback) — never a direct `git push` / `gh pr create` / `gh pr merge` from an agent shell against that repo. Two local layers enforce this on the machine running them (neither is server-side):
+Agents ship product changes to the public mirror (`mission-kit/agent-kit`) only through `scripts/sync-public.mjs`, driven by CI (`v*` tag → `sync-public` workflow, or `pnpm git:trigger-public-sync` fallback) — never a direct `git push` / `gh pr create` / `gh pr merge` from an agent shell against that repo. Two local layers enforce this on the machine running them (neither is server-side):
 
-- `pre-push` blocks any push whose remote URL resolves to `agent-kit-startup/agent-kit` (not `-dev`, i.e. not this private repo), regardless of target branch, unless `ALLOW_PUBLIC_PUSH=1`:
+- `pre-push` blocks any push whose remote URL resolves to `mission-kit/agent-kit` (not `-dev`, i.e. not this private repo), regardless of target branch, unless `ALLOW_PUBLIC_PUSH=1`:
   ```sh
   ALLOW_PUBLIC_PUSH=1 git push <public-remote> ...
   ```

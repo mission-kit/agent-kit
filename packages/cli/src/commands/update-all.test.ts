@@ -85,7 +85,7 @@ async function makeRepo(fleet: { base: string; bare: string }, name: string, ver
         packs: [],
         skills: [],
         protected: [],
-        registry: { url: "https://github.com/agent-kit-startup/agent-kit", ref: "main" },
+        registry: { url: "https://github.com/mission-kit/agent-kit", ref: "main" },
         installedAt: "2026-11-01T00:00:00.000Z",
       },
       null,

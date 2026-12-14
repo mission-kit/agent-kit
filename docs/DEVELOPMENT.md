@@ -9,7 +9,7 @@ Name repos by URL and role. Do not write "this repo is `agent-kit-dev`" in allow
 | Repo | Role |
 |------|------|
 | [agent-kit-dev](https://github.com/agent-kit-startup/agent-kit-dev) (private) | Factory: CLI, sync tooling, dogfood. Daily flow: `git staging` → `git prod` → allowlist sync. |
-| [agent-kit](https://github.com/agent-kit-startup/agent-kit) (public) | Storefront and **canonical registry** (`registry/**`). Consumers install from here; registry PRs land here. |
+| [agent-kit](https://github.com/mission-kit/agent-kit) (public) | Storefront and **canonical registry** (`registry/**`). Consumers install from here; registry PRs land here. |
 
 Projects that install Agent Kit receive only `.cursor/` + `autogit/` + the manifest, never the whole monorepo.
 
@@ -49,7 +49,7 @@ Contributor PR checklist and registry paths: [CONTRIBUTING.md](CONTRIBUTING.md).
 # install from local CLI with public registry
 pnpm --filter @dadado/agent-kit-cli start -- install \
   --cwd /path/to/your-project \
-  --url https://github.com/agent-kit-startup/agent-kit \
+  --url https://github.com/mission-kit/agent-kit \
   --ref main
 
 # or install from local CLI with local registry source

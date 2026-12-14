@@ -127,7 +127,7 @@ pnpm landing:rollback [release]                # root only
   `ver: { colony, agent, game }`. The build replaces it (exactly one occurrence, or it fails)
   with `agent` = `packages/cli/package.json` and `colony` / `game` from the tracked stamp
   `.cursor/context/landing-home/versions.json` (`pnpm landing:update-versions`: latest
-  `agent-kit-startup/colony` release, `packages/game-engine/package.json`). No network at
+  `mission-kit/colony` release, `packages/game-engine/package.json`). No network at
   build time. The export's runtime `fetchVersions()` (api.github.com) still refreshes them
   after load until the design removes it.
 - **First-frame snapshot** (`page.prerender`, ADR 2026-08-05 amend 2026-11-13): the Home
@@ -198,7 +198,7 @@ Under the hero buttons sit two text links: **Become a contributor** opens the pu
 
 | Field | Selector | Content |
 |---|---|---|
-| Current release | `a[data-release-version]` inside `p.ak-brand` (grey "release" chip + `vX.Y.Z` text) | Visible text `vX.Y.Z` linking to `https://github.com/agent-kit-startup/agent-kit/releases/latest` (public repo, not a tag URL, not `agent-kit-dev`) |
+| Current release | `a[data-release-version]` inside `p.ak-brand` (grey "release" chip + `vX.Y.Z` text) | Visible text `vX.Y.Z` linking to `https://github.com/mission-kit/agent-kit/releases/latest` (public repo, not a tag URL, not `agent-kit-dev`) |
 | Product notes | `div[data-changelog-content]` in the Footer CTA `.ak-mc-frame` | Short public product notes. Not a live feed and not `CHANGELOG.md`. |
 
 Stamp (idempotent; fails closed if the fields are missing, if notes look like a changelog dump, or if the URL is not the public `releases/latest` URL):
@@ -220,7 +220,7 @@ Then `pnpm landing:build -- --site agent`. Deploy stays `landing:deploy:staging 
 
 ### Public numbers (build-time stamp)
 
-GitHub stars for `agent-kit-startup/agent-kit` and npm monthly downloads for `@dadado/agent-kit-cli` come from a tracked stamp, `.cursor/context/landing-missionkit/numbers.json` (schema 1: `stampedAt`, `githubStars`, `npmDownloadsLastMonth`). `landing:build` injects it into `dist/` only and never edits the canvas:
+GitHub stars for `mission-kit/agent-kit` and npm monthly downloads for `@dadado/agent-kit-cli` come from a tracked stamp, `.cursor/context/landing-missionkit/numbers.json` (schema 1: `stampedAt`, `githubStars`, `npmDownloadsLastMonth`). `landing:build` injects it into `dist/` only and never edits the canvas:
 
 - every `span[data-star-count]` gets `data-value`, `data-stamped` and a `title` ("GitHub stars as of YYYY-MM-DD"). The canvas logic `fetchStars()` already reads `[data-star-count][data-value]` as its starting value.
 - a `<script type="application/json" id="mk-numbers">` block before `</head>` carries the whole stamp for a later numbers strip.
@@ -416,7 +416,7 @@ pnpm landing:promote -- --site colony --yes-production   # operator yes only
   dotfiles); sync, build and the per-file upload all refuse anything else. Uploads go
   assets and runtime first, `.htaccess` next, the HTML last.
 - **`/install.sh` rule.** `https://colony.missionkit.io/install.sh` must keep answering a 302
-  to `https://github.com/agent-kit-startup/colony/releases/latest/download/install.sh`.
+  to `https://github.com/mission-kit/colony/releases/latest/download/install.sh`.
   Every generated colony `.htaccess` (staging and production) carries
   `Redirect 302 /install.sh …`, the local serve answers the same 302, and
   `verify-landing --site colony` fails if the redirect is missing.
@@ -432,7 +432,7 @@ both committed, used by every site but the Agent Kit landing (`agent` has neithe
   names the transform and points at
   `.cursor/context/landing-<id>/UPSTREAM-DESIGN-FIX-PROMPT-launch-2026-11-01.md`, the design-side
   fix. Launch set (2026-11-01): the Oligarchy Landing's `signIn` defaults to `GitHub only` (no
-  email field) and "Continue with GitHub" opens `https://github.com/agent-kit-startup/colony`;
+  email field) and "Continue with GitHub" opens `https://github.com/mission-kit/colony`;
   all three pages load `assets/card-mech-factory.webp` instead of the 1.5 MB PNG (the
   Landing's three runtime card lists drop their `'.png'` special case); the Landing's hero `<video>` gets `poster="assets/oligarchy-hero-poster.jpg"`. Once an
   export carries a fix, its `find` is gone: drop the transform in the PR that syncs that export.

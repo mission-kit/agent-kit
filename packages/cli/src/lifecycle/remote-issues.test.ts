@@ -101,20 +101,20 @@ describe("readRemoteIssues", () => {
       now: NOW,
       getRemoteUrl: remotes({
         origin: "git@github-agent-kit:agent-kit-startup/agent-kit-dev.git",
-        public: "git@github-agent-kit:agent-kit-startup/agent-kit.git",
+        public: "git@github-agent-kit:mission-kit/agent-kit.git",
       }),
     });
     expect(result.lane).toBe("factory");
     expect(result.mutateRecommended).toBe(false);
     expect(result.targets.map((t) => [t.role, t.repo, t.status])).toEqual([
       ["origin", "agent-kit-startup/agent-kit-dev", "ok"],
-      ["public", "agent-kit-startup/agent-kit", "ok"],
+      ["public", "mission-kit/agent-kit", "ok"],
     ]);
     expect(result.items.map((i) => i.cite)).toEqual([
       "agent-kit-startup/agent-kit-dev#7",
       "agent-kit-startup/agent-kit-dev#9",
-      "agent-kit-startup/agent-kit#7",
-      "agent-kit-startup/agent-kit#9",
+      "mission-kit/agent-kit#7",
+      "mission-kit/agent-kit#9",
     ]);
     expect(result.notes).toEqual([]);
     expect(calls.every((c) => c[0] === "gh" && c[1] === "issue" && c[2] === "list")).toBe(true);
@@ -133,7 +133,7 @@ describe("readRemoteIssues", () => {
       now: NOW,
       getRemoteUrl: remotes({
         origin: "https://github.com/acme/app.git",
-        public: "https://github.com/agent-kit-startup/agent-kit.git",
+        public: "https://github.com/mission-kit/agent-kit.git",
       }),
     });
     expect(result.lane).toBe("consumer");

@@ -7,6 +7,8 @@ import {
   assertSafeRegistrySource,
   DEFAULT_REGISTRY_REF,
   DEFAULT_REGISTRY_URL,
+  isDefaultRegistryUrl,
+  LEGACY_REGISTRY_URLS,
   refreshLockOwner,
   releaseCacheLock,
   resolveRegistryRoot,
@@ -41,6 +43,29 @@ async function pathExists(p: string): Promise<boolean> {
 function gitArgs(args: unknown[]): string[] {
   return Array.isArray(args[1]) ? (args[1] as string[]) : [];
 }
+
+describe("isDefaultRegistryUrl", () => {
+  it("names the public repo at mission-kit/agent-kit", () => {
+    expect(DEFAULT_REGISTRY_URL).toBe("https://github.com/mission-kit/agent-kit");
+    expect(isDefaultRegistryUrl(DEFAULT_REGISTRY_URL)).toBe(true);
+    expect(isDefaultRegistryUrl(`${DEFAULT_REGISTRY_URL}.git`)).toBe(true);
+  });
+
+  it("accepts the pre-transfer url recorded by existing installs", () => {
+    expect(LEGACY_REGISTRY_URLS.length).toBeGreaterThan(0);
+    for (const legacy of LEGACY_REGISTRY_URLS) {
+      expect(isDefaultRegistryUrl(legacy)).toBe(true);
+      expect(isDefaultRegistryUrl(`${legacy}.git`)).toBe(true);
+      expect(isDefaultRegistryUrl(`${legacy}/`)).toBe(true);
+    }
+  });
+
+  it("rejects forks, the private dev repo and look-alike slugs", () => {
+    expect(isDefaultRegistryUrl("https://example.com/fork")).toBe(false);
+    expect(isDefaultRegistryUrl(`${DEFAULT_REGISTRY_URL}-dev`)).toBe(false);
+    expect(isDefaultRegistryUrl("https://github.com/someone/agent-kit")).toBe(false);
+  });
+});
 
 describe("assertSafeRegistrySource", () => {
   it("accepts the default public registry", () => {

@@ -489,8 +489,8 @@ describe("evaluateShellCommand", () => {
 
   it("does not block gh issue operations against the public repo (public-issue-triage's documented flow)", () => {
     const allowForms = [
-      "gh issue list --repo agent-kit-startup/agent-kit --state open --limit 30",
-      "gh issue comment 5 --repo agent-kit-startup/agent-kit --body hi",
+      "gh issue list --repo mission-kit/agent-kit --state open --limit 30",
+      "gh issue comment 5 --repo mission-kit/agent-kit --body hi",
     ];
     for (const cmd of allowForms) {
       expect(evaluateShellCommand(cmd).permission, cmd).toBe("allow");

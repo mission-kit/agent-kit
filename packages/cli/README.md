@@ -3,9 +3,9 @@
 [![npm version of @dadado/agent-kit-cli](https://img.shields.io/npm/v/%40dadado%2Fagent-kit-cli?label=npm&color=0C8DEB)](https://www.npmjs.com/package/@dadado/agent-kit-cli)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Node.js >=22.12](https://img.shields.io/badge/node-%3E%3D22.12-339933)](https://nodejs.org)
-[![Latest release of the public agent-kit repository](https://img.shields.io/github/v/release/agent-kit-startup/agent-kit?label=release&color=00D0E7)](https://github.com/agent-kit-startup/agent-kit/releases/latest)
+[![Latest release of the public agent-kit repository](https://img.shields.io/github/v/release/mission-kit/agent-kit?label=release&color=00D0E7)](https://github.com/mission-kit/agent-kit/releases/latest)
 
-<img src="https://raw.githubusercontent.com/agent-kit-startup/agent-kit/main/dashboard/logo.svg" alt="Mission Kit helmet mark" width="120">
+<img src="https://raw.githubusercontent.com/mission-kit/agent-kit/main/dashboard/logo.svg" alt="Mission Kit helmet mark" width="120">
 
 Agent Kit CLI: HITL operating-layer install and tooling for AI-assisted IDEs (rules, skills, plan/handoff, staging-to-prod, memory). It installs local workspace contracts; it is not a hosted control plane or graph workflow runtime.
 
@@ -14,19 +14,19 @@ Agent Kit CLI: HITL operating-layer install and tooling for AI-assisted IDEs (ru
 From your project root (Node.js 22.12+):
 
 ```bash
-npx @dadado/agent-kit-cli@latest install
+npx missionkit@latest install
 ```
 
-Use `@latest` so npx does not reuse a stale cached CLI. Pin a version when you need a reproducible install:
+`missionkit` is a thin npm package that runs `@dadado/agent-kit-cli` at the same version. Use `@latest` so npx does not reuse a stale cached CLI. Pin a version when you need a reproducible install:
 
 ```bash
-npx @dadado/agent-kit-cli@x.y.z install
+npx missionkit@x.y.z install
 ```
 
 Optional L1 packs:
 
 ```bash
-npx @dadado/agent-kit-cli@latest install --pack clean-code,context-management
+npx missionkit@latest install --pack clean-code,context-management
 ```
 
 Install writes L0 kit files under `.cursor/`, plus `autogit/` and `.cursor/agent-kit.json`. It does not copy the Agent Kit monorepo into your project.
@@ -87,6 +87,6 @@ Run `agent-kit --help` or `agent-kit <command> --help` for the full surface.
 
 ## Docs
 
-- Public repository and guides: https://github.com/agent-kit-startup/agent-kit
-- Install contract (chat / no-CLI fallback): https://raw.githubusercontent.com/agent-kit-startup/agent-kit/main/install.md
-- Getting started: https://github.com/agent-kit-startup/agent-kit/blob/main/docs/getting-started.md
+- Public repository and guides: https://github.com/mission-kit/agent-kit
+- Install contract (chat / no-CLI fallback): https://raw.githubusercontent.com/mission-kit/agent-kit/main/install.md
+- Getting started: https://github.com/mission-kit/agent-kit/blob/main/docs/getting-started.md

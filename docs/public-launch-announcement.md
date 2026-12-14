@@ -40,7 +40,7 @@ Open source sob Apache-2.0 (uso livre, inclusive comercial). Issue ou PR no GitH
 
 👉 *Site + repo:*
 https://missionkit.io
-https://github.com/agent-kit-startup/agent-kit
+https://github.com/mission-kit/agent-kit
 
 Show? Se testar, conta o que achou! 👊🔥
 ```

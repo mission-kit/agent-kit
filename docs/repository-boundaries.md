@@ -20,7 +20,7 @@ Local scratch ──✗──► Private Git (factory) ──allowlist+guards─
 
 **Quick checks on a maintainer clone**
 
-1. Remotes: `origin` = `agent-kit-startup/agent-kit-dev`, optional `public` = `agent-kit-startup/agent-kit`.
+1. Remotes: `origin` = `agent-kit-startup/agent-kit-dev`, optional `public` = `mission-kit/agent-kit`.
 2. `git check-ignore -v .cursor/HANDOFF.md` and a `.cursor/plans/*.plan.md` file both match `.gitignore`.
 3. `.cursor/memory/**` may be tracked on **private** for kit dogfood; it must stay out of public sync (`!.cursor/memory/**` in the manifest + prohibit patterns in `sync-public.mjs`). Consumer projects keep memory local-only.
 
@@ -31,7 +31,7 @@ Do not `git add -f` session paths. Contributions after Phase B: registry PRs go 
 | Role | Repository | Git remote | Notes |
 |------|------------|------------|-------|
 | **Private** | [agent-kit-startup/agent-kit-dev](https://github.com/agent-kit-startup/agent-kit-dev) | `origin` | Core product SoT (CLI, feats, sync). Phase A also authors registry. |
-| **Public** | [agent-kit-startup/agent-kit](https://github.com/agent-kit-startup/agent-kit) | sync / community PRs | Phase A: allowlist mirror. Phase B: **registry SoT** + contribution surface. |
+| **Public** | [mission-kit/agent-kit](https://github.com/mission-kit/agent-kit) | sync / community PRs | Phase A: allowlist mirror. Phase B: **registry SoT** + contribution surface. |
 | **npm** | `@dadado/agent-kit-cli` | Publish on the public `v*` tag: public tag CI with npm trusted publishing (OIDC, provenance), no token (ADR `2026-10-26_npm-publish-from-public-repo-oidc-provenance`). No token fallback: v6.11.0 was the first tag published this way | Dist only |
 
 ## Flow: `git staging` → `git prod` → public
@@ -50,7 +50,7 @@ Without the public-sync GitHub App on the **private** GitHub repo (repository va
 
 1. Ensure the public repository is empty (no initial README if you want history only from first sync).
 2. Set up the public-sync GitHub App (see **Public-sync GitHub App** below) on the private repo only. It is the only public repo credential the sync accepts.
-3. Optional: `git remote add public https://github.com/agent-kit-startup/agent-kit.git` in the clone for local tests.
+3. Optional: `git remote add public https://github.com/mission-kit/agent-kit.git` in the clone for local tests.
 4. Run sync: `v*` tag or *workflow_dispatch* per the workflow.
 5. README, license, and PR policy on the **public** repository (external issues/PRs; sensitive patches only on private).
 

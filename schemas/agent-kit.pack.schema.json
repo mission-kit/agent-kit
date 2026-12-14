@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/agent-kit-startup/agent-kit/main/schemas/agent-kit.pack.schema.json",
+  "$id": "https://raw.githubusercontent.com/mission-kit/agent-kit/main/schemas/agent-kit.pack.schema.json",
   "title": "Agent Kit domain pack (L1)",
   "description": "Membership manifest for a discipline pack. Installs as a unit via agent-kit add <pack-id> (Phase 2).",
   "type": "object",

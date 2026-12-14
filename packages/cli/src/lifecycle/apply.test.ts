@@ -386,13 +386,13 @@ describe("lifecycle apply L3", () => {
       skills: ["json-data-config"],
       protected: [".cursor/HANDOFF.md"],
       personalization,
-      registryUrl: "https://github.com/agent-kit-startup/agent-kit",
+      registryUrl: "https://github.com/mission-kit/agent-kit",
       registryRef: "main",
     });
     expect(manifest.version).toBe("4.8.4");
     expect(manifest.personalization).toEqual(personalization);
     expect(manifest.registry).toEqual({
-      url: "https://github.com/agent-kit-startup/agent-kit",
+      url: "https://github.com/mission-kit/agent-kit",
       ref: "main",
     });
     expect(manifest.protected).toContain(".cursor/HANDOFF.md");

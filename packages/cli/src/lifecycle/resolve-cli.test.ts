@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentKitManifest } from "../manifest/types.js";
-import { DEFAULT_REGISTRY_URL, RENAMED_REGISTRY_URL } from "../registry/resolve.js";
+import { DEFAULT_REGISTRY_URL, LEGACY_REGISTRY_URLS } from "../registry/resolve.js";
 import { resolveRegistryFromCli } from "./resolve-cli.js";
 
 const resolveRootMock = vi.hoisted(() => vi.fn());
@@ -46,13 +46,17 @@ describe("resolveRegistryFromCli registry source notice", () => {
     expect(warnMock).not.toHaveBeenCalled();
   });
 
-  it("treats the renamed storefront url (mission-kit/cli) as the default registry", async () => {
-    // missionkit-rename r1: after the r3 transfer the registry lives at
-    // RENAMED_REGISTRY_URL; manifest comparisons accept both slugs, so no
-    // trust warning fires for either one.
-    await resolveRegistryFromCli({ cwd: "/p", manifest: manifestWith(RENAMED_REGISTRY_URL, "v1") });
-    expect(infoMock).toHaveBeenCalledWith(`registry: ${RENAMED_REGISTRY_URL}@v1 (from manifest)`);
+  it("treats the pre-transfer url recorded by existing installs as the default registry", async () => {
+    // The public repo moved to mission-kit/agent-kit on 2026-12-13; manifests
+    // written before that keep the old URL (GitHub redirects it), so neither
+    // form, with or without .git, fires the trust warning.
+    const [legacy] = LEGACY_REGISTRY_URLS;
+    expect(legacy).toBeDefined();
+    await resolveRegistryFromCli({ cwd: "/p", manifest: manifestWith(legacy as string, "v1") });
+    await resolveRegistryFromCli({ cwd: "/p", manifest: manifestWith(`${legacy}.git`, "v1") });
+    expect(infoMock).toHaveBeenCalledWith(`registry: ${legacy}@v1 (from manifest)`);
     expect(warnMock).not.toHaveBeenCalled();
+    expect(resolveRootMock.mock.calls[0]?.[0].registryUrl).toBe(legacy);
   });
 
   it("adds a warning line when the manifest url is not the default", async () => {

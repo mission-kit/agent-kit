@@ -1,2 +1,8 @@
 packages:
   - "packages/*"
+  # missionkit depends on the exact published @dadado/agent-kit-cli version. As a workspace
+  # member it would resolve that version from npm, which fails at release close (the bumped
+  # version is not on npm until the tag publishes it) and pulls the published CLI into the
+  # lockfile. It stays out of the install graph; scripts/stamp-cli-pins.mjs keeps its version
+  # and dependency equal to packages/cli, and tag CI publishes it after publish-npm.
+  - "!packages/missionkit"

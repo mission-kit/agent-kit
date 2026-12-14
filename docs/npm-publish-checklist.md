@@ -33,7 +33,7 @@ Do not tag or publish if any of these diverge.
 
 ## Trusted publishing (OIDC) and provenance
 
-The `publish-npm` job in `.github/workflows/ci.yml` runs only on the **public** repository (`agent-kit-startup/agent-kit`), on the `v*` tag that public sync creates, on a GitHub-hosted runner (`ubuntu-latest`). It publishes with npm trusted publishing (OIDC, npm CLI 11.5.1 or later) and `--provenance`, so it needs no npm token and the published version carries `dist.attestations`. npm rejects self-hosted runners and generates no provenance from a private repository (npm docs, "Trusted publishing for npm packages"). ADR: `2026-10-26_npm-publish-from-public-repo-oidc-provenance`.
+The `publish-npm` job in `.github/workflows/ci.yml` runs only on the **public** repository (`mission-kit/agent-kit`), on the `v*` tag that public sync creates, on a GitHub-hosted runner (`ubuntu-latest`). It publishes with npm trusted publishing (OIDC, npm CLI 11.5.1 or later) and `--provenance`, so it needs no npm token and the published version carries `dist.attestations`. npm rejects self-hosted runners and generates no provenance from a private repository (npm docs, "Trusted publishing for npm packages"). ADR: `2026-10-26_npm-publish-from-public-repo-oidc-provenance`.
 
 - [ ] On npmjs, `@dadado/agent-kit-cli` has a Trusted Publisher: organization `agent-kit-startup`, repository `agent-kit`, workflow `ci.yml`, no environment, with `Allow npm publish` checked (npm's default allows only `npm stage publish`; without it the publish fails with E404).
 - [ ] `packages/cli/package.json` `repository.url` names the public repository (npm checks it against the provenance).
@@ -75,7 +75,7 @@ Checklist for the approver:
 - [ ] I confirm version alignment (root, CLI, CHANGELOG).
 - [ ] I confirm `npm view @dadado/agent-kit-cli` state (404 for first publish, or expected version for upgrade).
 - [ ] I have reviewed dry-run output for this version.
-- [ ] I confirm the npm Trusted Publisher for `agent-kit-startup/agent-kit` (`ci.yml`) is registered with `Allow npm publish` checked if CI should publish on tag push.
+- [ ] I confirm the npm Trusted Publisher for `mission-kit/agent-kit` (`ci.yml`) is registered with `Allow npm publish` checked if CI should publish on tag push.
 - [ ] **Yes, proceed** with tag push (and thus CI publish) **or** with a one-off manual publish (only if deliberately chosen over CI).
 
 If the answer is not an explicit **yes**, stop. No tag push, no token change for publish, no manual publish.

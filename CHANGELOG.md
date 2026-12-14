@@ -10,6 +10,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.32.0] - 2026-12-14
+
+### Added
+
+- `npx missionkit@latest` now always runs the matching CLI release: the `missionkit` package is published with the same version as `@dadado/agent-kit-cli` on every release and depends on exactly that version, so a cached older `missionkit` no longer keeps an old CLI.
+
+### Changed
+
+- Questions and community discussion move to the mission-kit organization Discussions at `github.com/orgs/mission-kit/discussions`: the README, `SUPPORT.md`, `CONTRIBUTING.md` and the issue template's Q&A link point there instead of a single repository's Discussions.
+- The default registry URL is now `https://github.com/mission-kit/agent-kit`, where the public repository moved on 2026-12-13. Projects whose `.cursor/agent-kit.json` still records the old `agent-kit-startup` URL keep updating from it (GitHub redirects the old URL) without a trust warning. The manifest and pack JSON Schemas and the Mission Control contracts take `$id` URLs under the new repository.
+- Links to the public repositories point at `github.com/mission-kit/agent-kit` and `github.com/mission-kit/colony`: the README and its release badge, `install.md` and `install-prompt.md`, the plugin marketplace commands (`/plugin marketplace add mission-kit/agent-kit`), the plugin manifests and the docs. The old `agent-kit-startup` URLs keep redirecting.
+- The README's Mission Control troubleshooting line and the recap and contributor templates install the latest CLI instead of an old pinned version.
+- The READMEs, the docs, missionkit.io and agent.missionkit.io show `npx missionkit@latest` for every command (`install`, `update`, `setup-global`, `dashboard`, `mission-control`, `status` and the rest). The `missionkit` package runs `@dadado/agent-kit-cli` at the same version, so `@latest` always runs the current CLI. Global installs, npm links and badges keep the `@dadado/agent-kit-cli` package name.
+
 ## [6.31.1] - 2026-12-13
 
 ### Fixed

@@ -1,0 +1,25 @@
+{
+  "name": "missionkit",
+  "version": "6.32.0",
+  "description": "Mission Kit CLI: plan, build, ship, and keep shipping with AI coding agents. Entry point for the Mission Kit suite (missionkit.io).",
+  "bin": {
+    "missionkit": "bin.js"
+  },
+  "files": [
+    "bin.js",
+    "README.md"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://missionkit.io",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mission-kit/agent-kit.git",
+    "directory": "packages/missionkit"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@dadado/agent-kit-cli": "6.32.0"
+  }
+}

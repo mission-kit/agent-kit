@@ -10,10 +10,10 @@
 
 ```bash
 cd your-project
-npx @dadado/agent-kit-cli@latest install
+npx missionkit@latest install
 ```
 
-Use `@latest` so npx does not reuse a stale cached CLI after a new publish. Pin with `npx @dadado/agent-kit-cli@x.y.z install` for reproducible setups. In CI or scripts, use `npx -y @dadado/agent-kit-cli@latest install --yes`. If `npx @dadado/agent-kit-cli --version` is behind `npm view @dadado/agent-kit-cli version`, rerun with `@latest` or clear the npx cache (`npm cache clean --force` / delete the `_npx` cache).
+Use `@latest` so npx does not reuse a stale cached CLI after a new publish. Pin with `npx missionkit@x.y.z install` for reproducible setups. In CI or scripts, use `npx -y missionkit@latest install --yes`. If `npx missionkit --version` is behind `npm view @dadado/agent-kit-cli version`, rerun with `@latest` or clear the npx cache (`npm cache clean --force` / delete the `_npx` cache).
 
 No Node available? `install.md` documents a manual copy path for the base files without the CLI. Provisioning a fresh Ubuntu 24.04 server with no Node.js? [Ubuntu 24.04 bare-metal install](install-ubuntu24-bare-metal.md) adds a Node bootstrap in front of this same command.
 
@@ -33,9 +33,9 @@ From there:
 With `cursor-agent` or `claude` on PATH, start a kit command without opening chat:
 
 ```bash
-npx @dadado/agent-kit-cli run backlog-add
-npx @dadado/agent-kit-cli run continue-plan
-npx @dadado/agent-kit-cli run-plan-all
+npx missionkit@latest run backlog-add
+npx missionkit@latest run continue-plan
+npx missionkit@latest run-plan-all
 ```
 
 `--backend auto` (the default) picks the first installed agent CLI. Cursor Ask questions stays Cursor-only; headless confirmations are a numbered list, answered from the terminal (or the live TUI) and relayed back into the same agent session — the run does not just print the gate and exit. `agent-kit run git-prod` is refused: `/git-prod` stays operator-gated and is never auto-promoted. `agent-kit run run-plan` wraps the existing one-tick loop. `agent-kit run-plan-all` (same as `agent-kit run run-plan-all`) dispatches `.cursor/commands/run-plan-all.md`, not that tick loop. Typing `/run-plan-all` in zsh is a filesystem path; use `agent-kit run-plan-all`. `agent-kit run-plan --backend claude` (or `agent-kit run run-plan --backend claude`) runs that tick loop on Claude Code headless (`claude -p`): same one-to-do tick contract, same `LOOP_TICK_RESULT` sentinel, never `/git-prod`. On a TTY the run renders as the Mission Control live view (progress bars, a scrolling status-line log, no raw stream JSON in the terminal); `--plain` forces plain status lines, and `--no-hitl` stops the run at the first gate instead of prompting (for CI). Flags, env and the full HITL relay contract are in the [consumer configuration CLI table](consumer-configuration.md#cli-flags-and-environment-variables). To stop repeating `--backend` and `--model`, set them once under `roles` in `.cursor/context/config.json` or in Mission Control **Config** > Model roles ([model roles](consumer-configuration.md#model-roles-roles-in-config)).
@@ -44,8 +44,8 @@ npx @dadado/agent-kit-cli run-plan-all
 
 Two views of the same state, both named Mission Control:
 
-- **Terminal TUI:** `npx @dadado/agent-kit-cli mission-control`. Live in a TTY (`q` or Ctrl-C quits); `--once` for a single frame. It reads the same data as the browser dashboard and does not start an HTTP server. On a color TTY, field labels use the muted visual-kit token and status values use the dashboard green / yellow / red / cyan tokens; `NO_COLOR`, `CI`, and non-TTY frames stay uncolored.
-- **Browser:** `npx @dadado/agent-kit-cli dashboard` (or `/dashboard` from chat). Binds to `127.0.0.1` by default. To share on your LAN, use `dashboard-broadcast` with its required token.
+- **Terminal TUI:** `npx missionkit@latest mission-control`. Live in a TTY (`q` or Ctrl-C quits); `--once` for a single frame. It reads the same data as the browser dashboard and does not start an HTTP server. On a color TTY, field labels use the muted visual-kit token and status values use the dashboard green / yellow / red / cyan tokens; `NO_COLOR`, `CI`, and non-TTY frames stay uncolored.
+- **Browser:** `npx missionkit@latest dashboard` (or `/dashboard` from chat). Binds to `127.0.0.1` by default. To share on your LAN, use `dashboard-broadcast` with its required token.
   In Cursor, `/dashboard` opens the panel once, as a tab in Cursor's own browser inside the editor area. Split that tab right to keep Mission Control beside your code; in the Agents Window it opens as a pane beside the chat.
 
 The browser dashboard ships inside the CLI package since 4.8.2. The install does not copy a `dashboard/` folder into your project; that is expected.
@@ -71,7 +71,7 @@ In an interactive terminal a refusal becomes a warning plus a `Proceed anyway?` 
 `--force-root` is the explicit bypass:
 
 ```bash
-npx @dadado/agent-kit-cli@latest install --force-root
+npx missionkit@latest install --force-root
 ```
 
 It skips every root check, so confirm the absolute path yourself before using it. `install`, `update`, and `init` all take the same flag. A folder that already has `.cursor/agent-kit.json` is never flagged as a parent-of-repos - you confirmed that root on the first install.
@@ -83,7 +83,7 @@ A brand-new folder has no `.git` and no manifest, so the guard above stops there
 | Path | Command | When |
 |------|---------|------|
 | Initialize Git first (**recommended**) | `git init` then re-run the install | You want readiness pillars and the `/git-staging` → `/git-prod` flow to work. Local-only Git is enough - no remote required |
-| Install without Git | `npx @dadado/agent-kit-cli@latest install --force-root` | You are not ready to decide on Git yet |
+| Install without Git | `npx missionkit@latest install --force-root` | You are not ready to decide on Git yet |
 | Say yes at the prompt | Run the install in an interactive terminal and answer **yes** to `Proceed anyway?` | Same as `--force-root`, just interactive. The prompt defaults to **no** |
 
 Either of the last two installs L0 into a folder with no Git. That is supported, not a broken state: `/agent-kit-onboard` owns the Git pillar and will offer `Keep repository without Git` / `Initialize local Git` when you run it. The CLI never runs `git init` for you.
@@ -94,22 +94,22 @@ Either of the last two installs L0 into a folder with no Git. That is supported,
 
 Keep this path light. No extra runtime packages beyond the CLI (`@clack/prompts`, `citty`, `kolorist` only). TTY chrome (spinners, tips) is ANSI in the CLI package; do not add `ora`, `figlet`, `chalk`, or `ink`.
 
-1. **Node.js 22.12+** - required for the CLI (`engines` in package manifests). `npx @dadado/agent-kit-cli <subcommand>` needs nothing else installed; `npm i -g @dadado/agent-kit-cli` is what puts a bare `agent-kit` on your `PATH`.
+1. **Node.js 22.12+** - required for the CLI (`engines` in package manifests). `npx missionkit@latest <subcommand>` needs nothing else installed; `npm i -g @dadado/agent-kit-cli` is what puts a bare `agent-kit` on your `PATH`.
 2. **Git** - recommended so readiness pillars and `/git-staging` → `/git-prod` work; local-only Git is valid.
-3. **Install** - `npx @dadado/agent-kit-cli@latest install` (or Port B via `install.md`).
+3. **Install** - `npx missionkit@latest install` (or Port B via `install.md`).
 4. **Onboard** - `/agent-kit-onboard` until every essential readiness check is ready (non-essentials may defer with a recovery action).
 5. **Kit commands** - e.g. `/start-project` in the consumer project.
-6. **Mission Control (optional)** - Browser panel: `/dashboard`, `npm run dashboard`, or `npx @dadado/agent-kit-cli dashboard` (bare `agent-kit dashboard` only after a global install). Browser-free TUI: `npx @dadado/agent-kit-cli mission-control` (live view on a TTY; `q` or Ctrl-C quits) or `mission-control --once` for a one-shot ASCII snapshot (Claude Code `/agent-kit` uses this path). The TUI is a **third surface**; it does not replace the web dashboard. Consumer L0 does not copy `dashboard/` into the project. The `dashboard` subcommand resolves `dashboard/start.mjs` from the installed package (4.8.2 onward); on older pins use a kit checkout or env/sibling discovery. Loopback only (`127.0.0.1`) by default. Opt-in LAN: `npx @dadado/agent-kit-cli dashboard-broadcast` / `npm run dashboard:broadcast` (token-gated) binds the same per-workspace port allocation as `/dashboard` (`3333-3588` unless `PORT` is set), so it starts **beside** an already-running Mission Control - this workspace's loopback panel, another workspace, or an unidentified listener is skipped and left running, never killed. It prints a Mission Kit **Share** URL (`https://missionkit.io/mc/open.html#…`, BYO HTTPS via `MISSION_CONTROL_SHARE_BASE`; set `off` for LAN-only). The Share URL embeds the live token (same secret handling); soft TTL is advisory (`MISSION_CONTROL_SHARE_TTL_SEC`, `0` = never). Still requires trusted-LAN reachability; not a WAN relay. The slash `/dashboard-broadcast` ships in the **factory** checkout and CLI docs only (not an L0 consumer artifact); consumers use the CLI/npm entrypoints above. CLI/OS opens use one preferred browser (`missionControl.preferredBrowser`, `MISSION_CONTROL_PREFERRED_BROWSER`, or `--browser`; platform-specific **name**, not a path) or the OS default; slash `/dashboard` opens via IDE browser MCP only (not multi-browser). Posture: [Mission Control production-ship constraints](#mission-control-production-ship-constraints).
+6. **Mission Control (optional)** - Browser panel: `/dashboard`, `npm run dashboard`, or `npx missionkit@latest dashboard` (bare `agent-kit dashboard` only after a global install). Browser-free TUI: `npx missionkit@latest mission-control` (live view on a TTY; `q` or Ctrl-C quits) or `mission-control --once` for a one-shot ASCII snapshot (Claude Code `/agent-kit` uses this path). The TUI is a **third surface**; it does not replace the web dashboard. Consumer L0 does not copy `dashboard/` into the project. The `dashboard` subcommand resolves `dashboard/start.mjs` from the installed package (4.8.2 onward); on older pins use a kit checkout or env/sibling discovery. Loopback only (`127.0.0.1`) by default. Opt-in LAN: `npx missionkit@latest dashboard-broadcast` / `npm run dashboard:broadcast` (token-gated) binds the same per-workspace port allocation as `/dashboard` (`3333-3588` unless `PORT` is set), so it starts **beside** an already-running Mission Control - this workspace's loopback panel, another workspace, or an unidentified listener is skipped and left running, never killed. It prints a Mission Kit **Share** URL (`https://missionkit.io/mc/open.html#…`, BYO HTTPS via `MISSION_CONTROL_SHARE_BASE`; set `off` for LAN-only). The Share URL embeds the live token (same secret handling); soft TTL is advisory (`MISSION_CONTROL_SHARE_TTL_SEC`, `0` = never). Still requires trusted-LAN reachability; not a WAN relay. The slash `/dashboard-broadcast` ships in the **factory** checkout and CLI docs only (not an L0 consumer artifact); consumers use the CLI/npm entrypoints above. CLI/OS opens use one preferred browser (`missionControl.preferredBrowser`, `MISSION_CONTROL_PREFERRED_BROWSER`, or `--browser`; platform-specific **name**, not a path) or the OS default; slash `/dashboard` opens via IDE browser MCP only (not multi-browser). Posture: [Mission Control production-ship constraints](#mission-control-production-ship-constraints).
 
 ## The commands you get
 
 ### How to invoke them
 
-`npx @dadado/agent-kit-cli install` is **ephemeral**: `npx` downloads the package, runs it, and leaves nothing on your `PATH`. After it finishes, a bare `agent-kit …` is `command not found` unless you install the package globally. Two honest forms:
+`npx missionkit@latest install` is **ephemeral**: `npx` downloads the package, runs it, and leaves nothing on your `PATH`. After it finishes, a bare `agent-kit …` is `command not found` unless you install the CLI package globally. `missionkit` runs `@dadado/agent-kit-cli` at the same version, and `@dadado/agent-kit-cli` is the package that provides the `agent-kit` bin. Two honest forms:
 
 ```bash
 # Keep using npx (nothing installed globally). Pin so a cache cannot serve an old CLI.
-npx -y @dadado/agent-kit-cli@latest status
+npx -y missionkit@latest status
 
 # Or install the bin once, then call it bare (pin the version you just ran)
 npm i -g @dadado/agent-kit-cli@latest
@@ -117,9 +117,9 @@ hash -r
 agent-kit --version
 ```
 
-`npx` and PATH are two different binaries. If `npx -y @dadado/agent-kit-cli@latest --version` is 5.8.0 but `agent-kit` prints 5.7.0, do not run `agent-kit update` or `init`: that PATH hit re-stamps 5.7.0. Keep the npx pin, or run `npx -y @dadado/agent-kit-cli@latest setup-global`. Install/update print this split and, on an interactive TTY with a writable npm prefix, try `npm i -g` at the running version. `hash -r` clears a zsh hashed path.
+`npx` and PATH are two different binaries. If `npx -y missionkit@latest --version` is 5.8.0 but `agent-kit` prints 5.7.0, do not run `agent-kit update` or `init`: that PATH hit re-stamps 5.7.0. Keep the npx pin, or run `npx -y missionkit@latest setup-global`. Install/update print this split and, on an interactive TTY with a writable npm prefix, try `npm i -g` at the running version. `hash -r` clears a zsh hashed path.
 
-Blocked on the global install by a root-owned npm prefix (`EACCES`)? Run `npx -y @dadado/agent-kit-cli@latest setup-global`: it self-heals the prefix, fixes `PATH`, and reinstalls. `install`/`init` also print this automatically when a current `agent-kit` is not on `PATH`.
+Blocked on the global install by a root-owned npm prefix (`EACCES`)? Run `npx -y missionkit@latest setup-global`: it self-heals the prefix, fixes `PATH`, and reinstalls. `install`/`init` also print this automatically when a current `agent-kit` is not on `PATH`.
 
 **mise with `node = "latest"`** (the Omarchy default, among others): every node patch is a new install directory, and `npm i -g` globals stay behind in the old one. After the next node upgrade `agent-kit` is gone or old, and nothing warns you. Declare the CLI as its own mise tool instead, in `~/.config/mise/config.toml`:
 
@@ -142,7 +142,7 @@ The same trap exists with every per-version node manager. `agent-kit doctor` nam
 
 Only the mise line was run on a real machine (Linux). The nvm, nvm-windows and fnm fixes follow each manager's documented behavior and are untested on macOS and Windows.
 
-The table below lists **subcommands**. Prefix each one with `npx @dadado/agent-kit-cli` (or with `agent-kit` after a global install). Most slash commands (`/agent-kit-onboard`, `/start-project`, …) are IDE chat commands and need neither. Typing `/run-plan-all` in zsh is a filesystem path; use `agent-kit run-plan-all` (or `agent-kit run run-plan-all`).
+The table below lists **subcommands**. Prefix each one with `npx missionkit@latest` (or with `agent-kit` after a global install). Most slash commands (`/agent-kit-onboard`, `/start-project`, …) are IDE chat commands and need neither. Typing `/run-plan-all` in zsh is a filesystem path; use `agent-kit run-plan-all` (or `agent-kit run run-plan-all`).
 
 | Subcommand | What it does |
 |------------|-------------|
@@ -234,7 +234,7 @@ Details: [external plan review](external-plan-review.md). Routing ADR: `2026-08-
 ### Keeping Mission Kit current (consumers)
 
 - **Update notice (on by default, check-only):** at most once a day the CLI asks npm for `latest` and compares it with the CLI, and compares every registered install with the CLI. When something is behind, sessionStart prints one line naming the command to run, and Mission Control Health shows one Updates card. It is silent when everything is current, off under `CI`, and off with `updateCheck.enabled: false` in `.cursor/context/config.json` or `AGENT_KIT_NO_UPDATE_CHECK=1` (`NO_UPDATE_NOTIFIER=1` works too). It never applies anything.
-- **Manual check:** `npx @dadado/agent-kit-cli@latest update --check --json`.
+- **Manual check:** `npx missionkit@latest update --check --json`.
 - **Apply:** upgrade the CLI first if it is behind the target release (`npm i -g @dadado/agent-kit-cli@<latest>`) — `agent-kit update` stamps the manifest with the version of the CLI running it, so a stale binary re-applies the old version. Then run `/update` and confirm with Ask questions (or an explicit terminal `agent-kit update`). An apply whose registry is newer than the binary refuses with the pinned remedy. Never silent L0 overwrite; `updateApply.auto` defaults to `false`.
 - **Every repo at once:** `agent-kit installs scan` fills the install index; then, in your own terminal, `agent-kit update --all`. It refuses inside an agent session and without a TTY, stops when the CLI is not the npm `latest`, prints one plan table (current and target version, pre-prod branch and how far behind, dirty kit files, queue lease, skip reason), and asks once. Each repo then gets its pre-prod branch fast-forwarded, a fresh `chore/kit-X.Y.Z` branch with only the kit files committed, a push and one PR (`gh`) or MR (`glab -R host/group/repo`). A repo without a remote gets the branch and commit only. Worktrees, fixtures, the kit's own repo, the home install, a live writer, a diverged pre-prod branch, dirty kit files and a major jump (for example v5 to v6, which needs a single-repo `update`) are skipped with a reason. It never merges: the PRs/MRs are yours to review and merge, and a rerun skips the ones already open.
 - Not the same as public sync (factory publish) or remote-cache refresh on resolve.
@@ -303,7 +303,7 @@ Install writes a thin root `CLAUDE.md` and `.claude/commands/agent-kit.md` so Cl
 2. `CLAUDE.md` loads automatically. Mid-session refresh: type `/agent-kit`.
 3. `/agent-kit` prefers `agent-kit mission-control --once` (styled ASCII snapshot of Mission, Flight Log, Checklist, Crew Monitor) and falls back to reading `.cursor/HANDOFF.md`, `.cursor/project-context.md`, and `.cursor/commands/` if the CLI is missing. Do not start a live TUI loop from that slash (Claude Code cannot sustain one across turns).
 
-If you installed without `--claude`, Claude Code only knows `/agent-kit`: `/run-plan`, `/handoff` and the other kit commands are not recognized. `agent-kit doctor` and `agent-kit install` say so, and `npx @dadado/agent-kit-cli@latest update --claude` generates the `.claude/commands/*` adapters later (writes only those files plus the Claude settings; safe on a dirty tree; never reapplies L0). Without adapters you can still run any command headless: `agent-kit run <command>` or `agent-kit run-plan --backend claude`.
+If you installed without `--claude`, Claude Code only knows `/agent-kit`: `/run-plan`, `/handoff` and the other kit commands are not recognized. `agent-kit doctor` and `agent-kit install` say so, and `npx missionkit@latest update --claude` generates the `.claude/commands/*` adapters later (writes only those files plus the Claude settings; safe on a dirty tree; never reapplies L0). Without adapters you can still run any command headless: `agent-kit run <command>` or `agent-kit run-plan --backend claude`.
 
 HITL in Claude Code is a numbered-list fallback (Cursor Ask questions is not available). Never `/git-prod` from kit-load.
 
@@ -314,7 +314,7 @@ Pack contract: [claude-cli-kit-load.md](claude-cli-kit-load.md). This is **not**
 The session kit-load above is always on. Two more Claude Code surfaces are **opt-in** (default install output is unchanged without the flag):
 
 ```
-npx @dadado/agent-kit-cli@latest install --claude
+npx missionkit@latest install --claude
 ```
 
 This generates `.claude/commands/<name>.md` for every `.cursor/commands/*.md` you actually have installed (thin pointers, not copies — each one just tells Claude Code to read the matching `.cursor/commands/` file), and merges a SessionStart hook into `.claude/settings.json` so the same session context Cursor gets from `sessionStart` loads automatically in Claude Code too. Re-running `install --claude` (fresh or with existing files) is idempotent: unedited generated files refresh, files you hand-edited are preserved, and the hook entry is never duplicated. If an existing `.claude/settings.json` cannot be parsed as JSON, install prints the hook entry for you to paste in by hand instead of guessing at the file.
@@ -365,7 +365,7 @@ Mission Control is a **local, single-developer** observability panel. Treat it a
 
 Source of truth: `.cursor/memory/decisions/2026-07-27_mission-control-personal-local-only-posture.md` (default product goal), `.cursor/memory/decisions/2026-07-27_mission-control-opt-in-lan-broadcast.md` (opt-in LAN path), `.cursor/memory/decisions/2026-08-11_mission-control-broadcast-url-mask.md` (cosmetic Share URL), plus `.cursor/memory/decisions/2026-07-24_mission-control-local-only-security.md` and `.cursor/memory/decisions/2026-07-26_mission-control-config-write-allowlist.md` (technical guards).
 
-**Where Mission Control runs:** Consumer `npx` / `install.md` installs kit L0 (including the `/dashboard` command text) but **does not** copy `dashboard/**` into the app tree. Snapshot root is always the operator workspace. The **browser** UI host is either (1) a published `@dadado/agent-kit-cli` that ships `dashboard/**` (Path C, 4.8.2 onward), or (2) an agent-kit checkout (`MISSION_CONTROL_KIT_ROOT` / `AGENT_KIT_HOME` / sibling `../agent-kit` / monorepo `dashboard/`). Start the browser panel with `/dashboard`, `npm run dashboard`, `npx @dadado/agent-kit-cli dashboard`, or `node dashboard/start.mjs` (see root README). The **terminal** surface is `npx @dadado/agent-kit-cli mission-control` (live TTY) or `mission-control --once` (one frame); it reuses `dashboard-data.mjs` and does not start the HTTP server. A browser is not required to read Mission, Flight Log, Checklist, or Crew Monitor. Several workspaces may run concurrent browser instances: each gets a stable listen port from its repo root (see printed URL / `system.port`); Mission Control never kills another workspace's listener.
+**Where Mission Control runs:** Consumer `npx` / `install.md` installs kit L0 (including the `/dashboard` command text) but **does not** copy `dashboard/**` into the app tree. Snapshot root is always the operator workspace. The **browser** UI host is either (1) a published `@dadado/agent-kit-cli` that ships `dashboard/**` (Path C, 4.8.2 onward), or (2) an agent-kit checkout (`MISSION_CONTROL_KIT_ROOT` / `AGENT_KIT_HOME` / sibling `../agent-kit` / monorepo `dashboard/`). Start the browser panel with `/dashboard`, `npm run dashboard`, `npx missionkit@latest dashboard`, or `node dashboard/start.mjs` (see root README). The **terminal** surface is `npx missionkit@latest mission-control` (live TTY) or `mission-control --once` (one frame); it reuses `dashboard-data.mjs` and does not start the HTTP server. A browser is not required to read Mission, Flight Log, Checklist, or Crew Monitor. Several workspaces may run concurrent browser instances: each gets a stable listen port from its repo root (see printed URL / `system.port`); Mission Control never kills another workspace's listener.
 
 **First failure (no `dashboard/start.mjs`):** the installed CLI is older than 4.8.2 (4.8.0 has no Path C assets; 4.8.1 was never published). Upgrade to 4.8.2+, or point env/sibling at a kit tree. Do not expect Port B alone to place the panel binary in the project.
 

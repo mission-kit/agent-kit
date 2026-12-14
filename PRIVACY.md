@@ -21,7 +21,7 @@ The factory's bare-metal bootstrap script (not shipped in the public repository)
 
 <https://missionkit.io/> does not include a contact form and does not ask for an email address.
 
-The page requests the public GitHub star count for `agent-kit-startup/agent-kit`. Opening the demo loads a YouTube embed.
+The page requests the public GitHub star count for `mission-kit/agent-kit`. Opening the demo loads a YouTube embed.
 
 ## License
 

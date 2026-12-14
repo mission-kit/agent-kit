@@ -30,7 +30,7 @@ export const SHIP_LANE_CACHE_TTL_MS = 120_000;
 export const SHIP_LANE_GH_TIMEOUT_MS = 8_000;
 export const SHIP_LANE_NPM_TIMEOUT_MS = 4_000;
 /** Public storefront of the factory checkout (same constant as public-inbound-radar.ts). */
-export const FACTORY_PUBLIC_REPO = "agent-kit-startup/agent-kit";
+export const FACTORY_PUBLIC_REPO = "mission-kit/agent-kit";
 
 export const MAX_SHIP_LANE_PRS = 15;
 const MAX_PR_TITLE_CHARS = 120;

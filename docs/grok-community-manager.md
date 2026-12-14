@@ -98,5 +98,5 @@ Paste [comms-templates/grok-system-prompt.md](comms-templates/grok-system-prompt
 - [ ] Mission Kit = product; Agent Kit = CLI/npm/slash/pack; Mission Control = dashboard
 - [ ] Version/features match the newest closed `CHANGELOG.md` version live on npm and missionkit.io
 - [ ] HITL / staging→prod confirmation stated; no "full autonomy" claims
-- [ ] Public GitHub: `https://github.com/agent-kit-startup/agent-kit`
+- [ ] Public GitHub: `https://github.com/mission-kit/agent-kit`
 - [ ] No Marketplace listing claimed as done

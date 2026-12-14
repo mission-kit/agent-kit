@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/agent-kit-startup/agent-kit/main/schemas/agent-kit.manifest.schema.json",
+  "$id": "https://raw.githubusercontent.com/mission-kit/agent-kit/main/schemas/agent-kit.manifest.schema.json",
   "title": "Agent Kit project manifest",
   "description": "Distribution manifest for an installed Agent Kit workspace (.cursor/agent-kit.json). Tracks kit version, L1 packs, L2 skills, and L3 paths that update must never overwrite. Distinct from agent-kit.config.json (CLI scan/wizard profile).",
   "type": "object",

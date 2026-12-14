@@ -7,7 +7,7 @@ Base branch: follow docs/CONTRIBUTING.md for the repository you are opening this
 
 <!-- What changes, and the problem it solves.
      Same-repo issue: Closes #123
-     Factory PR closing a public issue: Closes agent-kit-startup/agent-kit#123
+     Factory PR closing a public issue: Closes mission-kit/agent-kit#123
      (bare Closes #N in agent-kit-dev targets the private repo, not the public one) -->
 
 ## How to verify

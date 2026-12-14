@@ -68,7 +68,7 @@ When a skill/pack/rule is ready to leave private experiments:
 2. Prefer `agent-kit contribute --write` from a consumer **or** copy into a branch that targets **public** `agent-kit`.
 3. Open PR → `main` (public) with Conventional Commits; update `registry/registry.json` via `node scripts/build-registry.mjs` in that tree.
 4. Tag / release on public as needed for fleet pins.
-5. Private dogfood: `agent-kit update --url https://github.com/agent-kit-startup/agent-kit --ref <tag>` (or `@ main` until a release tag).
+5. Private dogfood: `agent-kit update --url https://github.com/mission-kit/agent-kit --ref <tag>` (or `@ main` until a release tag).
 
 Do **not** `/git-prod` as part of promote; private prod remains HITL for CLI releases.
 

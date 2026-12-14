@@ -6,7 +6,7 @@ export const publicInboundRadarCommand = defineCommand({
   meta: {
     name: "public-inbound-radar",
     description:
-      "Factory-only: list open public issues/PRs on agent-kit-startup/agent-kit (read-only JSON).",
+      "Factory-only: list open public issues/PRs on mission-kit/agent-kit (read-only JSON).",
   },
   args: {
     cwd: {

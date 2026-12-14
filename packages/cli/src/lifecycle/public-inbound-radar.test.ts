@@ -107,7 +107,7 @@ describe("checkPublicInbound", () => {
             author: { login: "carol" },
             updatedAt: "2026-09-20T00:00:00Z",
             labels: [{ name: "docs" }],
-            url: "https://github.com/agent-kit-startup/agent-kit/issues/42",
+            url: "https://github.com/mission-kit/agent-kit/issues/42",
           },
         ]);
       }
@@ -119,7 +119,7 @@ describe("checkPublicInbound", () => {
             author: { login: "dependabot[bot]" },
             updatedAt: "2026-09-22T00:00:00Z",
             labels: ["dependencies"],
-            url: "https://github.com/agent-kit-startup/agent-kit/pull/80",
+            url: "https://github.com/mission-kit/agent-kit/pull/80",
           },
           {
             number: 55,
@@ -127,7 +127,7 @@ describe("checkPublicInbound", () => {
             author: { login: "dave" },
             updatedAt: "2026-09-21T00:00:00Z",
             labels: [],
-            url: "https://github.com/agent-kit-startup/agent-kit/pull/55",
+            url: "https://github.com/mission-kit/agent-kit/pull/55",
           },
         ]);
       }
@@ -150,7 +150,7 @@ describe("checkPublicInbound", () => {
       total: 3,
     });
     expect(result.items.map((i) => i.class).sort()).toEqual(["dependabot", "human-pr", "issue"]);
-    expect(result.items.find((i) => i.number === 42)?.cite).toBe("agent-kit-startup/agent-kit#42");
+    expect(result.items.find((i) => i.number === 42)?.cite).toBe("mission-kit/agent-kit#42");
     expect(result.mutateRecommended).toBe(false);
     // Dependabot collapses to one class; callers must not enqueue one plan per PR.
     expect(result.items.filter((i) => i.class === "dependabot")).toHaveLength(1);

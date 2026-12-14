@@ -10,9 +10,9 @@ body:
         staging to prod git flow with explicit confirmation before production.
         Proposals that remove a human gate, or that add a parallel agent gateway
         outside Cursor-native tooling, are usually declined - see
-        [CONTRIBUTING](https://github.com/agent-kit-startup/agent-kit/blob/main/docs/CONTRIBUTING.md)
+        [CONTRIBUTING](https://github.com/mission-kit/agent-kit/blob/main/docs/CONTRIBUTING.md)
         and the
-        [five-layer claim matrix](https://github.com/agent-kit-startup/agent-kit/blob/main/docs/five-layer-claim-matrix.md).
+        [five-layer claim matrix](https://github.com/mission-kit/agent-kit/blob/main/docs/five-layer-claim-matrix.md).
 
   - type: checkboxes
     id: preflight
