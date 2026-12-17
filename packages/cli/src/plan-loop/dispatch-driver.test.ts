@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeRun } from "../commands/run.js";
-import { resetClaudeVersionCache } from "./backends.js";
+import { type AgentBackend, claudeBackend, resetClaudeVersionCache } from "./backends.js";
 import {
   createQueueStateWatcher,
   DISPATCH_DRIVER_TICK,
@@ -484,6 +484,92 @@ const QUEUE_HANDOFF = `# Handoff
 - **Queue cursor:** 0 (current: a.plan.md)
 - **Queue status:** running 2026-10-23 (resume)
 `;
+
+describe("run-plan-all driver mode: local model unavailable (no new field)", () => {
+  let logSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    resetClaudeVersionCache();
+    logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    logSpy.mockRestore();
+  });
+
+  const whichPi = async (bin: string) => (bin === "pi" ? "/fake/bin/pi" : null);
+
+  async function runLocal(backend: AgentBackend) {
+    const client = scriptedClient(() => null);
+    const root = await queueWorkspace();
+    const code = await runDispatchDriver({
+      root,
+      slash: "run-plan-all",
+      backend: "local",
+      model: "omarchy:q",
+      dryRun: false,
+      noHitl: true,
+      events: { input: client.input, write: client.write, writeErr: () => undefined },
+      whichFn: whichPi,
+      localBackend: backend,
+    });
+    return { code, events: client.events() };
+  }
+
+  it("a failed session whose model went away ends with reason backend-unavailable: local", async () => {
+    let asked: string | undefined;
+    const { code, events } = await runLocal({
+      id: "local",
+      resolve: async () => "/fake/bin/pi",
+      unavailable: async (model) => {
+        asked = model;
+        return "omarchy:q is stopped";
+      },
+      run: (o) =>
+        claudeBackend.run({
+          ...o,
+          spawnFn: fakeSpawn("limit"),
+          versionFn: () => "2.1.278 (Claude Code)",
+        }),
+    });
+    expect(code).toBe(0);
+    expect(asked).toBe("omarchy:q");
+    expect(events.at(-1)).toMatchObject({
+      type: "run_end",
+      reason: "backend-unavailable: local",
+      limit: null,
+    });
+    const warn = events.find(
+      (e) => e.type === "log" && String(e.message).startsWith("local model unavailable"),
+    );
+    expect(warn).toMatchObject({ level: "warn" });
+    expect(String(warn?.message)).toContain("(omarchy:q is stopped)");
+  });
+
+  it("a failed start whose model went away is named too; exit 1 unchanged", async () => {
+    const { code, events } = await runLocal({
+      id: "local",
+      resolve: async () => "/fake/bin/pi",
+      unavailable: async () => "omarchy:q is no longer listed",
+      run: async () => {
+        throw new Error("local backend: omarchy:q is not listed on this machine");
+      },
+    });
+    expect(code).toBe(1);
+    expect(events.at(-1)).toMatchObject({ type: "run_end", reason: "backend-unavailable: local" });
+  });
+
+  it("a model that still answers keeps the plain failure records", async () => {
+    const { code, events } = await runLocal({
+      id: "local",
+      resolve: async () => "/fake/bin/pi",
+      unavailable: async () => null,
+      run: async () => {
+        throw new Error("local backend failed to start: boom");
+      },
+    });
+    expect(code).toBe(1);
+    expect(String(events.at(-1)?.reason)).toMatch(/^run-plan-all failed to start: /);
+  });
+});
 
 describe("queue_state (run-plan-all driver mode)", () => {
   let logSpy: ReturnType<typeof vi.spyOn>;

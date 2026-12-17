@@ -15,12 +15,14 @@ import {
   classifySlash,
   claudeDispatchArgs,
   cursorAgentDispatchArgs,
+  dispatchUnavailableProbe,
   normalizeSlashName,
   OPERATOR_NOTE_HEADING,
   promoteBlockedMessage,
   RUN_CATALOG,
   RUN_PROMOTE_BLOCKED,
   readCommandFile,
+  readDispatchStop,
   resolveOperatorNote,
   rewriteRootArgvToRun,
   runHeadlessDispatch,
@@ -497,5 +499,59 @@ describe("readCommandFile", () => {
     if (!missing.ok) {
       expect(missing.message).toContain("Command file not found");
     }
+  });
+});
+
+describe("readDispatchStop: a local model that went away (backend unavailable)", () => {
+  const logPath = path.join(os.tmpdir(), "agent-kit-no-such-dispatch.log");
+
+  it("asks the probe only after a failed session and names the stop", async () => {
+    let asked = 0;
+    const unavailable = async () => {
+      asked += 1;
+      return "omarchy:q is stopped";
+    };
+    expect(
+      await readDispatchStop({ backendId: "local", logPath, result: { exitCode: 0 }, unavailable }),
+    ).toBeNull();
+    expect(asked).toBe(0);
+    expect(
+      await readDispatchStop({ backendId: "local", logPath, result: { exitCode: 1 }, unavailable }),
+    ).toEqual({ kind: "backend-unavailable", detail: "omarchy:q is stopped" });
+    expect(asked).toBe(1);
+  });
+
+  it("falls back to the exit code when the model still answers, and a HITL stop keeps its own record", async () => {
+    const answers = async () => null;
+    expect(
+      await readDispatchStop({
+        backendId: "local",
+        logPath,
+        result: { exitCode: 3 },
+        unavailable: answers,
+      }),
+    ).toEqual({ kind: "exit", exitCode: 3 });
+    expect(
+      await readDispatchStop({
+        backendId: "local",
+        logPath,
+        result: {
+          exitCode: 1,
+          hitl: {
+            gates: [],
+            replies: [],
+            stop: { askId: "a", cause: "no relay", message: "m", exitCode: 4 },
+          } as never,
+        },
+        unavailable: async () => "gone",
+      }),
+    ).toBeNull();
+  });
+
+  it("only the local backend gets a probe", () => {
+    const backend = { unavailable: async () => "gone" };
+    expect(dispatchUnavailableProbe("claude", "m", backend)).toBeUndefined();
+    expect(dispatchUnavailableProbe("local", "omarchy:q", backend)).toBeTypeOf("function");
+    expect(dispatchUnavailableProbe("local", "omarchy:q", {})).toBeUndefined();
   });
 });

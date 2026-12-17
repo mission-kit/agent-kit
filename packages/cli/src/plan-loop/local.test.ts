@@ -16,6 +16,7 @@ import {
   LOCAL_PLACEHOLDER_KEY,
   LOCAL_PROVIDER,
   type LocalBackendDeps,
+  localModelUnavailable,
   localPiArgs,
   parseLocalModelId,
   prepareLocalProvider,
@@ -159,6 +160,42 @@ describe("local model resolution (no fallback, point 2)", () => {
     expect(notFit.ok).toBe(false);
     if (!notFit.ok) expect(notFit.message).toContain("not runnable (Not enough memory)");
     expect(findRunnableLocalModel(QWEN.id, report([QWEN]))).toEqual({ ok: true, model: QWEN });
+  });
+});
+
+describe("local model availability after a failed tick (backend unavailable)", () => {
+  it("is null while the model runs, a reason once it stopped or is no longer listed", async () => {
+    const stopped = { ...QWEN, state: "stopped" as const };
+    expect(await localModelUnavailable(QWEN.id, async () => report([QWEN]))).toBeNull();
+    expect(await localModelUnavailable(QWEN.id, async () => report([stopped]))).toBe(
+      "omarchy:qwen3.8-27b-gufo is stopped",
+    );
+    const down: LocalModelsReport = {
+      ...report([]),
+      sources: [{ source: "ollama", ok: false, note: "127.0.0.1:11434 refused the connection" }],
+    };
+    expect(await localModelUnavailable(LLAMA.id, async () => down)).toBe(
+      "ollama:llama3.1:8b is no longer listed: 127.0.0.1:11434 refused the connection",
+    );
+    expect(await localModelUnavailable(LLAMA.id, async () => report([]))).toBe(
+      "ollama:llama3.1:8b is no longer listed",
+    );
+  });
+
+  it("cannot tell (null) for a malformed id or a discovery that throws", async () => {
+    expect(await localModelUnavailable("nope", async () => report([]))).toBeNull();
+    expect(
+      await localModelUnavailable(QWEN.id, async () => {
+        throw new Error("boom");
+      }),
+    ).toBeNull();
+  });
+
+  it("the backend's probe uses the same discovery as the run", async () => {
+    const backend = createLocalBackend({
+      discover: async () => report([{ ...QWEN, state: "stopped" }]),
+    });
+    expect(await backend.unavailable?.(QWEN.id)).toBe("omarchy:qwen3.8-27b-gufo is stopped");
   });
 });
 

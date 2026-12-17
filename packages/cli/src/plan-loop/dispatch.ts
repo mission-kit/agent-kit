@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileExists } from "../utils/fs.js";
 import { ensureLoopLogsDir, runnerStatePaths } from "../utils/kit-paths.js";
 import type {
+  AgentBackend,
   BackendId,
   BackendProgress,
   BackendRunResult,
@@ -237,6 +238,8 @@ export async function runHeadlessDispatch(opts: {
   onSpawn?: (info: SpawnInfo) => void;
   /** `local` only: a stopped model being started before pi runs. */
   onProgress?: (progress: BackendProgress) => void;
+  /** Test seam: the `local` backend (default: local.ts). */
+  localBackend?: AgentBackend;
   /**
    * Review-only session (the review job): no tools on claude, `--mode ask`
    * on cursor-agent, never the write-enabled headless argv. Other backends
@@ -287,7 +290,7 @@ export async function runHeadlessDispatch(opts: {
     // Same backend as the tick loop (local.ts): pi `--mode rpc` on the
     // `--model <source>:<id>` from `agent-kit models`. Never falls through to
     // the cursor-agent argv below, which would run pi on its default provider.
-    return localBackend.run({
+    return (opts.localBackend ?? localBackend).run({
       workspace: opts.workspace,
       prompt: opts.prompt,
       model: opts.model,
@@ -397,16 +400,24 @@ export async function runHeadlessDispatch(opts: {
 /**
  * Read the dispatch's session log after the child exited and name how it
  * ended (usage-limit.ts `classifyDispatchEnd`): a vendor usage limit, a
- * non-zero exit, or null (exit 0, or a HITL / operator stop with its own
- * record). A missing log reads as empty (spawn failed early).
+ * backend whose model went away (`unavailable`, asked only after a failed
+ * session), a non-zero exit, or null (exit 0, or a HITL / operator stop with
+ * its own record). A missing log reads as empty (spawn failed early).
  */
 export async function readDispatchStop(opts: {
   backendId: string;
   logPath: string;
   result: Pick<BackendRunResult, "exitCode" | "hitl" | "lastResult">;
+  /** The backend's availability probe (`AgentBackend.unavailable`) for the session's model. */
+  unavailable?: () => Promise<string | null>;
 }): Promise<DispatchStop | null> {
   const hitlStopped = Boolean(opts.result.hitl?.stop);
   if (hitlStopped) return null;
+  const failed = opts.result.exitCode !== 0 || opts.result.lastResult?.isError === true;
+  if (failed && opts.unavailable) {
+    const detail = await opts.unavailable().catch(() => null);
+    if (detail) return { kind: "backend-unavailable", detail };
+  }
   let logText = "";
   try {
     logText = await readFile(opts.logPath, "utf8");
@@ -420,6 +431,21 @@ export async function readDispatchStop(opts: {
     ...(opts.result.lastResult ? { lastResultIsError: opts.result.lastResult.isError } : {}),
     logText,
   });
+}
+
+/**
+ * The availability probe for a dispatch's backend, when it has one (only
+ * `local`): passed to `readDispatchStop` so a model server that went away is
+ * named as such instead of a bare exit code.
+ */
+export function dispatchUnavailableProbe(
+  backendId: string,
+  model: string | undefined,
+  backend: Pick<AgentBackend, "unavailable"> = localBackend,
+): (() => Promise<string | null>) | undefined {
+  if (backendId !== "local" || !backend.unavailable) return undefined;
+  const probe = backend.unavailable.bind(backend);
+  return () => probe(model);
 }
 
 export async function ensureDispatchLogPath(root: string): Promise<string> {

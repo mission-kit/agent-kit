@@ -82,10 +82,23 @@ import {
   type TickSentinel,
 } from "./sentinel.js";
 import { sumUsage } from "./token-usage.js";
-import { detectUsageLimit, type UsageLimitHit } from "./usage-limit.js";
+import { detectUsageLimit, formatBackendUnavailable, type UsageLimitHit } from "./usage-limit.js";
 
 export const TICK_PROMPT =
   '/run-plan - single tick from the headless runner (agent-kit run-plan). Read .cursor/HANDOFF.md and the active plan in .cursor/plans/. Mark the next to-do as in_progress in the frontmatter, execute ONLY that to-do, mark completed and update HANDOFF. If there is a commitable diff: run /git-staging without asking for confirmation. NEVER /git-prod. Do NOT re-arm an internal Loop skill - the external runner starts the next agent. End the response with exactly one line: "LOOP_TICK_RESULT: continue" if implementable to-dos remain, or "LOOP_TICK_RESULT: stop - <reason>" (plan exhausted, external blocker, or human decision needed).';
+
+/** The backend's availability probe after a failed tick (null when it has none or cannot tell). */
+async function backendUnavailable(
+  backend: AgentBackend,
+  model: string | undefined,
+): Promise<string | null> {
+  if (!backend.unavailable) return null;
+  try {
+    return await backend.unavailable(model);
+  } catch {
+    return null;
+  }
+}
 
 export interface RunPlanLoopOptions {
   root: string;
@@ -792,7 +805,16 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         say(String(err), "error");
         agentExit = 1;
         endTick(null, null);
-        const reason = `tick ${tick} failed to start: ${String(err)}`;
+        // A model that went away (today `local`) is named, never switched.
+        const gone = await backendUnavailable(backend, implementerModel);
+        if (gone) {
+          const msg = formatBackendUnavailable(backend.id, gone, relLog);
+          if (banners) banners.stop(msg);
+          else say(msg);
+        }
+        const reason = gone
+          ? `backend-unavailable: ${backend.id}`
+          : `tick ${tick} failed to start: ${String(err)}`;
         const pendingNow = await pending();
         landFailed = true;
         await landIfNeeded(1, reason, pendingNow);
@@ -855,6 +877,31 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         }
         endReason = `usage-limit: ${backend.id}`;
         break;
+      }
+
+      // A backend whose model can go away mid-run (today `local`: the server
+      // was shut down or died out of memory) is asked after a failed tick.
+      // Same class as a usage limit: a named hard stop, never a switch to
+      // another engine (ADR 2026-11-28 local backend point 2).
+      if (backend.unavailable) {
+        const failed =
+          agentExit !== 0 || (await resolveTickResultStatus(lastResult, logPath))?.isError === true;
+        const gone = failed ? await backendUnavailable(backend, implementerModel) : null;
+        if (gone) {
+          const msg = formatBackendUnavailable(backend.id, gone, relLog);
+          if (banners) {
+            banners.tickEnd("model unavailable");
+            banners.stop(msg);
+          } else {
+            say(msg);
+          }
+          endTick(await pending(), null);
+          endReason = `backend-unavailable: ${backend.id}`;
+          // Still a failed tick for `--land-on-gate` (and countdown): the
+          // name changes, the record does not.
+          landFailed = true;
+          break;
+        }
       }
 
       if (logText.includes("Too many MCP tools")) {

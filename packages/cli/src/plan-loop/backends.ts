@@ -156,6 +156,15 @@ export interface AgentBackend {
   resolve(): Promise<string | null>;
   /** Run one headless tick; NDJSON to logPath, rendered status lines to the console. */
   run(opts: BackendRunOptions): Promise<BackendRunResult>;
+  /**
+   * Asked only after a tick or session failed (non-zero exit, an error
+   * `result`, or a failed start): a one-line reason when the backend's model
+   * is unavailable now, else null (it still answers, or the backend cannot
+   * tell). Only `local` implements it: a model server on this machine can be
+   * shut down or die out of memory mid-run. The caller stops on it and never
+   * switches engine (ADR 2026-11-28 local backend point 2).
+   */
+  unavailable?(model: string | undefined): Promise<string | null>;
 }
 
 export interface RedactionEntry {

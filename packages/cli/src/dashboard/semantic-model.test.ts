@@ -3152,6 +3152,17 @@ describe("Flight Log Gaps history ledger", () => {
     expect(api[0]?.title).toBe("Quota pause");
     expect(api[0]?.text).toContain("API/usage limit");
 
+    const local = buildFlightLogWarnings({
+      mode: "run-plan (orchestrated) — STOPPED: local model unavailable",
+      gaps: "backend-unavailable: local (omarchy:q is stopped); cursor at phase2",
+      instruction: "Start the model again, then /continue-plan",
+    });
+    expect(local).toHaveLength(1);
+    expect(local[0]?.kind).toBe("api_limit");
+    expect(local[0]?.title).toBe("Local model unavailable");
+    expect(local[0]?.text).toContain("omarchy:q is stopped");
+    expect(local[0]?.action.command).toContain("local model is running again");
+
     const heads = buildFlightLogWarnings({
       mode: "manual",
       gaps: "Heads up: context almost full; prefer handoff",

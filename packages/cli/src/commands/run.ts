@@ -10,6 +10,7 @@ import { detectAgentBackend, listDetectBackendIds } from "../plan-loop/detect.js
 import {
   buildDispatchPrompt,
   classifySlash,
+  dispatchUnavailableProbe,
   ensureDispatchLogPath,
   normalizeSlashName,
   promoteBlockedMessage,
@@ -50,7 +51,11 @@ import {
 } from "../plan-loop/queue-lease.js";
 import { REVIEW_PACK_SLASH, runReviewJob } from "../plan-loop/review-job.js";
 import { type DriverRunOptions, type RunRolesOptions, runPlanLoop } from "../plan-loop/run-loop.js";
-import { dispatchStopLabel, formatDispatchStop } from "../plan-loop/usage-limit.js";
+import {
+  dispatchStopLabel,
+  formatBackendUnavailable,
+  formatDispatchStop,
+} from "../plan-loop/usage-limit.js";
 import { logger } from "../utils/logger.js";
 import { negatedFlag } from "./negated-flag.js";
 
@@ -87,6 +92,8 @@ export interface ExecuteRunInput {
   spawnFn?: typeof spawn;
   /** Test seam: `claude --version` reader (claude dispatch only). */
   versionFn?: VersionFn;
+  /** Test seam: the `local` backend (run and availability probe). */
+  localBackend?: AgentBackend;
   /** Test seam: queue lease clock, liveness and host (run-plan-all only). */
   lease?: QueueLeaseEnv;
 }
@@ -233,6 +240,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
       whichFn: input.whichFn,
       ...(input.spawnFn ? { spawnFn: input.spawnFn } : {}),
       ...(input.versionFn ? { versionFn: input.versionFn } : {}),
+      ...(input.localBackend ? { localBackend: input.localBackend } : {}),
       ...(input.lease ? { lease: input.lease } : {}),
     });
     return { exitCode };
@@ -407,6 +415,9 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
         )
       : () => {};
 
+  // `local` only: after a failed start or session, ask whether the model went away.
+  const probe = dispatchUnavailableProbe(detected.id, model, input.localBackend);
+  const stopProbe = probe ? { unavailable: probe } : {};
   try {
     const dispatch = {
       backendId: detected.id,
@@ -418,6 +429,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
       ...(dispatchEnv ? { env: dispatchEnv } : {}),
       ...(input.spawnFn ? { spawnFn: input.spawnFn } : {}),
       ...(input.versionFn ? { versionFn: input.versionFn } : {}),
+      ...(input.localBackend ? { localBackend: input.localBackend } : {}),
     };
     const spawned = (info: SpawnInfo) => lease?.setAgent(info.pid);
     // How the session ended is read from its log after the child exits
@@ -437,7 +449,12 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
               },
               log: seams.log,
             });
-            const ended = await readDispatchStop({ backendId: detected.id, logPath, result: ran });
+            const ended = await readDispatchStop({
+              backendId: detected.id,
+              logPath,
+              result: ran,
+              ...stopProbe,
+            });
             if (ended) {
               seams.stopped({
                 label: dispatchStopLabel(ended),
@@ -453,7 +470,12 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
           onSpawn: spawned,
         }).then(async (ran) => ({
           result: ran,
-          stop: await readDispatchStop({ backendId: detected.id, logPath, result: ran }),
+          stop: await readDispatchStop({
+            backendId: detected.id,
+            logPath,
+            result: ran,
+            ...stopProbe,
+          }),
         }));
     for (const line of formatHitlSummary(result.hitl)) console.log(line);
     // After the live view's teardown, never inside the frame. Exit code unchanged.
@@ -472,7 +494,13 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
     }
     return { exitCode };
   } catch (err) {
-    return { exitCode: 1, error: String(err) };
+    const gone = probe ? await probe().catch(() => null) : null;
+    return {
+      exitCode: 1,
+      error: gone
+        ? `${String(err)}\n${formatBackendUnavailable(detected.id, gone, path.relative(root, logPath))}`
+        : String(err),
+    };
   } finally {
     offTermination();
     restoreQueue?.();

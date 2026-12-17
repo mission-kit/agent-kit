@@ -1461,6 +1461,138 @@ describe("local backend in driver mode (ADR 2026-11-28 local backend)", () => {
   });
 });
 
+describe("local model unavailable mid-run (named stop, never another engine)", () => {
+  let logSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    resetClaudeVersionCache();
+    logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    logSpy.mockRestore();
+  });
+
+  /** A `local` backend whose tick ends on an error result (the fake claude in limit mode). */
+  function failingLocal(unavailable: () => Promise<string | null>): AgentBackend {
+    const spawnFn = ((_cmd: string, args: string[], opts: Parameters<SpawnFn>[2]) =>
+      spawn(process.execPath, [FAKE_CLAUDE, ...args], opts)) as unknown as SpawnFn;
+    return {
+      id: "local",
+      resolve: async () => "/usr/bin/pi",
+      unavailable,
+      run: (o) =>
+        claudeBackend.run({
+          ...o,
+          spawnFn,
+          versionFn: () => "2.1.278 (Claude Code)",
+          env: { FAKE_CLAUDE_MODE: "limit" },
+        }),
+    };
+  }
+
+  it("a failed tick whose model went away stops as backend-unavailable, plan unchanged, no switch", async () => {
+    const { root, plan } = await fixtureWorkspace();
+    const client = scriptedClient(() => null);
+    let fallbackRan = false;
+    const code = await runPlanLoop({
+      root,
+      maxTicks: 3,
+      sleepSeconds: 0,
+      dryRun: false,
+      model: "omarchy:q",
+      backend: failingLocal(async () => "omarchy:q is stopped"),
+      onLimit: {
+        id: "claude",
+        resolve: async () => "claude",
+        run: async () => {
+          fallbackRan = true;
+          throw new Error("must not run");
+        },
+      },
+      events: { input: client.input, write: client.write, writeErr: () => {} },
+    });
+    expect(code).toBe(0);
+    const events = client.events();
+    expect(fallbackRan).toBe(false);
+    expect(events.filter((e) => e.type === "tick_start")).toHaveLength(1);
+    expect(events.find((e) => e.type === "tick_end")).toMatchObject({
+      backend: "local",
+      limit: null,
+    });
+    expect(events.at(-1)).toMatchObject({
+      type: "run_end",
+      reason: "backend-unavailable: local",
+      ticks: 1,
+    });
+    expect(JSON.stringify(events)).toContain("local model unavailable (omarchy:q is stopped)");
+    expect(await readFile(plan, "utf8")).toBe(FIXTURE_PLAN);
+  });
+
+  it("--land-on-gate still lands the stop as a failure (countdown keeps reading it as one)", async () => {
+    const { root } = await fixtureWorkspace();
+    const client = scriptedClient(() => null);
+    await runPlanLoop({
+      root,
+      maxTicks: 3,
+      sleepSeconds: 0,
+      dryRun: false,
+      noHitl: true,
+      model: "omarchy:q",
+      backend: failingLocal(async () => "omarchy:q is stopped"),
+      events: { input: client.input, write: client.write, writeErr: () => {} },
+      landOnGate: true,
+      gateExit: { exec: async () => ({ code: 128, stdout: "", stderr: "not a git repository" }) },
+    });
+    expect(client.events().at(-1)).toMatchObject({ reason: "backend-unavailable: local" });
+    const marker = JSON.parse(
+      await readFile(path.join(root, ".cursor", "context", "gate-exit.json"), "utf8"),
+    );
+    expect(marker.pending).toEqual([expect.objectContaining({ trigger: "failure" })]);
+  }, 20_000);
+
+  it("a model that still answers keeps the old failed-tick record", async () => {
+    const { root } = await fixtureWorkspace();
+    const client = scriptedClient(() => null);
+    await runPlanLoop({
+      root,
+      maxTicks: 3,
+      sleepSeconds: 0,
+      dryRun: false,
+      model: "omarchy:q",
+      backend: failingLocal(async () => null),
+      events: { input: client.input, write: client.write, writeErr: () => {} },
+    });
+    const reason = String(client.events().at(-1)?.reason);
+    expect(reason).not.toContain("backend-unavailable");
+    expect(reason).toContain("tick failed");
+  });
+
+  it("a start that fails because the model is gone is named too (exit 1 unchanged)", async () => {
+    const { root } = await fixtureWorkspace();
+    const client = scriptedClient(() => null);
+    const code = await runPlanLoop({
+      root,
+      maxTicks: 3,
+      sleepSeconds: 0,
+      dryRun: false,
+      model: "ollama:llama3.1:8b",
+      backend: {
+        id: "local",
+        resolve: async () => "/usr/bin/pi",
+        unavailable: async () => "ollama:llama3.1:8b is no longer listed",
+        run: async () => {
+          throw new Error("local backend: ollama:llama3.1:8b is not listed on this machine");
+        },
+      },
+      events: { input: client.input, write: client.write, writeErr: () => {} },
+    });
+    expect(code).toBe(1);
+    expect(client.events().at(-1)).toMatchObject({
+      type: "run_end",
+      reason: "backend-unavailable: local",
+    });
+  });
+});
+
 describe("runner state root in driver mode", () => {
   let logSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {

@@ -390,7 +390,9 @@ pnpm landing:promote -- --site colony --yes-production   # operator yes only
   `colony/`, `oligarchy-staging/`, `oligarchy/`) of the missionkit.io hosting account; every
   remote path is checked to stay inside it. They never create subdomains or DNS (all four
   exist) and never call the Hostinger deploy trigger, which replaces the missionkit.io root's files.
-  Staging adds a noindex `.htaccess` and a `Disallow: /` robots.txt. Promote refuses without
+  Staging adds a noindex `.htaccess` and a `Disallow: /` robots.txt. Production adds
+  `robots.txt` (allow all, `Sitemap:`) and `sitemap.xml` (the site's page canonicals) from
+  `subdomainProductionFiles`, beside the production `.htaccess`. Promote refuses without
   `--yes-production`, archives what the live host serves first and writes an upload manifest
   to `<lane>/releases/`. The `agent` site (`agent-staging/`, `agent/`) uses this same
   per-file path. `landing:rollback` is root-only and refuses `--site agent|colony|oligarchy`;

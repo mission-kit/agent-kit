@@ -6,6 +6,7 @@ import {
   classifyDispatchEnd,
   detectUsageLimit,
   dispatchStopLabel,
+  dispatchStopReason,
   formatDispatchStop,
 } from "./usage-limit.js";
 
@@ -169,5 +170,19 @@ describe("classifyDispatchEnd (one-shot dispatch, ADR 2026-10-08 amend 2026-12-0
         logText: limitLog,
       }),
     ).toBeNull();
+  });
+});
+
+describe("backend-unavailable stop (local model gone mid-run)", () => {
+  it("names the model, the recovery and no engine switch; reason and label follow", () => {
+    const stop = { kind: "backend-unavailable" as const, detail: "omarchy:q is stopped" };
+    const line = formatDispatchStop("local", stop, "log.txt");
+    expect(line).toBe(
+      "local model unavailable (omarchy:q is stopped) - stopping. The plan is unchanged: start the model again (`agent-kit models` shows its state), then run again; the run never moves to another engine. See log: log.txt",
+    );
+    expect(dispatchStopLabel(stop)).toBe("model unavailable");
+    expect(dispatchStopReason("local", stop)).toBe("backend-unavailable: local");
+    expect(dispatchStopReason("claude", { kind: "exit", exitCode: 2 })).toBeNull();
+    expect(dispatchStopReason("claude", null)).toBeNull();
   });
 });

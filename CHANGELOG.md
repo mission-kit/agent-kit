@@ -10,6 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.32.1] - 2026-12-17
+
+### Changed
+
+- missionkit.io and its subdomains name the products the same way and in one order: Colony IDE, Agent Kit CLI, Mission Recipes, Oligarchy. Mission Control is presented as the Agent Kit CLI's browser dashboard (`npx missionkit@latest dashboard`), every site shows `npx missionkit@latest install --claude` as the install command, npm links point at the `missionkit` package, and the new Mission Recipes entry links Night Shift, Mini Runner and Local Recipes.
+
+### Fixed
+
+- agent.missionkit.io, colony.missionkit.io and oligarchy.missionkit.io serve a production `robots.txt` and `sitemap.xml` after promote (they answered 404); their staging hosts keep `Disallow: /`.
+
+- A local model that goes away during a run (the server was shut down or ran out of memory) is now named as a stop instead of a generic failed tick: `agent-kit run-plan`, `agent-kit run-plan-all` and `agent-kit run <slash>` with `--backend local` print `local model unavailable (<reason>) - stopping` with how to resume, the live view reads `stopped - model unavailable`, and driver mode ends with `run_end.reason` `backend-unavailable: local`. The run never switches to another engine. The agent rules treat it like a usage limit: hard stop, HANDOFF `STOPPED: local model unavailable`, and only a fallback the operator declared before the run may switch.
+
 ## [6.32.0] - 2026-12-14
 
 ### Added
