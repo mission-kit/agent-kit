@@ -438,4 +438,46 @@ describe("executeRun: named dispatch stops (usage limit, non-zero exit)", () => 
     expect(result.exitCode).toBe(0);
     expect(logs.some((l) => /usage limit|exited with code/.test(l))).toBe(false);
   });
+
+  /** `--backend local` with a model that went away: the run is a fake, the probe names it. */
+  async function dispatchLocal(run: () => Promise<{ exitCode: number }>) {
+    const root = await fixtureRoot();
+    capture();
+    return executeRun({
+      slash: "backlog-add",
+      cwd: root,
+      backend: "local",
+      model: "omarchy:q",
+      dryRun: false,
+      maxTicks: 10,
+      sleepSeconds: 5,
+      plain: true,
+      whichFn: async (bin: string) => (bin === "pi" ? "/fake/bin/pi" : null),
+      localBackend: {
+        id: "local",
+        resolve: async () => "/fake/bin/pi",
+        unavailable: async () => "omarchy:q is stopped",
+        run,
+      },
+    });
+  }
+
+  it("local model gone after a failed session: the model-unavailable line, exit code unchanged", async () => {
+    const result = await dispatchLocal(async () => ({ exitCode: 1 }));
+    expect(result.exitCode).toBe(1);
+    const stop = logs.filter((l) => l.startsWith("local model unavailable"));
+    expect(stop).toHaveLength(1);
+    expect(stop[0]).toMatch(
+      /^local model unavailable \(omarchy:q is stopped\) - stopping\. The plan is unchanged: start the model again \(`agent-kit models` shows its state\), then run again; the run never moves to another engine\. See log: \.cursor\/loop-logs\/run-.*\.log$/,
+    );
+    expect(logs.some((l) => l.includes("exited with code"))).toBe(false);
+  });
+
+  it("local model gone at start: the error carries the model-unavailable line (exit 1)", async () => {
+    const result = await dispatchLocal(async () => {
+      throw new Error("local backend: omarchy:q is not listed on this machine");
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.error).toContain("local model unavailable (omarchy:q is stopped)");
+  });
 });

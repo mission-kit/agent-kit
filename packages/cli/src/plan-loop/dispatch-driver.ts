@@ -25,11 +25,12 @@ import type { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { HANDOFF_REL } from "../utils/kit-paths.js";
-import type { BackendId, BackendRunResult, VersionFn } from "./backends.js";
+import type { AgentBackend, BackendId, BackendRunResult, VersionFn } from "./backends.js";
 import type { WhichFn } from "./detect.js";
 import { detectAgentBackend } from "./detect.js";
 import {
   buildDispatchPrompt,
+  dispatchUnavailableProbe,
   ensureDispatchLogPath,
   readCommandFile,
   readDispatchStop,
@@ -59,7 +60,12 @@ import {
   type QueueLeaseHandle,
 } from "./queue-lease.js";
 import type { DriverRunOptions } from "./run-loop.js";
-import { formatDispatchStop, type UsageLimitHit } from "./usage-limit.js";
+import {
+  dispatchStopReason,
+  formatBackendUnavailable,
+  formatDispatchStop,
+  type UsageLimitHit,
+} from "./usage-limit.js";
 
 /** The one session of a dispatched driver run carries this tick number on its events. */
 export const DISPATCH_DRIVER_TICK = 1;
@@ -187,6 +193,8 @@ export interface DispatchDriverOptions {
   /** Test seams passed through to the dispatch. */
   spawnFn?: typeof spawn;
   versionFn?: VersionFn;
+  /** Test seam: the `local` backend (run and availability probe). */
+  localBackend?: AgentBackend;
   /** Test seam: HANDOFF poll interval for `queue_state` (default {@link QUEUE_STATE_POLL_MS}). */
   queuePollMs?: number;
   /** `--note`: operator resolution text appended to the prompt (no event carries it). */
@@ -384,6 +392,9 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
   );
   try {
     ticks = DISPATCH_DRIVER_TICK;
+    // `local` only: after a failed start or session, ask whether the model
+    // went away (`run_end.reason` `backend-unavailable: local`, no new field).
+    const probe = dispatchUnavailableProbe(detected.id, opts.model, opts.localBackend);
     let result: BackendRunResult;
     try {
       result = await runHeadlessDispatch({
@@ -396,6 +407,7 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
         ...(opts.env ? { env: opts.env } : {}),
         spawnFn: opts.spawnFn,
         versionFn: opts.versionFn,
+        ...(opts.localBackend ? { localBackend: opts.localBackend } : {}),
         log: (line) => say(line),
         render: new DriverAgentSink(emitter, DISPATCH_DRIVER_TICK),
         hitl: {
@@ -418,13 +430,23 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
       });
     } catch (err) {
       say(String(err), "error");
+      const gone = probe ? await probe().catch(() => null) : null;
+      if (gone) {
+        say(formatBackendUnavailable(detected.id, gone, path.relative(root, logPath)), "warn");
+        return finish(1, `backend-unavailable: ${detected.id}`);
+      }
       return finish(1, `${opts.slash} failed to start: ${String(err)}`);
     }
     for (const line of formatHitlSummary(result.hitl)) say(line);
     const exitCode = hitlExitCode(result.exitCode, result.hitl);
     // 1.7.0: the session log names a vendor usage limit (or a plain
     // non-zero exit) after the child exits; a gate stop keeps its own record.
-    const ended = await readDispatchStop({ backendId: detected.id, logPath, result });
+    const ended = await readDispatchStop({
+      backendId: detected.id,
+      logPath,
+      result,
+      ...(probe ? { unavailable: probe } : {}),
+    });
     if (ended) say(formatDispatchStop(detected.id, ended, path.relative(root, logPath)), "warn");
     const limit = ended?.kind === "usage-limit" ? ended.limit : null;
     if (opts.landOnGate) {
@@ -439,13 +461,10 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
       });
     }
     const stop = result.hitl?.stop;
-    const reason = stop
-      ? stop.message
-      : limit
-        ? `usage-limit: ${detected.id}`
-        : exitCode === 0
-          ? "session ended"
-          : `${detected.id} exited with code ${exitCode}`;
+    const reason =
+      stop?.message ??
+      dispatchStopReason(detected.id, ended) ??
+      (exitCode === 0 ? "session ended" : `${detected.id} exited with code ${exitCode}`);
     return finish(exitCode, reason, result, limit);
   } finally {
     process.off("SIGINT", onSigInt);

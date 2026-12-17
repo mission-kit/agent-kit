@@ -127,6 +127,7 @@ export function detectUsageLimit(logText: string): UsageLimitHit | null {
  */
 export type DispatchStop =
   | { kind: "usage-limit"; limit: UsageLimitHit }
+  | { kind: "backend-unavailable"; detail: string }
   | { kind: "exit"; exitCode: number };
 
 export function classifyDispatchEnd(input: {
@@ -157,8 +158,24 @@ export function classifyDispatchEnd(input: {
   return null;
 }
 
+/**
+ * The line for a backend whose model went away mid-run (today `local`: the
+ * server was shut down or died out of memory). Same class as a usage limit:
+ * a hard stop, never a switch to another engine.
+ */
+export function formatBackendUnavailable(
+  backendId: string,
+  detail: string,
+  relLog: string,
+): string {
+  return `${backendId} model unavailable (${detail}) - stopping. The plan is unchanged: start the model again (\`agent-kit models\` shows its state), then run again; the run never moves to another engine. See log: ${relLog}`;
+}
+
 /** The terminal / log line for a named dispatch stop (the tick loop's wording for a limit). */
 export function formatDispatchStop(backendId: string, stop: DispatchStop, relLog: string): string {
+  if (stop.kind === "backend-unavailable") {
+    return formatBackendUnavailable(backendId, stop.detail, relLog);
+  }
   if (stop.kind === "usage-limit") {
     return `${backendId} stopped on a usage limit (${stop.limit.detail}) - stopping. The plan is unchanged: run again after the reset, or with --backend <other>. See log: ${relLog}`;
   }
@@ -167,5 +184,13 @@ export function formatDispatchStop(backendId: string, stop: DispatchStop, relLog
 
 /** Short Crew Monitor label for a named dispatch stop (`stopped - <label>`). */
 export function dispatchStopLabel(stop: DispatchStop): string {
+  if (stop.kind === "backend-unavailable") return "model unavailable";
   return stop.kind === "usage-limit" ? "usage limit" : `exit ${stop.exitCode}`;
+}
+
+/** `run_end.reason` for a named stop that is not a plain exit (null for `exit`). */
+export function dispatchStopReason(backendId: string, stop: DispatchStop | null): string | null {
+  if (stop?.kind === "usage-limit") return `usage-limit: ${backendId}`;
+  if (stop?.kind === "backend-unavailable") return `backend-unavailable: ${backendId}`;
+  return null;
 }

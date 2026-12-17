@@ -571,24 +571,57 @@ function describeProgress(p: BackendProgress): string {
   }
 }
 
+/**
+ * After a failed tick: is the chosen model still served? Re-reads discovery
+ * (the same read-only probe as `agent-kit models`) and returns a one-line
+ * reason when the model is gone or no longer running (server shut down, died
+ * out of memory, source not answering), else null. Never throws.
+ */
+export async function localModelUnavailable(
+  model: string | undefined,
+  discover: () => Promise<LocalModelsReport>,
+): Promise<string | null> {
+  const parsed = parseLocalModelId(model);
+  if (!parsed.ok) return null;
+  let report: LocalModelsReport;
+  try {
+    report = await discover();
+  } catch {
+    return null;
+  }
+  const found = report.models.find((m) => m.id === parsed.id);
+  if (!found) {
+    const source = report.sources.find((s) => s.source === parsed.source);
+    const why = source && !source.ok ? `: ${source.note ?? `${parsed.source} did not answer`}` : "";
+    return `${parsed.id} is no longer listed${why}`;
+  }
+  if (found.state !== "running") {
+    return `${parsed.id} is ${found.state}${found.reason ? ` (${found.reason})` : ""}`;
+  }
+  return null;
+}
+
 export function createLocalBackend(deps: LocalBackendDeps = {}): AgentBackend {
+  const discover =
+    deps.discover ??
+    (() =>
+      discoverLocalModels({
+        ...(deps.whichFn ? { whichFn: deps.whichFn } : {}),
+        ...(deps.execFn ? { execFn: deps.execFn } : {}),
+      }));
   return {
     id: "local",
     async resolve() {
       return (deps.whichFn ?? whichBinary)("pi");
     },
+    unavailable(model) {
+      return localModelUnavailable(model, discover);
+    },
     async run(opts) {
       const log = opts.log ?? ((text: string) => console.log(text));
       const parsed = parseLocalModelId(opts.model);
       if (!parsed.ok) throw new Error(parsed.message);
-      const report = await (
-        deps.discover ??
-        (() =>
-          discoverLocalModels({
-            ...(deps.whichFn ? { whichFn: deps.whichFn } : {}),
-            ...(deps.execFn ? { execFn: deps.execFn } : {}),
-          }))
-      )();
+      const report = await discover();
       const found = findRunnableLocalModel(parsed.id, report);
       if (!found.ok) throw new Error(found.message);
 

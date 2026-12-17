@@ -609,9 +609,15 @@ export function observeFlightLog(ledger, liveGaps, opts = {}) {
   };
 }
 
-/** Match HANDOFF Mode/Gaps/Instruction API/usage hard-stop (quota). */
+/**
+ * Match HANDOFF Mode/Gaps/Instruction API/usage hard-stop (quota) and its
+ * backend-unavailable twin (a local model that went away; same rule in
+ * context-guardian "Quota-blocked sessions").
+ */
 const FLIGHT_LOG_API_LIMIT_RE =
-  /\bAPI\s*\/\s*usage\s+limit\b|\bAPI\s+usage\s+limit\b|\bSTOPPED:\s*API\b/i;
+  /\bAPI\s*\/\s*usage\s+limit\b|\bAPI\s+usage\s+limit\b|\bSTOPPED:\s*API\b|\bSTOPPED:\s*local model unavailable\b|\bbackend-unavailable:\s*local\b/i;
+/** The local-model case of the hard stop above (title and recovery wording). */
+const FLIGHT_LOG_LOCAL_DOWN_RE = /\blocal model unavailable\b|\bbackend-unavailable:\s*local\b/i;
 
 /** Match orchestrator heads-up prose in Gaps/Instruction (bounded). */
 const FLIGHT_LOG_HEADS_UP_RE = /\bheads?\s*-?\s*up\b/i;
@@ -648,16 +654,17 @@ export function buildFlightLogWarnings(handoff, opts = {}) {
       (instruction && FLIGHT_LOG_API_LIMIT_RE.test(instruction) ? instruction : null) ||
       (mode && FLIGHT_LOG_API_LIMIT_RE.test(mode) ? mode : null) ||
       "Quota pause. Switch to a named model or wait for reset, then resume.";
+    const localDown = FLIGHT_LOG_LOCAL_DOWN_RE.test(blob);
     out.push({
       id: "flight-log-warning:api_limit",
       kind: "api_limit",
       severity: "warning",
-      title: "Quota pause",
+      title: localDown ? "Local model unavailable" : "Quota pause",
       text: truncateStr(text.trim(), MAX_SEMANTIC_LABEL),
       sourcePath,
       action: flightLogCopyAction(
         "Copy recovery prompt",
-        `Resume after this quota pause:\n${truncateStr(text.trim(), MAX_SEMANTIC_LABEL)}`,
+        `${localDown ? "Resume once the local model is running again" : "Resume after this quota pause"}:\n${truncateStr(text.trim(), MAX_SEMANTIC_LABEL)}`,
         sourcePath,
       ),
     });
