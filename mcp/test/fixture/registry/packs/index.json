@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "packs": [
+    {
+      "id": "starter",
+      "path": "registry/packs/starter"
+    }
+  ]
+}

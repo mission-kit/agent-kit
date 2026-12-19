@@ -1,0 +1,31 @@
+{
+  "name": "mission-kit-mcp",
+  "version": "6.33.0",
+  "description": "Mission Kit MCP server: skills, plan files and HANDOFF notes for your coding agent",
+  "private": true,
+  "type": "module",
+  "main": "src/node.mjs",
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "bundle": "node scripts/build-bundle.mjs",
+    "start": "node src/node.mjs",
+    "lint": "biome check src/server.mjs src/node.mjs scripts test package.json server.json",
+    "test": "node --test"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mission-kit/agent-kit.git",
+    "directory": "mcp"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  }
+}

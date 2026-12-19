@@ -172,6 +172,8 @@ describe("executeSafeReadinessFixes", () => {
       ".cursor/context/cost-ledger.ndjson",
       ".cursor/context/plan-index.json",
       ".cursor/context/run-plan-all.lock",
+      ".cursor/context/claims/",
+      ".cursor/context/worktrees/",
       ".cursor/loop-logs/",
     ]) {
       expect(gitignore.split(/\r?\n/).filter((line) => line === pattern)).toHaveLength(1);

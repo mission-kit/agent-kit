@@ -112,6 +112,7 @@ Copy **only** these artifacts (same content from SoT / registry), not the monore
 | `.cursor/skills/core/field-report-resolve/procedure.md` | idem |
 | `.cursor/skills/core/backlog-add/procedure.md` | idem |
 | `.cursor/rules/git-secrets-safety.mdc` | `registry/rules/git-secrets-safety.mdc` |
+| `.cursor/rules/config-secret-hygiene.mdc` | idem |
 | `.cursor/commands/start-project.md` | idem |
 | `.cursor/commands/backlog-add.md` | idem |
 | `.cursor/commands/backlog-edit.md` | idem |

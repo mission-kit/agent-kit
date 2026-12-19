@@ -3,6 +3,7 @@ import {
   classifyProcess,
   composeLiveRoster,
   type LiveRosterInput,
+  parseClaimSessionTag,
   parseEtime,
   parsePs,
   parseWorktreePorcelain,
@@ -307,5 +308,145 @@ describe("helpers", () => {
       plan: null,
       queueStatus: "paused",
     });
+  });
+});
+
+describe("composeLiveRoster: path claims", () => {
+  const record = (path: string, pid: number, updatedAt: number) => ({
+    version: 1 as const,
+    path,
+    pid,
+    start: null,
+    sessionId: `sess-${pid}`,
+    uuid: `u-${pid}`,
+    claimedAt: updatedAt,
+    updatedAt,
+  });
+
+  it("lists each claim with its owner role, age, state and self flag", () => {
+    const r = composeLiveRoster(
+      input({
+        selfPid: 2060250,
+        claims: [
+          {
+            lockDir: "/x/a.lock",
+            record: record("packages/cli/src/commands", 1318162, NOW - 30_000),
+            state: { kind: "live" },
+          },
+          {
+            lockDir: "/x/b.lock",
+            record: record("docs", 1990272, NOW - 120_000),
+            state: { kind: "live" },
+          },
+          {
+            lockDir: "/x/c.lock",
+            record: record("CHANGELOG.md", 4242, NOW - 600_000),
+            state: { kind: "stale", reason: "owner pid 4242 is gone" },
+          },
+        ],
+      }),
+    );
+    expect(r.claims).toEqual([
+      expect.objectContaining({
+        path: "packages/cli/src/commands",
+        pid: 1318162,
+        role: null,
+        ageSeconds: 30,
+        state: "live",
+        self: false,
+      }),
+      expect.objectContaining({ path: "docs", role: "claude -p", self: true }),
+      expect.objectContaining({
+        path: "CHANGELOG.md",
+        state: "stale",
+        reason: "owner pid 4242 is gone",
+      }),
+    ]);
+    const text = renderLiveRoster(r);
+    expect(text).toContain("Path claims in this checkout");
+    expect(text).toContain(
+      "  docs  pid 1990272 claude -p, session sess-1990272  (updated 2m ago, this session)",
+    );
+    expect(text).toContain("(updated 10m ago, stale: owner pid 4242 is gone)");
+  });
+
+  it("notes unreadable claims and prints no section when there are none", () => {
+    const r = composeLiveRoster(input({ claims: null }));
+    expect(r.claims).toEqual([]);
+    expect(r.notes).toContain("path claims unreadable");
+    expect(renderLiveRoster(composeLiveRoster(input()))).not.toContain("Path claims");
+  });
+});
+
+describe("composeLiveRoster: plan for headless owners", () => {
+  const extraPs = [
+    PS,
+    `4100001 4100000    00:30 ${CLAUDE} -p --output-format stream-json --verbose`,
+    `4300000    1696    00:20 ${CLAUDE} -p --output-format stream-json --verbose`,
+  ].join("\n");
+  const extraCwd: Record<number, string> = {
+    ...CWD,
+    4100001: "/home/op/wt/checkin-k1",
+    4300000: "/home/op/wt/idle",
+  };
+  const base = {
+    ps: extraPs,
+    cwdOf: (pid: number) => extraCwd[pid] ?? null,
+    allPids: Object.keys(extraCwd).map(Number),
+  };
+
+  it("a worker inherits the plan and to-do of its agent-kit parent", () => {
+    const r = composeLiveRoster(input(base));
+    expect(r.rows.find((x) => x.pid === 4100001)).toMatchObject({
+      kind: "worker",
+      plan: "agent-session-checkin.plan.md",
+    });
+  });
+
+  it("a headless row in a registered worktree takes the plan from the worktree record", () => {
+    const r = composeLiveRoster(
+      input({
+        ...base,
+        worktreeRecords: [{ path: "/home/op/wt/idle", plan: "idle.plan.md", todo: "t2" }],
+      }),
+    );
+    expect(r.rows.find((x) => x.pid === 4300000)).toMatchObject({
+      plan: "idle.plan.md",
+      todo: "t2",
+    });
+    expect(renderLiveRoster(r)).toContain("plan idle.plan.md, to-do t2");
+  });
+
+  it("falls back to the <plan>:<to-do> session tag of the row's live claims, only when unambiguous", () => {
+    const claim = (sessionId: string) => ({
+      lockDir: `/x/${sessionId}.lock`,
+      record: {
+        version: 1 as const,
+        path: `p/${sessionId}`,
+        pid: 1990272,
+        start: null,
+        sessionId,
+        uuid: sessionId,
+        claimedAt: NOW,
+        updatedAt: NOW,
+      },
+      state: { kind: "live" as const },
+    });
+    const one = composeLiveRoster(input({ claims: [claim("psi:i6")] }));
+    expect(one.rows.find((x) => x.pid === 1990272)).toMatchObject({ plan: "psi", todo: "i6" });
+    const two = composeLiveRoster(input({ claims: [claim("psi:i6"), claim("other:t1")] }));
+    expect(two.rows.find((x) => x.pid === 1990272)?.plan).toBeNull();
+  });
+});
+
+describe("parseClaimSessionTag", () => {
+  it("reads <plan>:<to-do> and ignores uuids and free text", () => {
+    expect(parseClaimSessionTag("psi-2026:i4-worktree")).toEqual({
+      plan: "psi-2026",
+      todo: "i4-worktree",
+    });
+    expect(parseClaimSessionTag("backlog-add")).toBeNull();
+    expect(parseClaimSessionTag("7b8c8638-335e-4a1c-9e4a-4baf04bb9fef")).toBeNull();
+    expect(parseClaimSessionTag(null)).toBeNull();
   });
 });

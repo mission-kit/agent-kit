@@ -30,6 +30,10 @@
 .cursor/context/plan-index.json
 # Local /run-plan-all queue owner lease (pid, session, heartbeat; run-plan-all only)
 .cursor/context/run-plan-all.lock
+# Local path claims between parallel sessions (agent-kit claim; one lock dir per claimed path)
+.cursor/context/claims/
+# Local worker worktree registry (agent-kit worktree new; owner pid/session per worktree)
+.cursor/context/worktrees/
 # Local Field Report activity cadence ledger (tick/batch counters)
 .cursor/context/field-report-cadence.json
 # Local audit wait-state (arm epoch / remaining budget; launcher-owned)

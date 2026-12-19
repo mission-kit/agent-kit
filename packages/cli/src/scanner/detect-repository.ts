@@ -240,6 +240,8 @@ export const KIT_OWNED_IGNORE_PATTERNS = [
   ".cursor/context/cost-ledger.ndjson",
   ".cursor/context/plan-index.json",
   ".cursor/context/run-plan-all.lock",
+  ".cursor/context/claims/",
+  ".cursor/context/worktrees/",
   ".cursor/loop-logs/",
 ] as const;
 

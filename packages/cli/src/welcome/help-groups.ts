@@ -45,6 +45,8 @@ export const CLI_HELP_GROUPS: HelpGroup[] = [
       "run-plan",
       "run-plan-all",
       "queue",
+      "claim",
+      "worktree",
       "promote",
       "countdown",
       "ground-control",

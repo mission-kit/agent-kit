@@ -37,6 +37,7 @@ Numbered-list fallback is **path 1** when Ask questions is missing.
 3. On `Start [to-do-id]`: run only that unit; update plan status. Any other pick stops. When HANDOFF has `Queue status: running` or `paused` and the lease is free or stale, this is an out-of-queue run: write `- **Queue status:** held (by <plan>, <chat>, <date>; was <previous status>)` before the unit and put the previous status back when it ends.
 4. When done: HANDOFF, stop, suggest `/git-staging` if there is a diff. Next phase: new conversation with `/continue-plan`.
 5. Inbox skim may mention count after the entry Ask. Do not Ask inbox before it.
+6. **HANDOFF write lock:** wrap each HANDOFF edit (read, edit, write) in `agent-kit claim .cursor/HANDOFF.md --wait 60 --session <tag>` and `agent-kit claim --release .cursor/HANDOFF.md --session <tag>` (tag: `<plan>:<to-do>` in a tick or worker, else the command name), in the checkout that holds HANDOFF (`--cwd <path>` from a worktree; `--pid <agent pid>` outside Claude Code). `Claim held:` after the wait names the writer: no write, stop and report that line. A `claim` usage message (older CLI) means skip.
 
 ## Opt-in public inbound nudge (factory)
 

@@ -17,7 +17,7 @@ const LOCK_RETRY_MS = 200;
 export const LOCK_STALE_MS = 5 * 60_000;
 const LOCK_REFRESH_MS = 10_000;
 
-interface LockOwner {
+export interface LockOwner {
   pid: number;
   uuid: string;
   updatedAt: number;
@@ -45,10 +45,16 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
-async function readLockOwner(lockDir: string): Promise<LockOwner | null> {
+/**
+ * The lock's `owner.json`, or null when absent or corrupt. Extra fields a
+ * caller published (path claims add sessionId, path, start) are kept.
+ */
+export async function readLockOwner<T extends LockOwner = LockOwner>(
+  lockDir: string,
+): Promise<T | null> {
   try {
     const raw = await readFile(lockOwnerPath(lockDir), "utf8");
-    const parsed = JSON.parse(raw) as LockOwner;
+    const parsed = JSON.parse(raw) as T;
     if (typeof parsed.pid === "number" && typeof parsed.uuid === "string") {
       return parsed;
     }
@@ -56,7 +62,8 @@ async function readLockOwner(lockDir: string): Promise<LockOwner | null> {
   return null;
 }
 
-async function writeLockOwner(lockDir: string, owner: LockOwner): Promise<void> {
+/** Publish `owner.json` atomically (tmp + rename); extra fields ride along. */
+export async function writeLockOwner(lockDir: string, owner: LockOwner): Promise<void> {
   // Atomic publish: never leave an observable lock dir without a complete owner file.
   // Per-write nonce: the uuid alone is constant for the holder's lifetime, so an
   // overlapping refresh write to the same tmp path could interleave and publish

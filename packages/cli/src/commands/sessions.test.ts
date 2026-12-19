@@ -152,6 +152,7 @@ describe("agent-kit sessions", () => {
     const parsed = JSON.parse(await runCommand({ json: true, live: true, cwd: workspace }));
     expect(Object.keys(parsed).sort()).toEqual(
       [
+        "claims",
         "generatedAt",
         "handoff",
         "lease",

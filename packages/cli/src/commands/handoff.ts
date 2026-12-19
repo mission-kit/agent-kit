@@ -10,6 +10,7 @@ import {
   namedPlanCandidatePaths,
   parsePlanFrontmatter,
 } from "../plan-index/plan-index.js";
+import { HandoffLockHeldError, withHandoffWriteLock } from "../plan-loop/handoff-lock.js";
 import type { ProjectProfile } from "../types.js";
 import { PM_TOOL_LABELS } from "../types.js";
 import { ensureDir, fileExists, readJson } from "../utils/fs.js";
@@ -277,70 +278,87 @@ export const handoffCommand = defineCommand({
     },
   },
   async run({ args }) {
-    if (args.prune) {
-      const keepArg = typeof args.keep === "string" ? Number.parseInt(args.keep, 10) : undefined;
-      const keep =
-        keepArg !== undefined && Number.isFinite(keepArg) && keepArg >= 0
-          ? keepArg
-          : HANDOFF_PRUNE_DEFAULT_KEEP;
-      await runPrune(args.cwd, keep);
-      return;
-    }
-    const profile = await loadProfile(args.cwd);
-    const handoffPath = path.join(args.cwd, HANDOFF_REL);
-    const previous = (await fileExists(handoffPath)) ? await readFile(handoffPath, "utf8") : "";
-
-    const plan = await findActivePlan(args.cwd, previous);
-    if (plan) {
-      if (hasFrontmatter(plan.raw)) {
-        const fm = parsePlanFrontmatter(plan.raw);
-        const preserved = PRESERVED_FIELDS.map((label) => copyFieldBlock(previous, label)).filter(
-          (block): block is string => block !== null,
-        );
-        await ensureDir(path.join(args.cwd, ".cursor"));
-        const content = buildHandoff(plan.file, fm, profile, preserved);
-        await writeFile(handoffPath, content, "utf8");
-
-        logger.success("HANDOFF.md updated: .cursor/HANDOFF.md");
-        logger.info(
-          `Plan: ${plan.file} (${fm.todos?.filter((t) => t.status === "completed").length}/${fm.todos?.length} completed)`,
-        );
-        logger.info("");
-        logger.info("Suggested next steps:");
-        let n = 1;
-        for (const line of buildRoutines(profile)) {
-          logger.info(`  ${n}. ${line.replace(/^- \[ \] /, "")}`);
-          n += 1;
-        }
-        logger.info("");
-        logger.info("To resume: open new conversation and say /continue-plan");
-        return;
-      }
-      logger.warn(`Plan ${plan.file} without valid frontmatter; trying legacy flow.`);
-    }
-
-    const scriptPath = path.join(args.cwd, "cursor-handoff");
-    if (!(await fileExists(scriptPath))) {
-      printV3Guidance();
-      return;
-    }
-
-    if (process.platform === "win32") {
-      logger.warn(
-        "cursor-handoff is a shell script. On Windows, run in Git Bash or WSL: sh cursor-handoff handoff",
-      );
-      printV3Guidance();
-      return;
-    }
-
+    // HANDOFF write lock (ADR 2026-12-19 parallel sessions, decision 5): the
+    // whole read-modify-write runs under it; a live holder past the wait is
+    // named and nothing is written.
     try {
-      const code = await runCursorHandoff(scriptPath, args.cwd);
-      if (code !== 0) {
-        process.exitCode = code;
-      }
+      await withHandoffWriteLock(path.resolve(args.cwd), () => runHandoffWrite(args));
     } catch (err) {
-      logger.warn(`Failed to execute cursor-handoff: ${String(err)}`);
-      printV3Guidance();
+      if (!(err instanceof HandoffLockHeldError)) throw err;
+      logger.error(err.message);
+      process.exitCode = 1;
     }
   },
 });
+
+async function runHandoffWrite(args: {
+  cwd: string;
+  prune?: boolean;
+  keep?: string | boolean;
+}): Promise<void> {
+  if (args.prune) {
+    const keepArg = typeof args.keep === "string" ? Number.parseInt(args.keep, 10) : undefined;
+    const keep =
+      keepArg !== undefined && Number.isFinite(keepArg) && keepArg >= 0
+        ? keepArg
+        : HANDOFF_PRUNE_DEFAULT_KEEP;
+    await runPrune(args.cwd, keep);
+    return;
+  }
+  const profile = await loadProfile(args.cwd);
+  const handoffPath = path.join(args.cwd, HANDOFF_REL);
+  const previous = (await fileExists(handoffPath)) ? await readFile(handoffPath, "utf8") : "";
+
+  const plan = await findActivePlan(args.cwd, previous);
+  if (plan) {
+    if (hasFrontmatter(plan.raw)) {
+      const fm = parsePlanFrontmatter(plan.raw);
+      const preserved = PRESERVED_FIELDS.map((label) => copyFieldBlock(previous, label)).filter(
+        (block): block is string => block !== null,
+      );
+      await ensureDir(path.join(args.cwd, ".cursor"));
+      const content = buildHandoff(plan.file, fm, profile, preserved);
+      await writeFile(handoffPath, content, "utf8");
+
+      logger.success("HANDOFF.md updated: .cursor/HANDOFF.md");
+      logger.info(
+        `Plan: ${plan.file} (${fm.todos?.filter((t) => t.status === "completed").length}/${fm.todos?.length} completed)`,
+      );
+      logger.info("");
+      logger.info("Suggested next steps:");
+      let n = 1;
+      for (const line of buildRoutines(profile)) {
+        logger.info(`  ${n}. ${line.replace(/^- \[ \] /, "")}`);
+        n += 1;
+      }
+      logger.info("");
+      logger.info("To resume: open new conversation and say /continue-plan");
+      return;
+    }
+    logger.warn(`Plan ${plan.file} without valid frontmatter; trying legacy flow.`);
+  }
+
+  const scriptPath = path.join(args.cwd, "cursor-handoff");
+  if (!(await fileExists(scriptPath))) {
+    printV3Guidance();
+    return;
+  }
+
+  if (process.platform === "win32") {
+    logger.warn(
+      "cursor-handoff is a shell script. On Windows, run in Git Bash or WSL: sh cursor-handoff handoff",
+    );
+    printV3Guidance();
+    return;
+  }
+
+  try {
+    const code = await runCursorHandoff(scriptPath, args.cwd);
+    if (code !== 0) {
+      process.exitCode = code;
+    }
+  } catch (err) {
+    logger.warn(`Failed to execute cursor-handoff: ${String(err)}`);
+    printV3Guidance();
+  }
+}
