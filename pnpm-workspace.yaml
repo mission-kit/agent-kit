@@ -1,5 +1,7 @@
 packages:
   - "packages/*"
+  # Remote MCP server (mcp.missionkit.io). Private package, never published to npm.
+  - "mcp"
   # missionkit depends on the exact published @dadado/agent-kit-cli version. As a workspace
   # member it would resolve that version from npm, which fails at release close (the bumped
   # version is not on npm until the tag publishes it) and pulls the published CLI into the

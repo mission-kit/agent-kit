@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "starter",
+  "title": "Starter",
+  "description": "First skills for a new repository.",
+  "version": "0.1.0",
+  "members": [
+    {
+      "kind": "skill",
+      "id": "beta",
+      "source": "registry/skills/core/beta"
+    }
+  ]
+}

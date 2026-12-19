@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "skills": {
+    "core": [
+      {
+        "id": "beta",
+        "title": "Beta",
+        "description": "Write Postgres migrations.",
+        "path": "registry/skills/core/beta",
+        "version": "0.1.0",
+        "category": "data"
+      }
+    ]
+  }
+}

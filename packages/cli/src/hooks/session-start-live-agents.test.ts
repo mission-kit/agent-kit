@@ -51,6 +51,7 @@ function roster(overrides: Partial<LiveRoster> = {}): LiveRoster {
     handoff: { plan: null, queueStatus: null },
     rows: [],
     worktrees: [],
+    claims: [],
     transcripts: [],
     notes: [],
     ...overrides,
@@ -104,6 +105,37 @@ describe("formatLiveAgentsSection", () => {
     expect(text).toContain("Queue lease: free.");
     expect(text).toContain("4242");
     expect(text).toContain("Check in with `agent-kit queue lease` before each Ask");
+  });
+
+  it("prints one line for path claims other live sessions hold, even when no other row is live", () => {
+    const claim = (path: string, pid: number, extra: object = {}) => ({
+      path,
+      pid,
+      sessionId: null,
+      role: "claude chat",
+      updatedAt: "2026-11-16T20:59:00Z",
+      ageSeconds: 60,
+      state: "live" as const,
+      reason: null,
+      self: false,
+      ...extra,
+    });
+    expect(
+      formatLiveAgentsSection(
+        roster({
+          claims: [
+            claim("mine", 1, { self: true }),
+            claim("old", 2, { state: "stale", reason: "owner pid 2 is gone" }),
+          ],
+        }),
+      ),
+    ).toBeNull();
+    const text = formatLiveAgentsSection(
+      roster({ claims: [claim("packages/cli/src", 4242), claim("docs", 4343, { role: null })] }),
+    ) as string;
+    expect(text).toContain(
+      "Path claims held by other live sessions: packages/cli/src (pid 4242 claude chat), docs (pid 4343). Claim before editing (`agent-kit claim <path...>`); an overlapping claim is refused.",
+    );
   });
 
   it("stays inside its row and size budget", () => {

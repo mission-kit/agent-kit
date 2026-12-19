@@ -106,6 +106,7 @@ The minimum structural set every install ships with:
 | `docs-professional-standard.mdc` | Inheritable product docs |
 | `memory-loop.mdc` | CHECK → ACT → WRITE learnings |
 | `git-secrets-safety.mdc` | Never commit without `.gitignore` + secrets checklist (also a cybersec pack member) |
+| `config-secret-hygiene.mdc` | Requestable: scrubbed backups, keyring over plaintext, field-by-field reads when editing tool configs |
 
 ### Commands
 

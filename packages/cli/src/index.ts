@@ -55,6 +55,8 @@ const main = defineCommand({
     "run-plan": () => import("./commands/run-plan.js").then((m) => m.runPlanCommand),
     "run-plan-all": () => import("./commands/run.js").then((m) => m.runPlanAllCommand),
     queue: () => import("./commands/queue.js").then((m) => m.queueCommand),
+    claim: () => import("./commands/claim.js").then((m) => m.claimCommand),
+    worktree: () => import("./commands/worktree.js").then((m) => m.worktreeCommand),
     promote: () => import("./commands/promote.js").then((m) => m.promoteCommand),
     countdown: () => import("./commands/countdown.js").then((m) => m.countdownCommand),
     "ground-control": () =>

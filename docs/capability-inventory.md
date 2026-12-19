@@ -64,6 +64,9 @@ Factory-only counting policy: inventories that describe the **consumer/L0** surf
 - `hitl-ask-questions.mdc` - Human-in-the-loop confirmations via Ask questions tool
 - `git-secrets-safety.mdc` - Git commit safety with secrets validation
 
+### Core rules (requestable)
+- `config-secret-hygiene.mdc` - Secret hygiene for tool-config edits: keyring over plaintext, scrubbed backups, placeholder-only block clones, field-by-field reads
+
 ### Stack rules (requestable)
 - `cursor-skills-clickup.mdc` - ClickUp integration conventions
 - `cursor-skills-n8n.mdc` - n8n workflow editing patterns

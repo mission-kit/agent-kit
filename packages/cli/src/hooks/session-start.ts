@@ -859,10 +859,28 @@ export const LIVE_AGENTS_SECTION_MAX_ROWS = 5;
 export const LIVE_AGENTS_SECTION_MAX_WORKTREES = 3;
 export const LIVE_AGENTS_SECTION_MAX_CHARS = 2_000;
 
+export const LIVE_AGENTS_SECTION_MAX_CLAIMS = 4;
+
+/** One line naming the live path claims other sessions hold here, or null. */
+export function formatOtherClaimsLine(roster: LiveRoster): string | null {
+  const claims = (roster.claims ?? []).filter((c) => c.state === "live" && !c.self && c.path);
+  if (claims.length === 0) return null;
+  const shown = claims
+    .slice(0, LIVE_AGENTS_SECTION_MAX_CLAIMS)
+    .map((c) => `${c.path} (pid ${c.pid}${c.role ? ` ${c.role}` : ""})`)
+    .join(", ");
+  const more =
+    claims.length > LIVE_AGENTS_SECTION_MAX_CLAIMS
+      ? ` +${claims.length - LIVE_AGENTS_SECTION_MAX_CLAIMS} more`
+      : "";
+  return `Path claims held by other live sessions: ${shown}${more}. Claim before editing (\`agent-kit claim <path...>\`); an overlapping claim is refused.`;
+}
+
 export function formatLiveAgentsSection(roster: LiveRoster): string | null {
   const others = roster.rows.filter((r) => !r.self && r.kind !== "audit");
   const held = roster.lease.kind === "held";
-  if (!held && others.length === 0) return null;
+  const claimsLine = formatOtherClaimsLine(roster);
+  if (!held && others.length === 0 && !claimsLine) return null;
   const lines = ["## Other live agents in this workspace", "", formatRosterLease(roster)];
   for (const row of others.slice(0, LIVE_AGENTS_SECTION_MAX_ROWS)) {
     lines.push(formatRosterRow(row, roster.root));
@@ -884,6 +902,7 @@ export function formatLiveAgentsSection(roster: LiveRoster): string | null {
         : "";
     lines.push(`Worktrees in use by a live process (never reuse them): ${shown}${more}`);
   }
+  if (claimsLine) lines.push(claimsLine);
   lines.push(
     "",
     held

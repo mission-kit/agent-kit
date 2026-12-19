@@ -23,6 +23,12 @@ The factory's bare-metal bootstrap script (not shipped in the public repository)
 
 The page requests the public GitHub star count for `mission-kit/agent-kit`. Opening the demo loads a YouTube embed.
 
+## MCP server
+
+The remote MCP server at <https://mcp.missionkit.io/mcp> (source in [`mcp/`](mcp/)) needs no account. Its tools read the bundled public skills and packs and format the text sent in the request. The server has no database: the application uses the text of a request to build the response and does not store it, log it, or send it to a third party. It sets no cookies and has no analytics.
+
+The endpoint runs on a third-party web host behind its CDN. The host and the CDN keep their own access logs under their own policies; this project does not configure or read them.
+
 ## License
 
 The software is Apache-2.0, as is, with no warranty. See [LICENSE](LICENSE).

@@ -10,6 +10,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.33.0] - 2026-12-19
+
+### Added
+
+- Claim takeovers are recorded: taking over a claim from a gone or silent owner appends who took which path from which owner, why and when to `.cursor/context/claims/takeovers.ndjson`, and `agent-kit claim --list` shows the recent ones. `agent-kit sessions --live` shows the plan and to-do of a headless worker (from its `agent-kit` parent, its `agent-kit worktree new` worktree or its `<plan>:<to-do>` claim tag) instead of none.
+- `agent-kit worktree new --plan <id> [--todo <id>]` creates a worker worktree named after the plan and to-do on its own branch (from `origin/staging` when it exists), records the owning session, and never lands in an existing path: one a live process or a live owner holds is named in a `Skipped` line and the next free name is used. `/run-plan` and `/run-plan-all` workers use it instead of picking a path by hand.
+- HANDOFF write lock: `agent-kit handoff` (regenerate and `--prune`) holds a claim on `.cursor/HANDOFF.md` for its whole read-modify-write and exits 1 naming the holder when another live session keeps it past 30 s; `agent-kit claim --wait <seconds>` waits for a held path instead of failing at once. `/continue-plan`, `/backlog-add`, `/handoff`, `/run-plan` and `/run-plan-all` wrap each HANDOFF edit in the same lock, so a second session that follows them waits instead of overwriting the first one's edit.
+- Path claims are visible: `agent-kit sessions --live` lists every `agent-kit claim` in the checkout (owner pid, role, session, age, live or stale; `claims[]` in `--json`), and the session-start block prints one line when another live session holds claims here. The `/run-plan` tick contract and `/run-plan-all` workers claim the paths they will write before editing (tagged `--session <plan>:<to-do>`), stop on `Claim held:`, and release those paths when the to-do ends.
+- `agent-kit claim <path...>` lets parallel sessions in one checkout claim the files and directories they are about to change. A path that overlaps a live claim of another session exits 1 and names the holder (pid, session, last update); a claim whose owner session has exited, or that stayed silent for 5 minutes, is taken over by the next claim. `--release` frees claims, `--list` (with `--json`) shows every claim and its state. Claims live in the gitignored `.cursor/context/claims/`. The check only stops sessions that call it.
+- Remote MCP server source under `mcp/`: the server at `https://mcp.missionkit.io/mcp` (four read-only tools, no sign-in) now lives in the repository as a workspace package with tests. The two formatting tools are named `draft_plan_file` and `draft_handoff_file` (they return text and write nothing; formerly `create_plan_file` and `create_handoff_file`), every tool declares an output schema, `GET` and `DELETE` on `/mcp` answer 405 instead of holding the connection open, cross-origin requests are answered, and request bodies over 256 KB are refused. `PRIVACY.md` has an MCP server section.
+- New core rule `config-secret-hygiene.mdc`, applied on request when a session backs up, edits, clones or reads a tool config that can hold credentials: keyring over plaintext, scrub secrets before writing a backup, clone host or profile blocks with placeholders only, and read credential-bearing files field by field instead of printing the whole file.
+
 ## [6.32.2] - 2026-12-19
 
 ### Fixed

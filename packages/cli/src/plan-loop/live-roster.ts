@@ -5,8 +5,10 @@
  *
  * Read-only and composed from existing sources only: the queue lease
  * (`inspectQueueLease`), workspace agent processes (`ps` plus `/proc/<pid>/cwd`),
- * `git worktree list`, Claude transcripts by modification time and detached
- * `agent-kit-audit-*` PTY sessions. No new file, store or event type.
+ * `git worktree list`, Claude transcripts by modification time, detached
+ * `agent-kit-audit-*` PTY sessions and the `agent-kit claim` path claims of
+ * this checkout (`.cursor/context/claims/`, read only). No new file, store or
+ * event type.
  *
  * Every source fails open: a missing `/proc`, `ps`, `git`, `tmux` or `screen`
  * adds a note, never an error. Rows carry derived fields only (kind, role,
@@ -20,7 +22,9 @@ import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from "n
 import path from "node:path";
 import { claudeProjectDir } from "../../../../dashboard/lib/chat-sessions.mjs";
 import { HANDOFF_REL } from "../utils/kit-paths.js";
+import { type ClaimEntry, readClaims } from "./path-claims.js";
 import { inspectQueueLease, type QueueLease, type QueueLeaseVerdict } from "./queue-lease.js";
+import { WORKTREES_RELDIR } from "./worker-worktree.js";
 
 /** Ceiling for each shell-out (`ps`, `git worktree list`). */
 export const LIVE_ROSTER_COMMAND_TIMEOUT_MS = 2_000;
@@ -62,6 +66,22 @@ export interface LiveRosterWorktree {
   self: boolean;
 }
 
+/** One `agent-kit claim` path claim of this checkout. */
+export interface LiveRosterClaim {
+  /** Workspace-relative path; null when the owner file is unreadable. */
+  path: string | null;
+  pid: number | null;
+  sessionId: string | null;
+  /** Role of the roster row with the same pid, when one is live here. */
+  role: string | null;
+  updatedAt: string | null;
+  ageSeconds: number | null;
+  state: "live" | "stale";
+  reason: string | null;
+  /** Owned by the caller's own process chain. */
+  self: boolean;
+}
+
 export interface LiveRosterTranscript {
   id: string;
   modified: string;
@@ -77,6 +97,8 @@ export interface LiveRoster {
   handoff: { plan: string | null; queueStatus: string | null };
   rows: LiveRosterRow[];
   worktrees: LiveRosterWorktree[];
+  /** `agent-kit claim` path claims of this checkout (live and stale). */
+  claims: LiveRosterClaim[];
   /** Recently written Claude transcripts for this folder: a hint, not proof of liveness. */
   transcripts: LiveRosterTranscript[];
   notes: string[];
@@ -114,6 +136,10 @@ export interface LiveRosterInput {
   handoffText: string | null;
   transcripts: Array<{ id: string; modifiedMs: number }> | null;
   audit: AuditSessionLike[] | null;
+  /** Path claims of this checkout (`readClaims`); `null` when unreadable, absent = none. */
+  claims?: ClaimEntry[] | null;
+  /** `agent-kit worktree new` registry rows (path, plan, to-do) of this checkout. */
+  worktreeRecords?: Array<{ path: string; plan: string; todo: string | null }> | null;
   /** True when `dir` (strictly inside root) is the top of another git repository. */
   isNestedRepo?: (dir: string) => boolean;
   notes?: string[];
@@ -477,6 +503,26 @@ export function composeLiveRoster(input: LiveRosterInput): LiveRoster {
       ageSeconds: Math.max(0, Math.floor((input.now - t.modifiedMs) / 1000)),
     }));
 
+  if (input.claims === null) notes.push("path claims unreadable");
+  const claims: LiveRosterClaim[] = (input.claims ?? []).map((e) => {
+    const pid = e.record?.pid ?? null;
+    return {
+      path: e.record?.path ?? null,
+      pid,
+      sessionId: e.record?.sessionId ?? null,
+      role: pid === null ? null : (rows.find((r) => r.pid === pid)?.role ?? null),
+      updatedAt: e.record ? new Date(e.record.updatedAt).toISOString() : null,
+      ageSeconds: e.record
+        ? Math.max(0, Math.floor((input.now - e.record.updatedAt) / 1000))
+        : null,
+      state: e.state.kind,
+      reason: e.state.kind === "stale" ? e.state.reason : null,
+      self: pid !== null && selfChain.has(pid),
+    };
+  });
+
+  inferRowPlans(rows, claims, input.worktreeRecords ?? []);
+
   return {
     version: 1,
     root,
@@ -485,6 +531,7 @@ export function composeLiveRoster(input: LiveRosterInput): LiveRoster {
     handoff: readHandoffSummary(input.handoffText),
     rows,
     worktrees: worktreeRows,
+    claims,
     transcripts,
     notes,
   };
@@ -552,6 +599,35 @@ export function listTranscriptTimes(
   return out;
 }
 
+/** `agent-kit worktree new` registry rows; empty when absent or unreadable. */
+function readWorktreeRecords(
+  root: string,
+): Array<{ path: string; plan: string; todo: string | null }> {
+  const dir = path.join(root, WORKTREES_RELDIR);
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((n) => n.endsWith(".json"));
+  } catch {
+    return [];
+  }
+  const out: Array<{ path: string; plan: string; todo: string | null }> = [];
+  for (const name of names) {
+    try {
+      const r = JSON.parse(readFileSync(path.join(dir, name), "utf8")) as {
+        path?: unknown;
+        plan?: unknown;
+        todo?: unknown;
+      };
+      if (typeof r.path === "string" && typeof r.plan === "string") {
+        out.push({ path: r.path, plan: r.plan, todo: typeof r.todo === "string" ? r.todo : null });
+      }
+    } catch {
+      // Half-written or foreign file: skipped.
+    }
+  }
+  return out;
+}
+
 export interface CollectLiveRosterDeps {
   now?: () => number;
   selfPid?: number;
@@ -570,11 +646,13 @@ export async function collectLiveRoster(
   const root = path.resolve(rootDir);
   const timeout = deps.timeoutMs ?? LIVE_ROSTER_COMMAND_TIMEOUT_MS;
   const notes: string[] = [];
-  const [psText, porcelain, audit] = await Promise.all([
+  const [psText, porcelain, audit, claims] = await Promise.all([
     runBounded("ps", ["-axo", "pid=,ppid=,etime=,args="], root, timeout),
     runBounded("git", ["worktree", "list", "--porcelain"], root, timeout),
     (deps.listAudit ?? (async () => [] as AuditSessionLike[]))().catch(() => null),
+    readClaims(root).catch(() => null),
   ]);
+  const worktreeRecords = readWorktreeRecords(root);
   let lease: QueueLeaseVerdict;
   try {
     lease = deps.lease ?? inspectQueueLease(root);
@@ -606,6 +684,8 @@ export async function collectLiveRoster(
     handoffText,
     transcripts,
     audit,
+    claims,
+    worktreeRecords,
     isNestedRepo: (dir) => existsSync(path.join(dir, ".git")),
     notes,
   });
@@ -652,6 +732,81 @@ export function formatRosterRow(row: LiveRosterRow, root: string): string {
   return `  ${bits.join("  ")}${extra.length ? `  (${extra.join(", ")})` : ""}`;
 }
 
+/** `<plan>:<to-do>` claim session tag (the tick contract's `--session`), or null. */
+export function parseClaimSessionTag(
+  tag: string | null,
+): { plan: string; todo: string | null } | null {
+  if (!tag) return null;
+  const m = /^([^:\s]+):([^:\s]*)$/.exec(tag.trim());
+  if (!m) return null;
+  return { plan: m[1] as string, todo: m[2] ? (m[2] as string) : null };
+}
+
+/**
+ * Plan and to-do for rows whose command line names none (a headless
+ * `claude -p` worker, a chat running a tick): from the parent agent-kit row,
+ * then the `agent-kit worktree new` record of the row's worktree, then the
+ * `<plan>:<to-do>` session tag of that pid's claims (only when one tag).
+ */
+function inferRowPlans(
+  rows: LiveRosterRow[],
+  claims: LiveRosterClaim[],
+  records: Array<{ path: string; plan: string; todo: string | null }>,
+): void {
+  const byPid = new Map(rows.filter((r) => r.pid !== null).map((r) => [r.pid as number, r]));
+  const fromParent = (row: LiveRosterRow) => {
+    for (let p = row.parentPid, guard = 0; p !== null && guard < 16; guard++) {
+      const parent = byPid.get(p);
+      if (!parent) return;
+      if (parent.plan) {
+        row.plan = parent.plan;
+        row.todo = row.todo ?? parent.todo;
+        return;
+      }
+      p = parent.parentPid;
+    }
+  };
+  for (const row of rows) {
+    if (row.plan || row.kind === "audit") continue;
+    fromParent(row);
+    if (row.plan) continue;
+    const record = row.worktree
+      ? records.find((r) => path.resolve(r.path) === path.resolve(row.worktree as string))
+      : undefined;
+    if (record) {
+      row.plan = record.plan;
+      row.todo = row.todo ?? record.todo;
+      continue;
+    }
+    const tags = new Set(
+      claims
+        .filter((c) => c.pid === row.pid && c.state === "live")
+        .map((c) => c.sessionId)
+        .filter((t): t is string => parseClaimSessionTag(t) !== null),
+    );
+    if (tags.size === 1) {
+      const tag = parseClaimSessionTag([...tags][0] as string);
+      if (tag) {
+        row.plan = tag.plan;
+        row.todo = row.todo ?? tag.todo;
+      }
+    }
+  }
+}
+
+/** One claim line: path, owner, age, state. */
+export function formatRosterClaim(claim: LiveRosterClaim): string {
+  const owner =
+    claim.pid === null
+      ? "unreadable owner file"
+      : `pid ${claim.pid}${claim.role ? ` ${claim.role}` : ""}${claim.sessionId ? `, session ${claim.sessionId}` : ""}`;
+  const extra: string[] = [];
+  if (claim.ageSeconds !== null) extra.push(`updated ${formatRosterAge(claim.ageSeconds)} ago`);
+  if (claim.state === "stale") extra.push(`stale: ${claim.reason}`);
+  if (claim.self) extra.push("this session");
+  return `  ${claim.path ?? "?"}  ${owner}${extra.length ? `  (${extra.join(", ")})` : ""}`;
+}
+
 /** Human text for `agent-kit sessions --live`. */
 export function renderLiveRoster(roster: LiveRoster): string {
   const lines = [
@@ -667,6 +822,13 @@ export function renderLiveRoster(roster: LiveRoster): string {
         `  ${w.path}${w.branch ? ` [${w.branch}]` : ""}  pids ${w.pids.join(", ")}${w.self ? "  (this session)" : ""}`,
       );
     }
+  }
+  if (roster.claims.length > 0) {
+    lines.push(
+      "",
+      "Path claims in this checkout (agent-kit claim; overlapping paths are refused):",
+    );
+    for (const c of roster.claims) lines.push(formatRosterClaim(c));
   }
   if (roster.transcripts.length > 0) {
     lines.push(

@@ -190,6 +190,8 @@ describe("renderGroupedRootHelp", () => {
       "run-plan",
       "run-plan-all",
       "queue",
+      "claim",
+      "worktree",
       "promote",
       "countdown",
       "ground-control",

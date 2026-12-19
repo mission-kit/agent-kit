@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.missionkit/mission-kit",
+  "title": "Mission Kit",
+  "description": "Skills, plan files and HANDOFF notes for your coding agent. Read-only, no sign-in.",
+  "repository": {
+    "url": "https://github.com/mission-kit/agent-kit",
+    "source": "github",
+    "subfolder": "mcp"
+  },
+  "websiteUrl": "https://missionkit.io",
+  "version": "6.33.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.missionkit.io/mcp"
+    }
+  ]
+}

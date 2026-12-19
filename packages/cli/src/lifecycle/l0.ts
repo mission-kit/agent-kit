@@ -101,6 +101,10 @@ export const L0_ARTIFACTS: readonly L0Artifact[] = [
     source: "registry/rules/git-secrets-safety.mdc",
     target: ".cursor/rules/git-secrets-safety.mdc",
   },
+  {
+    source: ".cursor/rules/config-secret-hygiene.mdc",
+    target: ".cursor/rules/config-secret-hygiene.mdc",
+  },
   // Commands
   {
     source: ".cursor/commands/start-project.md",
