@@ -4,7 +4,7 @@ The source of truth for the Mission Kit Discord server: categories, channels, ro
 
 Related: [channel map](../comms-channel-map.md), [presence](../comms-presence.md), [publish pipeline](../comms-publish-pipeline.md), [Code of Conduct](../../.github/CODE_OF_CONDUCT.md), [support](../../.github/SUPPORT.md), [names and logo](../../TRADEMARKS.md).
 
-Names follow ADR `2026-11-21_community-presence-discord-and-release-mirror` as amended on 2026-11-21: the desktop app is Outpost (renamed from Colony). Links in the rules and pins (Code of Conduct, Support, Contributing, the public repository) point at `mission-kit/agent-kit`: the public repositories moved from the `agent-kit-startup` account to the `mission-kit` organization on 2026-12-13 and keep those names. The next provisioning run converges pins posted with the old URLs.
+Names follow ADR `2026-11-21_community-presence-discord-and-release-mirror` as amended on 2026-11-21, with the product names of ADR `2026-11-26_missionkit-rename-cli-outpost-org` Amend 2026-12-17: the desktop app is Colony IDE. Channel and role keys (`outpost`) are unchanged identifiers. Links in the rules and pins (Code of Conduct, Support, Contributing, the public repository) point at `mission-kit/agent-kit`: the public repositories moved from the `agent-kit-startup` account to the `mission-kit` organization on 2026-12-13 and keep those names. The next provisioning run converges pins posted with the old URLs.
 
 ## Principles
 
@@ -26,7 +26,7 @@ Names follow ADR `2026-11-21_community-presence-discord-and-release-mirror` as a
 | Help | `#support` | forum | Everyone | Quick help with tags; points to Discussions and Issues |
 | Products | `#cli` | text | Everyone | Agent Kit CLI, slash commands, plans |
 | Products | `#mission-control` | text | Everyone | The Mission Control dashboard |
-| Products | `#outpost` | text | Everyone | The Outpost desktop app |
+| Products | `#outpost` | text | Everyone | The Colony IDE desktop app |
 | Community | `#show-and-tell` | text | Everyone | What you built with Mission Kit |
 | Community | `#contributors` | text | Everyone | Working on the kit: PRs, skills, docs |
 | Community | `#pt-br` | text | Everyone | Conversa em português |
@@ -41,7 +41,7 @@ Names follow ADR `2026-11-21_community-presence-discord-and-release-mirror` as a
 | Maintainer | By the operator | Manages channels, messages and members; posts in read-only channels |
 | Moderator | By a maintainer | Manages messages and threads, times members out; no server settings |
 | Contributor | By a maintainer, after a merged contribution | Display only, no extra permissions |
-| CLI, Mission Control, Outpost | Self-assigned in onboarding | Interest roles; no extra permissions |
+| CLI, Mission Control, Colony IDE | Self-assigned in onboarding | Interest roles; no extra permissions |
 | pt-br | Self-assigned in onboarding | Interest role; no extra permissions |
 | Release pings | Self-assigned in onboarding | Opt-in to mentions in `#releases`; only maintainers and the bot may mention it |
 | Mission Kit Bot | The bot's managed role | Least privilege for provisioning and the release feed (below) |
@@ -54,7 +54,7 @@ The operator creates the application in the Discord Developer Portal (to-do `c3-
 
 ## Onboarding
 
-1. **What are you here for?** (multiple choice) CLI and plans -> role CLI, `#cli`; Mission Control -> role Mission Control, `#mission-control`; Outpost -> role Outpost, `#outpost`; Contributing -> `#contributors`.
+1. **What are you here for?** (multiple choice) CLI and plans -> role CLI, `#cli`; Mission Control -> role Mission Control, `#mission-control`; Colony IDE -> role Colony IDE, `#outpost`; Contributing -> `#contributors`.
 2. **Language** (single choice) English -> no role; Português -> role pt-br, `#pt-br`.
 3. **Release pings** (single choice) Yes -> role Release pings; No -> no role.
 
@@ -136,7 +136,7 @@ The provisioning script reads only the JSON between the two markers. Keys are st
   "version": 1,
   "server": {
     "name": "Mission Kit",
-    "description": "Chat and quick help for Mission Kit: the Agent Kit CLI, Mission Control and Outpost.",
+    "description": "Chat and quick help for Mission Kit: Colony IDE, the Agent Kit CLI and its Mission Control dashboard.",
     "preferredLocale": "en-US",
     "verificationLevel": "medium",
     "explicitContentFilter": "all_members",
@@ -155,7 +155,7 @@ The provisioning script reads only the JSON between the two markers. Keys are st
     { "key": "contributor", "name": "Contributor", "color": "#F2A93B", "hoist": false, "mentionable": false, "permissions": [] },
     { "key": "cli", "name": "CLI", "color": null, "hoist": false, "mentionable": false, "permissions": [] },
     { "key": "mission-control", "name": "Mission Control", "color": null, "hoist": false, "mentionable": false, "permissions": [] },
-    { "key": "outpost", "name": "Outpost", "color": null, "hoist": false, "mentionable": false, "permissions": [] },
+    { "key": "outpost", "name": "Colony IDE", "color": null, "hoist": false, "mentionable": false, "permissions": [] },
     { "key": "pt-br", "name": "pt-br", "color": null, "hoist": false, "mentionable": false, "permissions": [] },
     { "key": "release-pings", "name": "Release pings", "color": null, "hoist": false, "mentionable": false, "permissions": [] }
   ],
@@ -183,7 +183,7 @@ The provisioning script reads only the JSON between the two markers. Keys are st
       "channels": [
         { "key": "cli", "name": "cli", "type": "text", "topic": "Agent Kit CLI, slash commands and plans." },
         { "key": "mission-control", "name": "mission-control", "type": "text", "topic": "The Mission Control dashboard." },
-        { "key": "outpost", "name": "outpost", "type": "text", "topic": "The Outpost desktop app." }
+        { "key": "outpost", "name": "outpost", "type": "text", "topic": "The Colony IDE desktop app." }
       ]
     },
     {
@@ -215,7 +215,7 @@ The provisioning script reads only the JSON between the two markers. Keys are st
       { "key": "interest", "title": "What are you here for?", "singleSelect": false, "options": [
         { "title": "CLI and plans", "roles": ["cli"], "channels": ["cli"] },
         { "title": "Mission Control", "roles": ["mission-control"], "channels": ["mission-control"] },
-        { "title": "Outpost", "roles": ["outpost"], "channels": ["outpost"] },
+        { "title": "Colony IDE", "roles": ["outpost"], "channels": ["outpost"] },
         { "title": "Contributing", "roles": [], "channels": ["contributors"] }
       ] },
       { "key": "language", "title": "Language", "singleSelect": true, "options": [

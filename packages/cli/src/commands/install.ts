@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import path from "node:path";
 import { defineCommand } from "citty";
 import { bold, cyan, green, options as koloristOptions } from "kolorist";
@@ -91,13 +92,22 @@ export interface InstallResult {
   claudeAdapterHint?: string;
 }
 
-export function nextStepAfterInstall(pendingActions: number): string {
-  return pendingActions > 0
-    ? "Next: run /agent-kit-onboard in Cursor to resolve the first pending action."
-    : "Next: run /start-project in Cursor when you have a deliverable.";
+export interface NextStepOptions {
+  /** `install --claude`: the next slash command runs in Claude Code, not Cursor. */
+  claude?: boolean;
 }
 
-function printReadinessNarrative(result: InstallResult): void {
+export function nextStepAfterInstall(
+  pendingActions: number,
+  options: NextStepOptions = {},
+): string {
+  const ide = options.claude ? "Claude Code" : "Cursor";
+  return pendingActions > 0
+    ? `Next: run /agent-kit-onboard in ${ide} to resolve the first pending action.`
+    : `Next: run /start-project in ${ide} when you have a deliverable.`;
+}
+
+function printReadinessNarrative(result: InstallResult, options: NextStepOptions): void {
   const { summary, pendingActions } = result.readiness;
   const fixed = result.safeChanges.filter((change) => change.status === "applied").length;
   console.log("\nRepository readiness");
@@ -106,7 +116,7 @@ function printReadinessNarrative(result: InstallResult): void {
   );
   console.log(`  safe fixes applied: ${fixed}`);
   console.log(`  pending actions: ${pendingActions.length}`);
-  console.log(nextStepAfterInstall(pendingActions.length));
+  console.log(nextStepAfterInstall(pendingActions.length, options));
 }
 
 export interface InstallEpilogueOptions {
@@ -194,12 +204,56 @@ export function printInstallEpilogue(
   print(color ? paint(cyan, divider) : divider);
 }
 
-async function printPostInstallSummary(result: InstallResult): Promise<void> {
-  printReadinessNarrative(result);
+async function defaultFileExists(p: string): Promise<boolean> {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface HooksCliLineOptions {
+  runtimeVersion?: string;
+  /** Injectable for tests; defaults to fs access. */
+  existsImpl?: (p: string) => Promise<boolean>;
+}
+
+/**
+ * One line when the installed hooks cannot resolve a CLI, else null. The hook
+ * resolver (`.cursor/hooks/agent/resolve-agent-kit.sh`) looks for
+ * `node_modules/.bin/agent-kit`, `packages/cli/dist/index.js`, then `agent-kit`
+ * on PATH. With none of them (an npx-only run) the Claude Code SessionStart
+ * and Bash guard hooks, and the Cursor hooks, fail open and do no work.
+ */
+export async function hooksNeedGlobalCliLine(
+  env: EnvironmentReport,
+  projectRoot: string,
+  options: HooksCliLineOptions = {},
+): Promise<string | null> {
+  if (env.binOnPath) return null;
+  const exists = options.existsImpl ?? defaultFileExists;
+  for (const rel of [
+    path.join("node_modules", ".bin", "agent-kit"),
+    path.join("packages", "cli", "dist", "index.js"),
+  ]) {
+    if (await exists(path.join(projectRoot, rel)).catch(() => false)) return null;
+  }
+  const spec = pinnedCliSpec(options.runtimeVersion ?? KIT_VERSION);
+  return `Hooks need a global CLI: without \`agent-kit\` on PATH they fail open (no session context, no shell guard). Install it: npm i -g ${spec}`;
+}
+
+async function printPostInstallSummary(
+  result: InstallResult,
+  options: NextStepOptions,
+): Promise<void> {
+  printReadinessNarrative(result, options);
   const env = await assessEnvironment();
   const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION, env });
   for (const line of sync.lines) console.log(line);
   printInstallEpilogue(sync.env, { runtimeVersion: KIT_VERSION });
+  const hooksLine = await hooksNeedGlobalCliLine(sync.env, result.projectRoot);
+  if (hooksLine) logger.warn(hooksLine);
 }
 
 export async function performInstall(options: InstallOptions): Promise<InstallResult> {
@@ -417,7 +471,7 @@ export const installCommand = defineCommand({
       logApplyStats(result.stats);
       logger.success(`Manifest written: ${result.manifestPath}`);
       logger.success("Readiness snapshot written: .cursor/context/readiness.json");
-      await printPostInstallSummary(result);
+      await printPostInstallSummary(result, { claude: args.claude });
       if (result.claudeSessionStartInstructions) {
         logger.warn("Could not merge the Claude Code SessionStart hook automatically:");
         console.log(`\n${result.claudeSessionStartInstructions}\n`);

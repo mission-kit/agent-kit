@@ -201,6 +201,22 @@ describe("assessNodeManager", () => {
   });
 });
 
+describe("assessGlobalCli: npx run", () => {
+  it("reports an npx run, not a missing or cached global CLI", () => {
+    const result = assessGlobalCli({
+      binPath: null,
+      binVersion: null,
+      latestChecked: true,
+      latest: null,
+      homeDir: HOME,
+      npxRun: true,
+    });
+    expect(result.severity).toBe("info");
+    expect(result.detail).toContain("this run is npx from the npm cache");
+    expect(result.detail).not.toContain("_npx");
+  });
+});
+
 describe("assessGlobalCli", () => {
   const base = {
     binPath: `${HOME}/.npm-global/bin/agent-kit`,

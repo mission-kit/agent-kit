@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { KIT_VERSION, pinnedCliSpec } from "../lifecycle/version.js";
 import type { EnvironmentReport } from "../readiness/env-checks.js";
 import { RootRefusedError } from "../utils/terminal.js";
-import { installCommand, nextStepAfterInstall, printInstallEpilogue } from "./install.js";
+import {
+  hooksNeedGlobalCliLine,
+  installCommand,
+  nextStepAfterInstall,
+  printInstallEpilogue,
+} from "./install.js";
 
 function makeEnvReport(overrides: Partial<EnvironmentReport> = {}): EnvironmentReport {
   return {
@@ -53,6 +58,89 @@ describe("post-install next-step copy", () => {
     // `agent-kit` on PATH, so the success banner must not imply one.
     for (const copy of [nextStepAfterInstall(0), nextStepAfterInstall(1)]) {
       expect(copy).not.toMatch(/(^|[\s`"'])agent-kit\s/);
+    }
+  });
+});
+
+describe("post-install next step names the IDE that was installed for", () => {
+  it("names Cursor by default", () => {
+    expect(nextStepAfterInstall(3)).toContain("in Cursor");
+    expect(nextStepAfterInstall(0)).toContain("in Cursor");
+  });
+
+  it("names Claude Code for install --claude", () => {
+    for (const copy of [
+      nextStepAfterInstall(3, { claude: true }),
+      nextStepAfterInstall(0, { claude: true }),
+    ]) {
+      expect(copy).toContain("in Claude Code");
+      expect(copy).not.toContain("Cursor");
+    }
+  });
+});
+
+describe("hooksNeedGlobalCliLine", () => {
+  const root = "/work/repo";
+  const none = async () => false;
+
+  it("prints one line with the install command when no CLI resolves for the hooks", async () => {
+    const line = await hooksNeedGlobalCliLine(makeEnvReport({ npxRun: true }), root, {
+      runtimeVersion: "6.32.1",
+      existsImpl: none,
+    });
+    expect(line).not.toBeNull();
+    expect(line?.split("\n")).toHaveLength(1);
+    expect(line).toContain("Hooks need a global CLI");
+    expect(line).toContain(`npm i -g ${pinnedCliSpec("6.32.1")}`);
+  });
+
+  it("is silent when agent-kit is on PATH", async () => {
+    const env = makeEnvReport({
+      binOnPath: true,
+      binPath: "/usr/local/bin/agent-kit",
+      binVersion: "6.32.1",
+    });
+    expect(await hooksNeedGlobalCliLine(env, root, { existsImpl: none })).toBeNull();
+  });
+
+  it("is silent when the project has its own CLI the hooks resolve first", async () => {
+    for (const rel of ["node_modules/.bin/agent-kit", "packages/cli/dist/index.js"]) {
+      const existsImpl = async (p: string) => p.replace(/\\/g, "/").endsWith(rel);
+      expect(await hooksNeedGlobalCliLine(makeEnvReport(), root, { existsImpl })).toBeNull();
+    }
+  });
+});
+
+describe("printInstallEpilogue after an npx run", () => {
+  it("does not call npx's cache .bin a PATH agent-kit", async () => {
+    if (process.platform === "win32") return;
+    const { mkdtemp, mkdir, writeFile, chmod, rm } = await import("node:fs/promises");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { assessEnvironment } = await import("../readiness/env-checks.js");
+    const tmp = await mkdtemp(path.join(os.tmpdir(), "agent-kit-install-npx-"));
+    try {
+      const npxBin = path.join(tmp, "_npx", "0a81", "node_modules", ".bin");
+      await mkdir(npxBin, { recursive: true });
+      await writeFile(path.join(npxBin, "agent-kit"), "#!/bin/sh\n");
+      await chmod(path.join(npxBin, "agent-kit"), 0o755);
+      const env = await assessEnvironment({
+        env: { PATH: npxBin },
+        platform: "linux",
+        homeDir: tmp,
+        execPath: path.join(tmp, "bin", "node"),
+        readFileImpl: async () => {
+          throw new Error("absent");
+        },
+        invocation: { argv1: path.join(npxBin, "missionkit") },
+      });
+      const lines: string[] = [];
+      printInstallEpilogue(env, { color: false, print: (line) => lines.push(line) });
+      const printed = lines.join("\n");
+      expect(printed).not.toContain("Run it directly");
+      expect(printed).toContain("isn't on PATH yet");
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
     }
   });
 });

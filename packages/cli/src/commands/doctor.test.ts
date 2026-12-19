@@ -277,3 +277,20 @@ describe("doctor — .env guard", () => {
     expect(spy.mock.calls.map((c) => c.join(" ")).join("\n")).toContain("env file: ERROR");
   });
 });
+
+describe("printDoctorSummary: npx run", () => {
+  it("reports an npx run instead of the npx cache as the global CLI", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-npx-"));
+    const result = await runDoctor(root, {});
+    result.env = { ...result.env, binOnPath: false, binPath: null, binVersion: null, npxRun: true };
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      printDoctorSummary(result, root);
+      const text = spy.mock.calls.map((call) => call.join(" ")).join("\n");
+      expect(text).toContain("bin on PATH (agent-kit): not installed (this run is npx");
+      expect(text).not.toContain("_npx");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

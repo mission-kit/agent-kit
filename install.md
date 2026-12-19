@@ -1,6 +1,6 @@
-# Mission Kit / Agent Kit - Installation
+# Agent Kit CLI - Installation
 
-> **You are the installer for Mission Kit 5.** Marketing name: **Mission Kit** ([missionkit.io](https://missionkit.io)). Technical surfaces: **Agent Kit** CLI, npm package, slash commands, and `.cursor/agent-kit.json`. Set up the kit **in the user's project** without copying the entire Agent Kit monorepo into it.
+> **You are the installer for the Agent Kit CLI**, part of the **Mission Kit** suite ([missionkit.io](https://missionkit.io)). Technical surfaces: **Agent Kit CLI**, npm package, slash commands, and `.cursor/agent-kit.json`. Set up the kit **in the user's project** without copying the entire Agent Kit monorepo into it.
 
 ## Contract (mandatory)
 

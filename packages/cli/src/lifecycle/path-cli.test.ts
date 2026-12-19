@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentReport } from "../readiness/env-checks.js";
 import { npxPinned, pathCliStatus, syncPathCliToRuntime } from "./path-cli.js";
+
+vi.mock("../utils/terminal.js", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../utils/terminal.js")>();
+  return { ...mod, isNonInteractive: () => false };
+});
 
 function makeEnv(overrides: Partial<EnvironmentReport> = {}): EnvironmentReport {
   return {
@@ -140,5 +145,25 @@ describe("syncPathCliToRuntime", () => {
     });
     expect(result.lines.join("\n")).toContain("which -a agent-kit");
     expect(result.lines.join("\n")).toContain("not npm's global bin");
+  });
+});
+
+describe("syncPathCliToRuntime: npx run", () => {
+  const argv1 = process.argv[1] ?? "";
+  afterEach(() => {
+    process.argv[1] = argv1;
+  });
+
+  it("does not install globally by default when running from npx", async () => {
+    process.argv[1] = "/home/u/.npm/_npx/0a81/node_modules/@dadado/agent-kit-cli/dist/index.js";
+    const npmInstallImpl = vi.fn(async () => ({ ok: true }));
+    const result = await syncPathCliToRuntime({
+      runtimeVersion: "5.8.0",
+      npmInstallImpl,
+      env: makeEnv({ npxRun: true }),
+    });
+    expect(npmInstallImpl).not.toHaveBeenCalled();
+    expect(result.status).toBe("missing");
+    expect(result.upgraded).toBe(false);
   });
 });

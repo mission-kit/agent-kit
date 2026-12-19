@@ -159,18 +159,20 @@ Release and sync ops: [public-launch.md](public-launch.md), [npm-publish-checkli
 
 ## Mission Kit / Agent Kit / Mission Control naming
 
-Public marketing uses **Mission Kit** / **MissionKit** (missionkit.io hero, README first screen, consumer product-family prose). Install and runtime identifiers stay **Agent Kit** / `agent-kit`. **Mission Control** is the dashboard shell and tabs only. Blind find-replace either way breaks install truth, storefront positioning, or dashboard voice.
+**Mission Kit** is the suite. Its products, always listed in this order, are **Colony IDE** (`curl -fsSL https://colony.missionkit.io/install.sh | sh`, https://colony.missionkit.io/), **Agent Kit CLI** (`npx missionkit@latest install`, https://agent.missionkit.io/), **Mission Recipes** (https://github.com/mission-kit/night-shift, https://github.com/mission-kit/mini-runner, https://github.com/mission-kit/local-recipes) and **Oligarchy** (https://oligarchy.missionkit.io/). **Mission Control** is the Agent Kit CLI dashboard (`npx missionkit@latest dashboard`), not a product. Repo names, npm package names, the `missionkit` binary with its `agent-kit` alias and other identifiers keep their names. Blind find-replace either way breaks install truth, storefront positioning, or dashboard voice.
 
 | Surface | Prefer | Notes |
 |---------|--------|-------|
-| missionkit.io hero / SEO | Mission Kit | External design SoT; do not hand-edit `landing-missionkit/remote/` |
-| Root README storefront | Mission Kit framing | Keep install/CLI names as Agent Kit / `agent-kit` |
-| Consumer docs | Mission Kit for the product family; Agent Kit when naming the CLI or pack | One sentence can introduce both |
-| npm / CLI / npx | `@dadado/agent-kit-cli`, `agent-kit` | Never rename in docs alone |
+| missionkit.io hero / SEO | Mission Kit, then the four products in order | External design SoT; do not hand-edit `landing-missionkit/remote/` |
+| Root README storefront | Agent Kit CLI, part of the Mission Kit suite | Keep install/CLI names as Agent Kit / `agent-kit` |
+| Consumer docs | Mission Kit for the suite; Agent Kit CLI when naming the CLI or pack | One sentence can introduce both |
+| npm / CLI / npx | `@dadado/agent-kit-cli`, `missionkit` (alias `agent-kit`) | Never rename in docs alone |
 | Slash commands, `.cursor/agent-kit.json`, agent pack | Agent Kit identifiers | Literal command, file, and pack names |
 | Dashboard shell and tabs | Mission Control | Never use Mission Control as the product or CLI name |
 | License | Apache-2.0 (`LICENSE`, `NOTICE`) | Names and logo: `TRADEMARKS.md` |
 | Legacy `agent.startupkit.com.br`, `landing-agentkit/` | Historical / rollback-only | Qualify when linked |
+
+Retired display names fail `pnpm check:stale-refs` (rule `retired-display-name`) outside history. Source: ADR `2026-11-26_missionkit-rename-cli-outpost-org.md`, Amend 2026-12-17.
 
 Storefront README must not link private memory ADRs or dump dual-name legal essays. Private decision record (factory only): `2026-08-06_mission-kit-vs-agent-kit-naming.md` under `.cursor/memory/decisions/`. Public vs maintainer README split: `2026-08-02_public-vs-dev-readme-separation.md` in the same folder.
 

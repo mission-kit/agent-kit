@@ -10,6 +10,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.32.2] - 2026-12-19
+
+### Fixed
+
+- Running the CLI through `npx missionkit@latest` now prints commands that work once npx exits: `--help` names `missionkit`, hints such as the missing Claude Code adapters line print `npx missionkit@latest …` instead of `agent-kit …`, and `install` no longer reports npx's temporary copy as an `agent-kit` on PATH. `install --claude` names Claude Code, not Cursor, in its next step.
+- `install` says in one line when the Claude Code and Cursor hooks have no CLI to run (no `agent-kit` on PATH and none in the project) and prints the command that installs one. `doctor` reports an npx run as such instead of listing the npx cache as the global CLI, and no longer counts that cache as the CLI the hooks run.
+- colony.missionkit.io: the five scroll-dock links (Colony, The loop, Open spice, Oligarchy, GitHub) have an accessible name below 1100 px, where the page hides their text and shows only the icon.
+- agent.missionkit.io and oligarchy.missionkit.io no longer request a literal `{{ … }}` URL (a 404) on every visit: the demo video iframe and the Oligarchy card images and nav links bind their URL without the browser fetching the template first. The landing build and `verify-landing` now refuse any `src`, `href` or `poster` bound to a template value in the served HTML.
+- agent.missionkit.io, colony.missionkit.io and oligarchy.missionkit.io send the same security headers as missionkit.io (Strict-Transport-Security, X-Content-Type-Options, Referrer-Policy); every site serves a `/favicon.ico` (it answered 404); `www.missionkit.io` redirects permanently to `missionkit.io`; and the pages no longer log one console error per template-bound SVG attribute before they render (301 on the Oligarchy game, 9 to 10 on the other pages).
+
+### Changed
+
+- agent.missionkit.io loads a lighter hero video (4.3 MB to 0.86 MB, same 1600x920 resolution, no audio) and shows a first-frame poster on each of its three videos; the two below-the-fold videos also shrink (4.7 MB to 0.13 MB and 2.1 MB to 0.05 MB).
+- The README, `install.md`, the installer prompt, current docs and the `missionkit` and `@dadado/agent-kit-cli` npm descriptions name the Mission Kit suite and its products in one order with their links: Colony IDE, Agent Kit CLI, Mission Recipes (night-shift, mini-runner, local-recipes) and Oligarchy; Mission Control is named as the Agent Kit CLI dashboard. `pnpm check:stale-refs` gains the rule `retired-display-name`, which fails on the retired display names outside history (ADR 2026-11-26, Amend 2026-12-17); package names, repo names, the `missionkit` binary and its `agent-kit` alias are unchanged.
+- colony.missionkit.io and oligarchy.missionkit.io load lighter hero videos at the same 1280x720 resolution: Colony's two loops go from 4.3 MB and 3.8 MB to 0.75 MB and 0.72 MB, the Oligarchy hero from 4.6 MB to 0.85 MB.
+- missionkit.io: the home carousel gives Mission Recipes its own animation (a Night Shift run log, the morning report and a pull request with passing checks, then the Mini Runner board going from waiting to running to every pipeline passed), and the Agent Kit CLI slide plays a terminal session before the Mission Control tour.
+- missionkit.io: the home carousel runs at about 15 s a slide (Colony IDE 14.5 s, Agent Kit CLI 15 s, Mission Recipes 15 s, Oligarchy 13 s; the loop takes 57.5 s) and each pane shows within about 1 s of its slide starting. The camera zoom runs on phones only (up to 820 px wide); desktop and tablet keep a fixed framing.
+
 ## [6.32.1] - 2026-12-17
 
 ### Changed

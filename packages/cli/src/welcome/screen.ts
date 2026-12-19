@@ -4,6 +4,7 @@
  */
 
 import { blue, cyan, gray, lightCyan, trueColor, white } from "kolorist";
+import { cliCommand, invokedBinName } from "../lifecycle/npx-run.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import {
   HELMET_ACCENT,
@@ -84,7 +85,11 @@ export function renderWelcomeScreen(opts: WelcomeRenderOptions = {}): string {
   const version = opts.version ?? KIT_VERSION;
   const color = shouldUseWelcomeColor(opts);
   const title = color ? white("Mission Kit") : "Mission Kit";
-  const product = color ? cyan("agent-kit") : "agent-kit";
+  const bin = invokedBinName(opts.invocation);
+  const product = color ? cyan(bin) : bin;
+  // Hints print a command that runs in this shell (the npx form under npx).
+  const run = (cmd: string) => cliCommand(cmd.replace(/^agent-kit ?/, ""), opts.invocation);
+  const hints = WELCOME_UTILITY_HINTS.map(({ cmd, hint }) => ({ cmd: run(cmd), hint }));
   const muted = (s: string) => (color ? gray(s) : s);
   const lines = [
     renderHelmetAscii(color),
@@ -94,8 +99,8 @@ export function renderWelcomeScreen(opts: WelcomeRenderOptions = {}): string {
     "",
     muted("Try:"),
     ...(() => {
-      const width = Math.max(...WELCOME_UTILITY_HINTS.map(({ cmd }) => cmd.length));
-      return WELCOME_UTILITY_HINTS.map(({ cmd, hint }) => {
+      const width = Math.max(...hints.map(({ cmd }) => cmd.length));
+      return hints.map(({ cmd, hint }) => {
         const pad = " ".repeat(width - cmd.length + 2);
         const left = color ? cyan(`  ${cmd}`) : `  ${cmd}`;
         return `${left}${pad}${muted(hint)}`;
@@ -103,7 +108,7 @@ export function renderWelcomeScreen(opts: WelcomeRenderOptions = {}): string {
     })(),
     "",
     muted(
-      "Terminal: agent-kit run-plan-all (same as agent-kit run run-plan-all). Cursor chat: /run-plan-all.",
+      `Terminal: ${run("run-plan-all")} (same as ${run("run run-plan-all")}). Cursor chat: /run-plan-all.`,
     ),
     muted(
       `${shouldUseVisualMotion(opts) ? SPACE_MARKS.star : SPACE_MARKS.tick} ${tipAt(

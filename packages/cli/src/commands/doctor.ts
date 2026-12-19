@@ -170,6 +170,7 @@ async function runInstallHealth(
     npm: { checked, latest },
     binPath: bin.binPath,
     binVersion: bin.binVersion,
+    npxRun: env.npxRun,
     manifest: manifest
       ? {
           version: manifest.version,
@@ -332,7 +333,9 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
   console.log("environment:");
   const pathLabel = result.env.binOnPath
     ? `ok (v${result.env.binVersion ?? "unknown"} at ${result.env.binPath})`
-    : "MISSING";
+    : result.env.npxRun
+      ? "not installed (this run is npx, from the npm cache)"
+      : "MISSING";
   console.log(`  - bin on PATH (agent-kit): ${pathLabel}`);
   console.log(
     `  - npm prefix writable: ${result.env.npmPrefixWritable ? "ok" : "BLOCKED"}${
