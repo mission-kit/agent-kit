@@ -4,6 +4,7 @@
 
 import type { ArgsDef, CommandDef } from "citty";
 import { bold, gray, underline } from "kolorist";
+import { type CliInvocation, cliCommand } from "../lifecycle/npx-run.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { shouldUseWelcomeColor } from "./screen.js";
 import { SPACE_MARKS, shouldUseVisualMotion, tipAt } from "./visual-kit.js";
@@ -105,6 +106,7 @@ async function resolveSubMeta(subCommands: Record<string, unknown>): Promise<Map
 /** Root help text with SETUP / MISSION / DASHBOARD / INTEGRITY groupings. */
 export async function renderGroupedRootHelp<T extends ArgsDef = ArgsDef>(
   cmd: CommandDef<T>,
+  invocation?: CliInvocation,
 ): Promise<string> {
   const color = shouldUseWelcomeColor();
   const u = (s: string) => (color ? underline(bold(s)) : s);
@@ -149,9 +151,11 @@ export async function renderGroupedRootHelp<T extends ArgsDef = ArgsDef>(
   const tipMark = shouldUseVisualMotion() ? SPACE_MARKS.star : SPACE_MARKS.tick;
   const tip = tipAt([...version].reduce((n, c) => n + c.charCodeAt(0), 0));
   lines.push(
-    g(`Use \`${name} <command> --help\` for more information about a command.`),
     g(
-      "Ask questions is Cursor-only. Use `agent-kit run-plan-all` or `agent-kit run <slash>` for headless numbered-list HITL. `/git-prod` stays operator-gated.",
+      `Use \`${cliCommand("<command> --help", invocation)}\` for more information about a command.`,
+    ),
+    g(
+      `Ask questions is Cursor-only. Use \`${cliCommand("run-plan-all", invocation)}\` or \`${cliCommand("run <slash>", invocation)}\` for headless numbered-list HITL. \`/git-prod\` stays operator-gated.`,
     ),
     g(`${tipMark} ${tip}`),
     "",

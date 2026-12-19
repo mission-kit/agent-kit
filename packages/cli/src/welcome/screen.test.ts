@@ -111,6 +111,47 @@ describe("renderWelcomeScreen", () => {
   });
 });
 
+describe("renderWelcomeScreen under npx", () => {
+  it("prints npx hints instead of a bare agent-kit", () => {
+    const text = renderWelcomeScreen({
+      color: false,
+      invocation: {
+        invokedAs: "missionkit",
+        argv1: "/home/u/.npm/_npx/0a81/node_modules/@dadado/agent-kit-cli/dist/index.js",
+      },
+    });
+    expect(text).toContain("npx missionkit@latest doctor");
+    expect(text).toContain("missionkit v");
+    expect(text).not.toMatch(/(^|\s)agent-kit (--help|doctor|run-plan-all)/m);
+  });
+});
+
+describe("renderGroupedRootHelp: invoked binary and npx", () => {
+  const cmd = defineCommand({
+    meta: { name: "missionkit", version: "1.2.3", description: "test" },
+    subCommands: {
+      init: defineCommand({ meta: { name: "init", description: "Init help" } }),
+    },
+  });
+
+  it("usage names the binary the root command was given", async () => {
+    const text = await renderGroupedRootHelp(cmd, { argv1: "/usr/bin/missionkit" });
+    expect(text).toContain("`missionkit <command> [OPTIONS]`");
+    expect(text).not.toContain("`agent-kit <command>");
+    expect(text).toContain("`missionkit run-plan-all`");
+  });
+
+  it("hints print the npx form when running from npx", async () => {
+    const text = await renderGroupedRootHelp(cmd, {
+      invokedAs: "missionkit",
+      argv1: "/home/u/.npm/_npx/0a81/node_modules/@dadado/agent-kit-cli/dist/index.js",
+    });
+    expect(text).toContain("`npx missionkit@latest <command> --help`");
+    expect(text).toContain("`npx missionkit@latest run-plan-all`");
+    expect(text).not.toMatch(/`agent-kit /);
+  });
+});
+
 describe("renderGroupedRootHelp", () => {
   it("groups SETUP / MISSION / DASHBOARD / INTEGRITY", async () => {
     const cmd = defineCommand({

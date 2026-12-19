@@ -4,6 +4,7 @@
  */
 
 import { cyan, gray, options as koloristOptions } from "kolorist";
+import type { CliInvocation } from "../lifecycle/npx-run.js";
 
 /** kolorist SupportLevel.TrueColor — emit 24-bit even when TTY probes say none (CI). */
 const KOLORIST_TRUECOLOR = 3;
@@ -53,6 +54,8 @@ export interface WelcomeRenderOptions {
   stdoutIsTTY?: boolean;
   /** Environment consulted for the color gate (default: process.env). */
   env?: NodeJS.ProcessEnv;
+  /** How the CLI was started (default: this process); picks the command prefix in hints. */
+  invocation?: CliInvocation;
 }
 
 /** Whether welcome / root help should emit ANSI (respects NO_COLOR / CI / non-TTY). */

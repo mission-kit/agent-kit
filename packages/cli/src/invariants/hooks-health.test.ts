@@ -11,6 +11,7 @@ import {
   assessGitHooksInstallDrift,
   assessHooksHealth,
   assessSignatureGateHook,
+  resolveAgentKitCli,
 } from "./hooks-health.js";
 
 const ADAPTERS = [
@@ -498,6 +499,19 @@ describe("assessClaudeCommandAdapters", () => {
     expect(msg).toContain("agent-kit update --claude");
   });
 
+  it("names the npx command when the CLI runs from npx", async () => {
+    await writeSource("run-plan");
+    await writeAdapter("agent-kit");
+    const argv1 = process.argv[1] ?? "";
+    process.argv[1] = "/home/u/.npm/_npx/0a81/node_modules/@dadado/agent-kit-cli/dist/index.js";
+    try {
+      const [msg] = await assessClaudeCommandAdapters(root);
+      expect(msg).toContain("`npx missionkit@latest update --claude`");
+    } finally {
+      process.argv[1] = argv1;
+    }
+  });
+
   it("warns for a partial set and truncates the name list", async () => {
     for (const n of ["a", "b", "c", "d", "e"]) await writeSource(n);
     await writeAdapter("a");
@@ -518,5 +532,30 @@ describe("assessClaudeCommandAdapters", () => {
     const report = await assessHooksHealth(root);
     expect(report.status).toBe("missing");
     expect(report.advisories.some((a) => a.includes("agent-kit update --claude"))).toBe(true);
+  });
+});
+
+describe("resolveAgentKitCli: npx cache", () => {
+  it("does not count npx's cache .bin as the CLI the hooks will run", async () => {
+    if (process.platform === "win32") return;
+    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-npx-"));
+    const npxBin = path.join(root, "cache", "_npx", "0a81", "node_modules", ".bin");
+    const globalBin = path.join(root, "global", "bin");
+    for (const dir of [npxBin, globalBin]) {
+      await mkdir(dir, { recursive: true });
+    }
+    await writeFile(path.join(npxBin, "agent-kit"), "#!/bin/sh\n", { mode: 0o755 });
+    const project = path.join(root, "project");
+    await mkdir(project);
+    const savedPath = process.env.PATH;
+    try {
+      process.env.PATH = npxBin;
+      expect(await resolveAgentKitCli(project)).toBeNull();
+      await writeFile(path.join(globalBin, "agent-kit"), "#!/bin/sh\n", { mode: 0o755 });
+      process.env.PATH = [npxBin, globalBin].join(path.delimiter);
+      expect(await resolveAgentKitCli(project)).toBe(path.join(globalBin, "agent-kit"));
+    } finally {
+      process.env.PATH = savedPath;
+    }
   });
 });

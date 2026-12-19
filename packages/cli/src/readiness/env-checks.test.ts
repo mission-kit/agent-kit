@@ -12,6 +12,7 @@ import {
   heuristicPrefixFromExecPath,
   isNodeVersionOk,
   parseNpmrcPrefix,
+  resolveBinOnPath,
 } from "./env-checks.js";
 
 describe("isNodeVersionOk", () => {
@@ -122,6 +123,55 @@ describe("checkBinOnPath", () => {
     await import("node:fs/promises").then(({ writeFile }) => writeFile(binPath, "@echo off\n"));
     const found = await checkBinOnPath("agent-kit", { PATH: tmpDir }, "win32");
     expect(found).toBe(true);
+  });
+});
+
+describe("resolveBinOnPath: npx cache is not a global install", () => {
+  let tmpDir: string;
+
+  afterEach(async () => {
+    if (tmpDir) await rm(tmpDir, { recursive: true, force: true });
+  });
+
+  async function makeBin(dir: string): Promise<string> {
+    const { writeFile, chmod } = await import("node:fs/promises");
+    await mkdir(dir, { recursive: true });
+    const bin = path.join(dir, "agent-kit");
+    await writeFile(bin, "#!/bin/sh\necho hi\n");
+    await chmod(bin, 0o755);
+    return bin;
+  }
+
+  it("skips npx's cache .bin and keeps scanning for a real global", async () => {
+    if (process.platform === "win32") return;
+    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-envcheck-npx-"));
+    const npxBinDir = path.join(tmpDir, "cache", "_npx", "0a81", "node_modules", ".bin");
+    const globalBinDir = path.join(tmpDir, "global", "bin");
+    await makeBin(npxBinDir);
+    const globalBin = await makeBin(globalBinDir);
+    const PATH = [npxBinDir, globalBinDir].join(path.delimiter);
+    expect(await resolveBinOnPath("agent-kit", { PATH }, "linux")).toBe(globalBin);
+  });
+
+  it("reports no bin when only npx's cache has one", async () => {
+    if (process.platform === "win32") return;
+    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-envcheck-npx-"));
+    const npxBinDir = path.join(tmpDir, "cache", "_npx", "0a81", "node_modules", ".bin");
+    await makeBin(npxBinDir);
+    expect(await resolveBinOnPath("agent-kit", { PATH: npxBinDir }, "linux")).toBeNull();
+    const env = await assessEnvironment({
+      env: { PATH: npxBinDir },
+      platform: "linux",
+      homeDir: tmpDir,
+      execPath: path.join(tmpDir, "bin", "node"),
+      readFileImpl: async () => {
+        throw new Error("no npmrc");
+      },
+      invocation: { argv1: path.join(npxBinDir, "missionkit") },
+    });
+    expect(env.binOnPath).toBe(false);
+    expect(env.binPath).toBeNull();
+    expect(env.npxRun).toBe(true);
   });
 });
 

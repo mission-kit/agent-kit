@@ -7,6 +7,7 @@ import path from "node:path";
 import { assessEnvironment, type EnvironmentReport } from "../readiness/env-checks.js";
 import { isNonInteractive } from "../utils/terminal.js";
 import { compareSemver, normalizeSemver } from "./check-updates.js";
+import { isNpxRun } from "./npx-run.js";
 import { KIT_VERSION, pinnedCliSpec } from "./version.js";
 
 export type PathCliStatus = "current" | "missing" | "behind" | "unknown";
@@ -14,7 +15,12 @@ export type PathCliStatus = "current" | "missing" | "behind" | "unknown";
 export interface PathCliSyncOptions {
   runtimeVersion?: string;
   env?: EnvironmentReport;
-  /** When false, never spawn npm i -g. Default: interactive TTY (not CI / --yes). */
+  /**
+   * When false, never spawn npm i -g. Default: interactive TTY (not CI / --yes)
+   * and not an npx run. Under npx the PATH check used to see npx's own cache
+   * `.bin`, so this install never ran there; an npx run keeps printing the
+   * options instead of installing globally without being asked.
+   */
   autoInstall?: boolean;
   npmInstallImpl?: (spec: string) => Promise<{ ok: boolean; error?: unknown }>;
   assessEnvironmentImpl?: () => Promise<EnvironmentReport>;
@@ -91,7 +97,7 @@ export async function syncPathCliToRuntime(
   const runtimeVersion = options.runtimeVersion ?? KIT_VERSION;
   const assess = options.assessEnvironmentImpl ?? assessEnvironment;
   let env = options.env ?? (await assess());
-  const autoInstall = options.autoInstall ?? !isNonInteractive();
+  const autoInstall = options.autoInstall ?? (!isNonInteractive() && !isNpxRun());
   const lines: string[] = [];
 
   let status = pathCliStatus(env, runtimeVersion);

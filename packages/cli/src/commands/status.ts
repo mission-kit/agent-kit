@@ -1,5 +1,6 @@
 import path from "node:path";
 import { defineCommand } from "citty";
+import { cliCommand } from "../lifecycle/npx-run.js";
 import { npxPinned, pathCliStatus } from "../lifecycle/path-cli.js";
 import { resolveProtectedGlobs } from "../lifecycle/protected.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
@@ -90,7 +91,7 @@ export const statusCommand = defineCommand({
     }
 
     if (!manifest) {
-      logger.warn(`No ${MANIFEST_RELATIVE_PATH}: run agent-kit install.`);
+      logger.warn(`No ${MANIFEST_RELATIVE_PATH}: run ${cliCommand("install")}.`);
     } else {
       const protectedGlobs = resolveProtectedGlobs(manifest);
       console.log("Agent Kit status");

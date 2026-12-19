@@ -15,6 +15,7 @@
 import { access, constants, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { type CliInvocation, isNpxCachePath, isNpxRun } from "../lifecycle/npx-run.js";
 
 /** Minimum supported Node.js version (major.minor); matches `engines.node`. */
 export const MIN_NODE_MAJOR = 22;
@@ -51,6 +52,11 @@ export interface EnvironmentReport {
   nodeVersionOk: boolean;
   /** Raw Node.js version string used for the check (e.g. "v22.12.0"). */
   nodeVersion: string;
+  /**
+   * True when this CLI process runs from npm's npx cache. Its `.bin` sits on
+   * PATH only for the npx child, so it never counts as `binOnPath`.
+   */
+  npxRun?: boolean;
   /** Detected shell binary name (e.g. "zsh", "bash"), or null if unknown. */
   shell: string | null;
   /**
@@ -76,6 +82,8 @@ export interface AssessEnvironmentOptions {
   binName?: string;
   /** Injectable for tests; defaults to fs/promises readFile. */
   readFileImpl?: (filePath: string) => Promise<string>;
+  /** How this CLI was started (default: this process), for `npxRun`. */
+  invocation?: CliInvocation;
 }
 
 /** Scoped npm names of this CLI (current and post-rename), as path segments. */
@@ -174,7 +182,11 @@ export async function readBinVersion(
   return null;
 }
 
-/** Absolute path of the first PATH hit for `binName`, or null. */
+/**
+ * Absolute path of the first PATH hit for `binName`, or null. PATH entries
+ * inside npm's npx cache are skipped: npx adds its cache `.bin` for its own
+ * child only, so a hit there is gone once npx exits and is not a global install.
+ */
 export async function resolveBinOnPath(
   binName: string,
   env: NodeJS.ProcessEnv,
@@ -182,7 +194,7 @@ export async function resolveBinOnPath(
 ): Promise<string | null> {
   const pathVar = env.PATH ?? env.Path ?? "";
   if (!pathVar) return null;
-  const dirs = pathVar.split(path.delimiter).filter(Boolean);
+  const dirs = pathVar.split(path.delimiter).filter((dir) => Boolean(dir) && !isNpxCachePath(dir));
   const candidates =
     platform === "win32"
       ? [binName, `${binName}.cmd`, `${binName}.exe`, `${binName}.bat`]
@@ -391,6 +403,7 @@ export async function assessEnvironment(
     npmPrefix,
     nodeVersionOk: isNodeVersionOk(nodeVersion),
     nodeVersion,
+    npxRun: isNpxRun(options.invocation),
     shell: detectShellName(env, platform),
     shellProfile: detectShellProfile(env, platform, homeDir),
   };

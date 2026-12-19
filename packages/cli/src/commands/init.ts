@@ -14,6 +14,7 @@ import {
 } from "../utils/terminal.js";
 import { withCliProgress } from "../welcome/visual-kit.js";
 import {
+  hooksNeedGlobalCliLine,
   type InstallResult,
   nextStepAfterInstall,
   performInstall,
@@ -82,6 +83,8 @@ export const initCommand = defineCommand({
       const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION, env });
       for (const line of sync.lines) console.log(line);
       printInstallEpilogue(sync.env, { runtimeVersion: KIT_VERSION });
+      const hooksLine = await hooksNeedGlobalCliLine(sync.env, result.projectRoot);
+      if (hooksLine) logger.warn(hooksLine);
       if (!nonInteractive) {
         outro(nextStep);
       } else {

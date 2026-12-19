@@ -14,8 +14,8 @@
         "missionkithq"
       ],
       "displayName": "Mission Kit",
-      "shortBio": "Open-source suite for long-term projects with your own coding agents: Outpost, Mission Control, the Agent Kit CLI and the Oligarchy game.",
-      "longBio": "Mission Kit is a suite for developing and maintaining long-term projects with your own coding agents: Outpost for Linux, Mission Control for IDE, Agent Kit CLI and the Oligarchy game. Open source under Apache-2.0.",
+      "shortBio": "Open-source suite for long-term projects with your own coding agents: Colony IDE, the Agent Kit CLI, Mission Recipes and the Oligarchy game.",
+      "longBio": "Mission Kit is a suite for developing and maintaining long-term projects with your own coding agents: Colony IDE for Linux, the Agent Kit CLI, Mission Recipes and the Oligarchy game. Open source under Apache-2.0.",
       "links": [
         "https://missionkit.io",
         "https://github.com/mission-kit/agent-kit"
@@ -29,9 +29,9 @@
         "outposthde",
         "missionkitoutpost"
       ],
-      "displayName": "Outpost",
+      "displayName": "Colony IDE",
       "shortBio": "Hybrid development environment for Linux with project management and DevOps built in. Alpha. Part of Mission Kit.",
-      "longBio": "Outpost is a hybrid development environment built on a Rust core and Tauri 2, with project management and DevOps built in. Alpha for Linux. Part of Mission Kit.",
+      "longBio": "Colony IDE is a hybrid development environment built on a Rust core and Tauri 2, with project management and DevOps built in. Alpha for Linux. Part of Mission Kit.",
       "links": [
         "https://colony.missionkit.io",
         "https://github.com/mission-kit/colony"
@@ -46,8 +46,8 @@
         "playoligarchy"
       ],
       "displayName": "Oligarchy",
-      "shortBio": "A strategy game that runs beside Outpost. The work you ship rebuilds a grey planet and holds it against the Oligarchy.",
-      "longBio": "A strategy game that runs beside Outpost. The work you ship rebuilds a grey planet and holds it against the Oligarchy. Part of Mission Kit.",
+      "shortBio": "A strategy game that runs beside Colony IDE. The work you ship rebuilds a grey planet and holds it against the Oligarchy.",
+      "longBio": "A strategy game that runs beside Colony IDE. The work you ship rebuilds a grey planet and holds it against the Oligarchy. Part of Mission Kit.",
       "links": [
         "https://oligarchy.missionkit.io"
       ],

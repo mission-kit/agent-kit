@@ -1,6 +1,6 @@
 # Fediverse instance: comparison and decision record
 
-Mission Kit's fediverse identity is a self-hosted instance on a missionkit.io host, with three accounts (Mission Kit, Outpost, Oligarchy; Colony was renamed Outpost on 2026-11-21) that post release announcements by API. This file compares the server options and lists the operator decisions and steps. Nothing is deployed yet.
+Mission Kit's fediverse identity is a self-hosted instance on a missionkit.io host, with three accounts (Mission Kit, Colony IDE, Oligarchy; product names per ADR `2026-11-26_missionkit-rename-cli-outpost-org` Amend 2026-12-17) that post release announcements by API. This file compares the server options and lists the operator decisions and steps. Nothing is deployed yet.
 
 Related: [presence](../comms-presence.md), [publish pipeline](../comms-publish-pipeline.md). Record: ADR `2026-11-21_community-presence-discord-and-release-mirror` (Accepted 2026-11-22), decision 10.
 
@@ -42,7 +42,7 @@ The domain layout and the database cannot change after the instance federates, s
 
 1. DNS: an A or AAAA record for the chosen subdomain; for the apex layout, redirects on missionkit.io for `/.well-known/webfinger` (and `host-meta`, `nodeinfo` for GoToSocial) to the subdomain, without redirecting `/api/`.
 2. Deploy per the chosen project's official guide (container or binary), TLS on, backups scheduled before the first account exists.
-3. Create the accounts for Mission Kit, Outpost and Oligarchy (handles from [presence](../comms-presence.md)); 2FA where supported; recovery codes in the password manager.
+3. Create the accounts for Mission Kit, Colony IDE and Oligarchy (handles from [presence](../comms-presence.md)); 2FA where supported; recovery codes in the password manager.
 4. No posting token for release posts: since 2026-11-24 they are compose links or copy-paste the operator publishes ([pipeline](../comms-publish-pipeline.md)). A future posting client needs its own decision and env name.
 
 ## Federation check (agent, read-only)

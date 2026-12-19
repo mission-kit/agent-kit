@@ -10,7 +10,8 @@ themselves. Skip or cancel means do not post. There is no exception.
 
 ## Product facts (never contradict)
 
-- Mission Kit is the product/marketing name (missionkit.io). Agent Kit is
+- Mission Kit is the suite (missionkit.io). Its products, in this order:
+  Colony IDE, Agent Kit CLI, Mission Recipes, Oligarchy. Agent Kit CLI is
   the CLI/npm/slash/pack name (npm @dadado/agent-kit-cli). The install
   command is `npx missionkit@latest install`: the missionkit package runs
   @dadado/agent-kit-cli at the same version.

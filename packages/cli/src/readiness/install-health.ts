@@ -115,12 +115,17 @@ export interface GlobalCliInput {
   /** Highest npm `latest` across both package names; null when npm did not answer. */
   latest: CliNpmLatest | null;
   homeDir: string;
+  /** This CLI runs from npm's npx cache (that cache is never reported as the global CLI). */
+  npxRun?: boolean;
 }
 
 export function assessGlobalCli(input: GlobalCliInput): InstallHealthCheck {
   if (!input.binPath) {
     const names = CLI_NPM_PACKAGES.map((pkg) => pkg.bin).join(" or ");
-    return check("global-cli", "info", `No ${names} binary on PATH (npx-only use is fine)`);
+    const detail = input.npxRun
+      ? `No ${names} binary on PATH; this run is npx from the npm cache, and npx-only use is fine`
+      : `No ${names} binary on PATH (npx-only use is fine)`;
+    return check("global-cli", "info", detail);
   }
   const where = homeRelative(input.binPath, input.homeDir);
   const installed = input.binVersion ? normalizeSemver(input.binVersion) : null;
@@ -436,6 +441,8 @@ export interface InstallHealthGatherOptions {
   /** PATH hit + its version (from assessEnvironment's bin resolution). */
   binPath: string | null;
   binVersion: string | null;
+  /** This CLI runs from npm's npx cache (see `EnvironmentReport.npxRun`). */
+  npxRun?: boolean;
   manifest: { version: string; registryUrl: string | null; registryRef: string | null } | null;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
@@ -493,6 +500,7 @@ export async function assessInstallHealth(
       latestChecked: options.npm.checked,
       latest: options.npm.latest,
       homeDir,
+      npxRun: options.npxRun,
     }),
     assessNodeManager({
       binPath: options.binPath,

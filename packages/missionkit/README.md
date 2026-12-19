@@ -1,6 +1,6 @@
 # missionkit
 
-Command-line entry point for [Mission Kit](https://missionkit.io): plan, build, ship, and keep shipping with AI coding agents.
+Command-line entry point for the [Agent Kit CLI](https://agent.missionkit.io/), part of the [Mission Kit](https://missionkit.io) suite: plan, build, ship, and keep shipping with AI coding agents.
 
     npx missionkit@latest install --claude
     npx missionkit@latest dashboard

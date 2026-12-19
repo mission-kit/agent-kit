@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { defineCommand, runMain, showUsage } from "citty";
 import { maybePrintAliasDeprecation } from "./lifecycle/bin-alias.js";
+import { captureInvokedAs, invokedBinName } from "./lifecycle/npx-run.js";
 import { KIT_VERSION } from "./lifecycle/version.js";
 import { rewriteRootArgvToRun } from "./plan-loop/dispatch.js";
 import { takeResultNonce } from "./plan-loop/result-nonce.js";
@@ -12,6 +13,9 @@ import { hasCliSubcommand, printWelcomeScreen } from "./welcome/screen.js";
 // Dev runs (tsx src/index.ts) and the primary `missionkit` bin print nothing.
 maybePrintAliasDeprecation(process.argv[1]);
 
+// The `missionkit` wrapper names itself in env; read it before anything spawns.
+captureInvokedAs();
+
 // Before anything starts a child: `agent-kit countdown` hands its job the
 // result-line nonce on stdin (plan-loop/result-nonce.ts).
 takeResultNonce();
@@ -22,7 +26,8 @@ process.argv.push(...rewrittenArgv);
 
 const main = defineCommand({
   meta: {
-    name: "agent-kit",
+    // Usage names the binary the user typed (`missionkit` or `agent-kit`).
+    name: invokedBinName(),
     description: "HITL framework for AI-assisted IDEs (Mission Kit family)",
     version: KIT_VERSION,
   },

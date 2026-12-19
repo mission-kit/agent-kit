@@ -2,7 +2,7 @@
 
 > **Site split (2026-11-12, ADR `2026-11-12_missionkit-site-split`):** `missionkit.io` serves the suite home; the Agent Kit landing lives at `agent.missionkit.io`. The root keeps `/mc/open.html` and the old root asset paths forever.
 
-> **Root cutover gate:** `ROOT_HOME_LIVE` in `scripts/lib/landing-sites.mjs` is `true` since the cutover of 2026-11-13: the tag `sync_landing` job stamps and promotes `agent`, then rebuilds, stages and promotes the root. Set to `false`, the tag job leaves the root alone and `pnpm landing:promote --site missionkit` refuses without `--yes-root-swap`. Cutover order: Home re-export verified on staging, `agent` promoted to production, root promoted with `--yes-root-swap`, and `ROOT_HOME_LIVE = true` in the same PR. After the root promote, check `curl -I https://missionkit.io/` for the security headers, 200 on `robots.txt`, `sitemap.xml`, `llms.txt` and `mc/open.html`, and that every other subdomain on the account still works (their directories sit under the same `public_html`). Checked 2026-11-13 after the cutover: the subdomains do not receive the root `.htaccess` headers (no HSTS, nosniff, Referrer-Policy or Permissions-Policy on any subdomain checked, staging hosts included); each needs them in its own `.htaccess`.
+> **Root cutover gate:** `ROOT_HOME_LIVE` in `scripts/lib/landing-sites.mjs` is `true` since the cutover of 2026-11-13: the tag `sync_landing` job stamps and promotes `agent`, then rebuilds, stages and promotes the root. Set to `false`, the tag job leaves the root alone and `pnpm landing:promote --site missionkit` refuses without `--yes-root-swap`. Cutover order: Home re-export verified on staging, `agent` promoted to production, root promoted with `--yes-root-swap`, and `ROOT_HOME_LIVE = true` in the same PR. After the root promote, check `curl -I https://missionkit.io/` for the security headers, 200 on `robots.txt`, `sitemap.xml`, `llms.txt` and `mc/open.html`, and that every other subdomain on the account still works (their directories sit under the same `public_html`). Checked 2026-11-13 after the cutover: the subdomains do not receive the root `.htaccess` headers (no HSTS, nosniff, Referrer-Policy or Permissions-Policy on any subdomain checked, staging hosts included); each needs them in its own `.htaccess` (every generated subdomain `.htaccess` sends HSTS, `nosniff` and `Referrer-Policy` since 2026-12-18, `securityHeaderLines`).
 
 Four sites, one table (`scripts/lib/landing-sites.mjs`); every `pnpm landing:*` script takes `--site <id>` and defaults to `missionkit`.
 
@@ -158,7 +158,8 @@ pnpm landing:rollback [release]                # root only
   and `assets/logo.svg`.
 - **Media:** the four ~5 MB background loops in `assets/suite/` use the site's
   `media.videoRule` `mp4-h264-crf28` (H.264 re-encode, at most 1280×720, CRF 28, no audio,
-  faststart: 0.72 to 0.85 MB each) instead of the stream copy colony and oligarchy use.
+  faststart: 0.72 to 0.85 MB each). Colony (its two hero loops) and Oligarchy (its hero loop)
+  use the same rule since 2026-12-18.
 - **Staging** is a path-checked per-file upload into `staging/` (generated noindex
   `.htaccess` and `Disallow: /` robots.txt, never part of `dist/`).
 - **Promote** zips the staging-validated `dist/` plus the generated production root files
@@ -166,8 +167,10 @@ pnpm landing:rollback [release]                # root only
   revalidation only: HSTS `max-age=31536000` without `includeSubDomains`/`preload`, `nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` for camera,
   microphone and geolocation, `Cache-Control: no-cache` for `*.html` (see Page and component
-  headers), `DirectoryIndex index.html`; no CSP and no rewrites, because
-  every subdomain directory under `public_html` inherits it), `robots.txt` (allow all,
+  headers), `DirectoryIndex index.html`, and a `301` from `www.missionkit.io` to the apex
+  with the path kept (www serves the same directory; the rule matches that host only); no
+  CSP. Subdomain directories do not inherit this file: each subdomain `.htaccess` sends the
+  same HSTS, `nosniff` and `Referrer-Policy` lines itself (`securityHeaderLines`)), `robots.txt` (allow all,
   `Sitemap:`), `sitemap.xml` (the root URL only) and `llms.txt`. The deploy trigger
   **replaces the root's files** with the archive (a file the archive does not carry is gone:
   `assets/hero-astronaut.png` answered 404 on 2026-11-12 after later promotes), while the
@@ -258,9 +261,14 @@ iframe exception. The landing build sets no Content-Security-Policy.
 
 **On-interaction exception:** the demo video modal mounts a `youtube-nocookie.com`
 iframe, but only when a person clicks to open it. `demoSrc` defaults to `''` and the
-modal (iframe included) is not in the DOM at all until `demoOpen` is true
+rendered modal (iframe included) is not in the hydrated DOM until `demoOpen` is true
 (`<sc-if value="{{ demoOpen }}">`), so first paint does not request
-`youtube-nocookie.com` (fixed 2026-08-05, `85a9e61`). This is expected, deliberate
+`youtube-nocookie.com` (fixed 2026-08-05, `85a9e61`). The inline `<x-dc>` template is
+still parsed by the browser before the runtime renders, so an iframe `src="{{ demoSrc }}"`
+there was requested as `/%7B%7B%20demoSrc%20%7D%7D` on every visit (measured 2026-12-16);
+the build now writes it as `sc-camel-src` (an `inertUrlBinding` transform, see "Page
+transforms"), and the build and `verify-landing` refuse any `src`, `href` or `poster`
+bound to a `{{ }}` value outside script text. This is expected, deliberate
 behavior, not a defect: a video demo has to come from somewhere. The acceptance
 line is "on load, the only page host outside the origin is `img.shields.io`; opening
 the demo modal is a user-opted exception to `youtube-nocookie.com`", not an
@@ -426,7 +434,10 @@ pnpm landing:promote -- --site colony --yes-production   # operator yes only
 ### Page transforms and the optimized media store
 
 The mirror stays the export as-is (ADR 2026-08-05). Two build-time layers sit on top of it,
-both committed, used by every site but the Agent Kit landing (`agent` has neither):
+both committed, used by every site (the Agent Kit landing since 2026-12-18, its design-side
+requests in `landing-missionkit/UPSTREAM-DESIGN-FIX-PROMPT-build-transforms.md`; its three
+screen recordings use `media.videoRule: "mp4-h264-ui-crf37"`, H.264 at the source resolution,
+and each video gets a first-frame poster):
 
 - **Page transforms** (`page.transforms: [{ find, replace, why }]` in
   `scripts/lib/landing-sites.mjs`) run on the raw canvas before asset selection, logic
@@ -459,6 +470,20 @@ both committed, used by every site but the Agent Kit landing (`agent` has neithe
   `skipped` record made under another rule. It also fails when a
   page references a derived file the store lacks, or ships a file a rule selects that the store
   does not cover. `landing:build:check` stays a byte comparison and needs neither tool.
+- **Favicon:** every site sets `media.favicon` to the SVG its pages link as `rel="icon"`
+  (`assets/logo.svg` for the root and agent, `assets/colony-icon.svg` for colony and
+  oligarchy). The store renders it to a 16/32/48 px `favicon.ico` (rule `ico-16-32-48`) and
+  every build ships it at the site root, where browsers and crawlers ask for it.
+- **Typed SVG bindings:** after the page transforms, every build writes SVG attributes the
+  browser parses as a typed value (`d`, `cx`, `x`, `width`, `transform`,
+  `preserveAspectRatio`, …) and that are bound to a `{{ }}` value in the `<x-dc>` markup in
+  the runtime's encoded form, `sc-camel-<kebab-name>` (`inertSvgBindings`). The parser no
+  longer logs one error per element before the render (301 on the Oligarchy game, 9 to 10 on
+  the other pages, measured 2026-12-18), and dc-runtime decodes the prefix to the same prop.
+  It is a pattern, not an exact `find`, and needs no design-side fix.
+- **Partial regeneration:** `pnpm landing:media -- --site <id> --only favicon.ico` (comma
+  list) regenerates only the named entries and keeps every other store file and manifest
+  record as it is; an entry made under other tool versions records its own `tools`.
 - **When to re-run `landing:media`:** after every `landing:sync` of the site, then
   `landing:build`, and commit `optimized/` with the mirror. Regenerating on the same tool
   versions gives identical bytes (checked 2026-11-01 with ffmpeg n9.0.2 and ImageMagick

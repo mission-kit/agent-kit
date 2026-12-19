@@ -1,6 +1,7 @@
 import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { cliCommand } from "../lifecycle/npx-run.js";
 import { MANIFEST_RELATIVE_PATH } from "../manifest/index.js";
 import { fileExists } from "../utils/fs.js";
 
@@ -55,12 +56,12 @@ function shellArg(value: string): string {
   return /^[\w@%+=:,./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-/** The `cd <child> && agent-kit <command>` line used as the advisory's Next step. */
+/** The `cd <child> && <cli> <command>` line used as the advisory's Next step. */
 export function workspaceParentNextStep(
   detection: WorkspaceParentDetection,
   command: string,
 ): string {
-  return `cd ${shellArg(detection.kitProjects[0] ?? "<project>")} && agent-kit ${command}`;
+  return `cd ${shellArg(detection.kitProjects[0] ?? "<project>")} && ${cliCommand(command)}`;
 }
 
 /** Advisory lines shared by `doctor` and `status` (no readiness counts, no install hint). */
@@ -73,7 +74,7 @@ export function workspaceParentAdvisoryLines(
     `No Agent Kit here: ${rootDir} is a workspace folder, not a kit project.`,
     "Kit projects in its direct subfolders:",
     ...detection.kitProjects.map((name) => `  - ${name}`),
-    `Run \`agent-kit ${command}\` from inside one of them.`,
+    `Run \`${cliCommand(command)}\` from inside one of them.`,
     `Next: ${workspaceParentNextStep(detection, command)}`,
   ];
 }

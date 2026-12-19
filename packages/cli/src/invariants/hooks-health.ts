@@ -19,6 +19,7 @@ import {
   describeCliDistFreshness,
   type GitRunner,
 } from "../lifecycle/cli-dist-stamp.js";
+import { cliCommand, withoutNpxCachePath } from "../lifecycle/npx-run.js";
 import { findOnPath } from "../utils/find-on-path.js";
 
 const CLAUDE_SETTINGS_LOCAL_REL = ".claude/settings.local.json";
@@ -66,7 +67,10 @@ async function isExecutable(p: string): Promise<boolean> {
   }
 }
 
-/** True when `agent-kit` resolves via PATH, local bin, or dogfood dist. */
+/**
+ * True when `agent-kit` resolves via PATH, local bin, or dogfood dist. A PATH
+ * hit in npx's cache does not count: the hooks run after npx has exited.
+ */
 export async function resolveAgentKitCli(rootDir: string): Promise<string | null> {
   const root = path.resolve(rootDir);
   const candidates = [
@@ -76,7 +80,7 @@ export async function resolveAgentKitCli(rootDir: string): Promise<string | null
   for (const c of candidates) {
     if (await exists(c)) return c;
   }
-  return findOnPath("agent-kit");
+  return findOnPath("agent-kit", { env: withoutNpxCachePath() });
 }
 
 function commandLooksLikeAdapter(command: string): string | null {
@@ -205,7 +209,7 @@ export async function assessClaudeCommandAdapters(rootDir: string): Promise<stri
   const shown = missing.slice(0, 3).map((n) => `/${n}`);
   const more = missing.length > shown.length ? `, +${missing.length - shown.length} more` : "";
   return [
-    `Claude Code command adapters missing: ${missing.length} of ${sources.length} installed kit commands have no \`.claude/commands/<name>.md\` (${shown.join(", ")}${more}), so they are not recognized as slash commands. Run \`agent-kit update --claude\` to generate them (writes only \`.claude/commands/*\`).`,
+    `Claude Code command adapters missing: ${missing.length} of ${sources.length} installed kit commands have no \`.claude/commands/<name>.md\` (${shown.join(", ")}${more}), so they are not recognized as slash commands. Run \`${cliCommand("update --claude")}\` to generate them (writes only \`.claude/commands/*\`).`,
   ];
 }
 
@@ -230,7 +234,7 @@ export async function assessClaudeMergeAllowGuard(rootDir: string): Promise<stri
   const rows = mergeAllowRowsWithoutGuard(...parsed);
   if (rows.length === 0) return [];
   return [
-    `Claude merge allow rows without the guard hook: ${rows.map((r) => `\`${r}\``).join(", ")} in ${files.map((f) => `\`${f}\``).join(" / ")} skip the merge prompt, but no PreToolUse(Bash) \`agent-kit guard shell\` hook is wired, so nothing denies a merge into main/master/prod (the rows rely on guard rule \`pr-merge-protected-base\`). Run \`agent-kit install --claude\` (or add the hook back by hand if you removed it) or remove the rows.`,
+    `Claude merge allow rows without the guard hook: ${rows.map((r) => `\`${r}\``).join(", ")} in ${files.map((f) => `\`${f}\``).join(" / ")} skip the merge prompt, but no PreToolUse(Bash) \`agent-kit guard shell\` hook is wired, so nothing denies a merge into main/master/prod (the rows rely on guard rule \`pr-merge-protected-base\`). Run \`${cliCommand("install --claude")}\` (or add the hook back by hand if you removed it) or remove the rows.`,
   ];
 }
 
@@ -242,7 +246,7 @@ async function resolveGuardProbeArgv(root: string): Promise<string[] | null> {
   if (await isExecutable(local)) return [local];
   const dist = path.join(root, "packages", "cli", "dist", "index.js");
   if (await exists(dist)) return [process.execPath, dist];
-  const hit = await findOnPath("agent-kit");
+  const hit = await findOnPath("agent-kit", { env: withoutNpxCachePath() });
   return hit ? [hit] : null;
 }
 
@@ -290,7 +294,7 @@ export async function assessClaudeGuardProbe(rootDir: string): Promise<string[]>
   if (!text.includes(GUARD_SHELL_HOOK_MARKER)) {
     return text.includes(SESSION_START_HOOK_MARKER)
       ? [
-          "Claude SessionStart hook is installed but the PreToolUse guard hook is absent from `.claude/settings.json`. Run `agent-kit install --claude`.",
+          `Claude SessionStart hook is installed but the PreToolUse guard hook is absent from \`.claude/settings.json\`. Run \`${cliCommand("install --claude")}\`.`,
         ]
       : [];
   }
