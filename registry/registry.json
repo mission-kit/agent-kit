@@ -121,8 +121,8 @@
         "title": "json-data-config",
         "description": "Validate, format, and manipulate JSON (configs, payloads, n8n workflows, AI responses).",
         "path": "registry/skills/community/json-data-config",
-        "version": "0.1.0",
-        "category": "dados"
+        "version": "0.1.1",
+        "category": "data"
       },
       {
         "id": "n8n-workflows",
@@ -145,8 +145,8 @@
         "title": "sql-postgres",
         "description": "Write and review Postgres SQL (DDL, DML, indexes, constraints). Use for .sql, schemas, or Postgres mentions.",
         "path": "registry/skills/community/sql-postgres",
-        "version": "0.1.0",
-        "category": "dados"
+        "version": "0.1.1",
+        "category": "data"
       },
       {
         "id": "ux-message-flows",
