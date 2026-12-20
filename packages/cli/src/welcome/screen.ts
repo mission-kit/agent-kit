@@ -95,7 +95,9 @@ export function renderWelcomeScreen(opts: WelcomeRenderOptions = {}): string {
     renderHelmetAscii(color),
     "",
     `${title}  ·  ${product} v${version}`,
-    muted("HITL framework for AI-assisted IDEs  ·  @dadado/agent-kit-cli"),
+    muted(
+      "Plan, build and ship with AI coding agents; you confirm every gate  ·  @dadado/agent-kit-cli",
+    ),
     "",
     muted("Try:"),
     ...(() => {

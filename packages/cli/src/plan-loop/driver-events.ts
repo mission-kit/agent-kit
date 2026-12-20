@@ -12,7 +12,8 @@
  *   tick boundary (never mid-tick, never with an invented answer).
  *
  * No second tick dialect (ADR 2026-08-13, 2026-09-19): events wrap the same
- * four sentinels verbatim (`tick_start.prompt` is TICK_PROMPT,
+ * four sentinels verbatim (`tick_start.prompt` is the tick prompt: TICK_PROMPT
+ * naming the resolved plan,
  * `hitl_gate.line` is the `HITL_GATE:` line, the child's own replay of the
  * `HITL_REPLY:` stamp arrives as an `agent_event`, `tick_end.result` is the
  * `LOOP_TICK_RESULT:` line). A reply is resolved by the same

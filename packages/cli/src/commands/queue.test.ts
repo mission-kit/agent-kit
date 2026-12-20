@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { CLI_HELP_GROUPS } from "../welcome/help-groups.js";
 import { queueCommand, renderQueueGates } from "./queue.js";
 
@@ -62,7 +62,7 @@ describe("agent-kit queue gates", () => {
   });
 
   it("reads HANDOFF from --cwd and prints JSON; never writes HANDOFF", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-queue-gates-"));
+    const root = await makeTempDir("agent-kit-queue-gates-");
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     await writeFile(path.join(root, ".cursor", "HANDOFF.md"), HANDOFF, "utf8");
     let out = "";

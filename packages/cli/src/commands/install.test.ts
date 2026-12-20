@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KIT_VERSION, pinnedCliSpec } from "../lifecycle/version.js";
 import type { EnvironmentReport } from "../readiness/env-checks.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { RootRefusedError } from "../utils/terminal.js";
 import {
   hooksNeedGlobalCliLine,
   installCommand,
   nextStepAfterInstall,
   printInstallEpilogue,
+  resolveNextStepOptions,
 } from "./install.js";
 
 function makeEnvReport(overrides: Partial<EnvironmentReport> = {}): EnvironmentReport {
@@ -77,6 +79,58 @@ describe("post-install next step names the IDE that was installed for", () => {
       expect(copy).not.toContain("Cursor");
     }
   });
+
+  it("names both surfaces when Cursor is detected and Claude Code has the adapters", () => {
+    expect(nextStepAfterInstall(0, { claude: true, cursor: true })).toBe(
+      "Next: run /start-project in Cursor or Claude Code when you have a deliverable.",
+    );
+  });
+
+  it("keeps the Cursor-only line unchanged", () => {
+    expect(nextStepAfterInstall(3, { cursor: true })).toBe(
+      "Next: run /agent-kit-onboard in Cursor to resolve the first pending action.",
+    );
+  });
+});
+
+describe("resolveNextStepOptions", () => {
+  const readiness = (pending: number, ide: string) =>
+    ({
+      pendingActions: Array.from({ length: pending }, () => ({})),
+      scan: { ide: { ide, plan: "default" } },
+    }) as unknown as Parameters<typeof resolveNextStepOptions>[0]["readiness"];
+
+  it("reads an existing adapter for the first command as Claude Code ready", async () => {
+    const seen: string[] = [];
+    const options = await resolveNextStepOptions(
+      { projectRoot: "/work/repo", readiness: readiness(2, "unknown") },
+      false,
+      async (p) => {
+        seen.push(p);
+        return true;
+      },
+    );
+    expect(options).toEqual({ claude: true, cursor: false });
+    expect(seen).toEqual(["/work/repo/.claude/commands/agent-kit-onboard.md"]);
+  });
+
+  it("stays on Cursor without --claude and without the adapter", async () => {
+    const options = await resolveNextStepOptions(
+      { projectRoot: "/work/repo", readiness: readiness(0, "cursor") },
+      undefined,
+      async () => false,
+    );
+    expect(options).toEqual({ claude: false, cursor: true });
+  });
+
+  it("trusts --claude without reading the disk", async () => {
+    const options = await resolveNextStepOptions(
+      { projectRoot: "/work/repo", readiness: readiness(0, "unknown") },
+      true,
+      async () => false,
+    );
+    expect(options.claude).toBe(true);
+  });
 });
 
 describe("hooksNeedGlobalCliLine", () => {
@@ -114,11 +168,10 @@ describe("hooksNeedGlobalCliLine", () => {
 describe("printInstallEpilogue after an npx run", () => {
   it("does not call npx's cache .bin a PATH agent-kit", async () => {
     if (process.platform === "win32") return;
-    const { mkdtemp, mkdir, writeFile, chmod, rm } = await import("node:fs/promises");
-    const os = await import("node:os");
+    const { mkdir, writeFile, chmod, rm } = await import("node:fs/promises");
     const path = await import("node:path");
     const { assessEnvironment } = await import("../readiness/env-checks.js");
-    const tmp = await mkdtemp(path.join(os.tmpdir(), "agent-kit-install-npx-"));
+    const tmp = await makeTempDir("agent-kit-install-npx-");
     try {
       const npxBin = path.join(tmp, "_npx", "0a81", "node_modules", ".bin");
       await mkdir(npxBin, { recursive: true });
@@ -345,11 +398,10 @@ describe("installCommand RootRefusedError", () => {
 
 describe("installCommand stale CLI guard", () => {
   async function makeDirs(version: string) {
-    const { mkdir, mkdtemp, writeFile } = await import("node:fs/promises");
-    const { tmpdir } = await import("node:os");
+    const { mkdir, writeFile } = await import("node:fs/promises");
     const path = await import("node:path");
-    const project = await mkdtemp(path.join(tmpdir(), "ak-install-stale-p-"));
-    const kit = await mkdtemp(path.join(tmpdir(), "ak-install-stale-k-"));
+    const project = await makeTempDir("ak-install-stale-p-");
+    const kit = await makeTempDir("ak-install-stale-k-");
     await mkdir(path.join(kit, "registry"), { recursive: true });
     await writeFile(path.join(kit, "registry", "registry.json"), "{}\n", "utf8");
     await mkdir(path.join(kit, "packages", "cli"), { recursive: true });

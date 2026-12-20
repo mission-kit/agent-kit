@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { formatPromoteMergeWaitResult } from "../plan-loop/promote-merge-wait.js";
 import {
   findPromoteMergeMethodRisk,
   formatRulesetPreflight,
 } from "../plan-loop/promote-ruleset-preflight.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { CLI_HELP_GROUPS } from "../welcome/help-groups.js";
 import {
   type GhRunner,
@@ -13,6 +14,7 @@ import {
   promotePrViewArgs,
   promoteWaitExitCode,
   runPromoteRules,
+  runPromoteRulesPrChecks,
   runPromoteWait,
 } from "./promote.js";
 
@@ -49,7 +51,7 @@ function fakeGh(views: string[], compare: string | Error): ReturnType<typeof vi.
 }
 
 async function tmpWorkspace(config?: Record<string, unknown>): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "promote-wait-"));
+  const dir = await makeTempDir("promote-wait-");
   if (config) {
     await mkdir(path.join(dir, ".cursor", "context"), { recursive: true });
     await writeFile(path.join(dir, ".cursor", "context", "config.json"), JSON.stringify(config));
@@ -69,7 +71,7 @@ describe("agent-kit promote wait", () => {
       "view",
       "7",
       "--json",
-      "state,mergedAt,mergeCommit,mergeStateStatus,url,headRefOid",
+      "state,mergedAt,mergeCommit,mergeStateStatus,url,headRefOid,baseRefName",
     ]);
     expect(promotePrViewArgs(7, "o/r").slice(-2)).toEqual(["--repo", "o/r"]);
   });
@@ -151,6 +153,174 @@ describe("agent-kit promote wait", () => {
   });
 });
 
+const BLOCKED = (head = "h1") =>
+  JSON.stringify({
+    state: "OPEN",
+    mergedAt: null,
+    mergeCommit: null,
+    mergeStateStatus: "BLOCKED",
+    url: "https://github.com/o/r/pull/7",
+    headRefOid: head,
+    baseRefName: "main",
+  });
+const MAIN_RULES = JSON.stringify([
+  {
+    type: "required_status_checks",
+    ruleset_id: 28432590,
+    parameters: {
+      required_status_checks: [{ context: "build" }, { context: "signature-scan" }],
+      strict_required_status_checks_policy: true,
+    },
+  },
+]);
+const runLine = (name: string, status: string, conclusion: string | null) =>
+  JSON.stringify({ name, status, conclusion, app_id: 15368 });
+const BUILD_GREEN = runLine("build", "completed", "success");
+
+/**
+ * Fake gh for the required-check path: `pr view` answers from `views` (last
+ * repeats), rules from `rules`, check runs from `runs` (per head), statuses empty.
+ */
+function fakeChecksGh(opts: {
+  views: string[];
+  rules?: string | Error;
+  runs: (head: string) => string;
+}): ReturnType<typeof vi.fn<GhRunner>> {
+  let i = 0;
+  return vi.fn<GhRunner>(async (args) => {
+    const target = String(args[args[1] === "--paginate" ? 2 : 1]);
+    if (args[0] === "api" && target.includes("/rules/branches/")) {
+      if (opts.rules instanceof Error) throw opts.rules;
+      return opts.rules ?? MAIN_RULES;
+    }
+    if (args[0] === "api" && target.includes("/check-runs")) {
+      return opts.runs(target.split("/commits/")[1]?.split("/")[0] ?? "");
+    }
+    if (args[0] === "api" && target.includes("/status")) return "";
+    const v = opts.views[Math.min(i, opts.views.length - 1)] ?? BLOCKED();
+    i += 1;
+    return v;
+  });
+}
+
+describe("agent-kit promote wait: required checks (ADR 2026-12-19_promote-wait-required-check-gap)", () => {
+  it("exits 5 when a required check never reports on the head while BLOCKED past the grace window", async () => {
+    const cwd = await tmpWorkspace();
+    const runGh = fakeChecksGh({ views: [BLOCKED()], runs: () => BUILD_GREEN });
+    const { result } = await runPromoteWait({
+      pr: 7,
+      cwd,
+      runGh,
+      capMs: 60 * 60_000,
+      sleep: async () => {},
+    });
+    expect(result.outcome).toBe("required_check_missing");
+    expect(promoteWaitExitCode(result)).toBe(5);
+    if (result.outcome !== "required_check_missing") throw new Error("unreachable");
+    expect(result.waitedMs).toBeGreaterThanOrEqual(10 * 60_000);
+    expect(result.waitedMs).toBeLessThan(60 * 60_000);
+    expect(result.requiredChecks.checks.map((c) => [c.context, c.verdict])).toEqual([
+      ["build", "passed"],
+      ["signature-scan", "missing"],
+    ]);
+    const text = formatPromoteMergeWaitResult(7, result);
+    expect(text).toContain("`signature-scan`: missing for");
+    expect(text).toContain("no integration_id");
+    expect(text).toContain("`edited` event");
+    expect(text).toContain("Never close and reopen");
+    expect(text).toContain("deferred-operator");
+    // Rules are read once, on the base the PR names.
+    const ruleReads = runGh.mock.calls.filter((c) => String(c[0][1]).includes("/rules/branches/"));
+    expect(ruleReads).toHaveLength(1);
+    expect(ruleReads[0]?.[0][1]).toBe("repos/{owner}/{repo}/rules/branches/main");
+  });
+
+  it("a missing check shorter than the grace window ends at the cap (exit 3), named as not started yet", async () => {
+    const cwd = await tmpWorkspace();
+    const runGh = fakeChecksGh({ views: [BLOCKED()], runs: () => BUILD_GREEN });
+    const { result } = await runPromoteWait({
+      pr: 7,
+      cwd,
+      runGh,
+      capMs: 5 * 60_000,
+      sleep: async () => {},
+    });
+    expect(promoteWaitExitCode(result)).toBe(3);
+    expect(formatPromoteMergeWaitResult(7, result)).toContain(
+      "no run yet on head h1, below the 10 min grace window: `signature-scan`",
+    );
+  });
+
+  it("a failed required check is named as failed and never ends the wait early (exit 3)", async () => {
+    const cwd = await tmpWorkspace();
+    const runGh = fakeChecksGh({
+      views: [BLOCKED()],
+      runs: () => [BUILD_GREEN, runLine("signature-scan", "completed", "failure")].join("\n"),
+    });
+    const { result } = await runPromoteWait({ pr: 7, cwd, runGh, sleep: async () => {} });
+    expect(result.outcome).toBe("timeout");
+    expect(promoteWaitExitCode(result)).toBe(3);
+    expect(formatPromoteMergeWaitResult(7, result)).toContain(
+      "Required check(s) failed on head h1: `signature-scan`",
+    );
+  });
+
+  it("all green and CLEAN: no check reads, exit 3 at the cap, waiting on the operator merge", async () => {
+    const cwd = await tmpWorkspace();
+    const runGh = fakeChecksGh({ views: [OPEN], runs: () => BUILD_GREEN });
+    const { result } = await runPromoteWait({
+      pr: 7,
+      cwd,
+      runGh,
+      capMs: 60_000,
+      sleep: async () => {},
+    });
+    expect(promoteWaitExitCode(result)).toBe(3);
+    expect(runGh.mock.calls.every((c) => c[0][0] === "pr")).toBe(true);
+    expect(formatPromoteMergeWaitResult(7, result)).toContain("Waiting on the operator merge.");
+  });
+
+  it("an unreadable ruleset never yields exit 5: plain wait, one note", async () => {
+    const cwd = await tmpWorkspace();
+    const runGh = fakeChecksGh({
+      views: [BLOCKED()],
+      rules: new Error("HTTP 403: Forbidden"),
+      runs: () => BUILD_GREEN,
+    });
+    const { result } = await runPromoteWait({ pr: 7, cwd, runGh, sleep: async () => {} });
+    expect(promoteWaitExitCode(result)).toBe(3);
+    expect(formatPromoteMergeWaitResult(7, result)).toContain(
+      "Required checks not compared (rules: HTTP 403: Forbidden).",
+    );
+  });
+
+  it("a new head SHA restarts the grace window", async () => {
+    const cwd = await tmpWorkspace();
+    // Reads at 0, 0.5, 1.5, 3.5, 7.5, 12.5, 17.5 ... min; the head changes at the 6th read.
+    const views = [1, 2, 3, 4, 5].map(() => BLOCKED("h1")).concat([BLOCKED("h2")]);
+    const runGh = fakeChecksGh({ views, runs: () => BUILD_GREEN });
+    const { result } = await runPromoteWait({
+      pr: 7,
+      cwd,
+      runGh,
+      capMs: 60 * 60_000,
+      sleep: async () => {},
+    });
+    expect(result.outcome).toBe("required_check_missing");
+    if (result.outcome !== "required_check_missing") throw new Error("unreachable");
+    expect(result.requiredChecks.head).toBe("h2");
+    expect(result.waitedMs).toBeGreaterThanOrEqual(12.5 * 60_000 + 10 * 60_000);
+  });
+
+  it("a merge after a missing check still exits 0 (the check showed up)", async () => {
+    const cwd = await tmpWorkspace();
+    const runGh = fakeChecksGh({ views: [BLOCKED(), BLOCKED(), MERGED], runs: () => BUILD_GREEN });
+    runGh.mockImplementationOnce(async () => BLOCKED());
+    const { result } = await runPromoteWait({ pr: 7, cwd, runGh, sleep: async () => {} });
+    expect(result.outcome).toBe("merged");
+  });
+});
+
 describe("agent-kit promote rules", () => {
   it("runs gh api in the workspace and returns the parsed rules", async () => {
     const cwd = await tmpWorkspace();
@@ -189,5 +359,23 @@ describe("agent-kit promote rules", () => {
     const runGh = vi.fn<GhRunner>().mockRejectedValue(new Error("HTTP 404: Not Found"));
     const r = await runPromoteRules({ base: "main", cwd, runGh });
     expect(r).toEqual({ ok: false, note: "HTTP 404: Not Found" });
+  });
+
+  it("--pr compares the required checks with that PR's head and names the missing one", async () => {
+    const cwd = await tmpWorkspace();
+    const runGh = fakeChecksGh({ views: [BLOCKED("h9")], runs: () => BUILD_GREEN });
+    const rules = await runPromoteRules({ base: "main", cwd, runGh });
+    const read = await runPromoteRulesPrChecks({ pr: 7, rules, cwd, runGh });
+    expect(read.ok && read.head).toBe("h9");
+    expect(read.ok && read.checks.find((c) => c.verdict === "missing")?.context).toBe(
+      "signature-scan",
+    );
+    const noRules = await runPromoteRulesPrChecks({
+      pr: 7,
+      rules: { ok: false, note: "gh not found" },
+      cwd,
+      runGh,
+    });
+    expect(noRules).toEqual({ ok: false, note: "rules: gh not found" });
   });
 });

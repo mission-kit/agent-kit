@@ -1,8 +1,8 @@
-import { mkdtemp, readFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveRunnerStateDir } from "../../../../dashboard/lib/run-logs.mjs";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   ensureLoopLogsDir,
   HANDOFF_REL,
@@ -42,7 +42,7 @@ describe("runner state root (AGENT_KIT_STATE_ROOT)", () => {
   });
 
   it("the loop-logs dir ignores itself under every state dir so logs never reach a commit", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "ak-state-root-"));
+    const root = await makeTempDir("ak-state-root-");
     const alt = runnerStatePaths(root, { [STATE_ROOT_ENV]: ".agent-kit" });
     await ensureLoopLogsDir(alt);
     expect(await readFile(path.join(alt.loopLogsDir, ".gitignore"), "utf8")).toBe("*\n");

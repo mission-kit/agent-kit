@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DOMAIN_PACK_IDS } from "../manifest/index.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { canonicalizePackIds, findPack, loadRegistry, resolvePackSummary } from "./client.js";
 import {
   formatPackIdRewrite,
@@ -16,7 +16,7 @@ const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 
 /** Registry pinned to a ref that still ships the pre-rename id. */
 async function legacyRegistry(): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-pack-alias-legacy-"));
+  const root = await makeTempDir("ak-pack-alias-legacy-");
   await mkdir(path.join(root, "registry"), { recursive: true });
   await writeFile(
     path.join(root, "registry/registry.json"),

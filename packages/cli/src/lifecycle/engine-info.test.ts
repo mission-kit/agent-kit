@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DRIVER_PROTOCOL_VERSION } from "../plan-loop/driver-events.js";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 import {
   buildEngineManifest,
   parseDashboardDataVersion,
@@ -49,7 +49,7 @@ describe("engine manifest", () => {
   });
 
   it("falls through missing candidates and reports null when no dashboard ships", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ak-engine-info-"));
+    const dir = makeTempDirSync("ak-engine-info-");
     try {
       const file = join(dir, "dashboard-data.mjs");
       writeFileSync(file, 'export const x = {\n  dashboardDataVersion: "2.0.1",\n};\n');

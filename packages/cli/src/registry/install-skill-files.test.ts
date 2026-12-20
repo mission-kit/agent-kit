@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { installSkill, skillFileTargets, skillTargetDir } from "./install.js";
 
 const kitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 /** Registry fixture: one skill with a companion file and a nested reference. */
 async function fixtureRegistry(): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "agent-kit-skill-files-"));
+  const root = await makeTempDir("agent-kit-skill-files-");
   const skillDir = path.join(root, "registry/skills/community/demo");
   await mkdir(path.join(skillDir, "references"), { recursive: true });
   await writeFile(path.join(skillDir, "SKILL.md"), "# Demo\n\n[checklist](checklist.md)\n");
@@ -72,7 +72,7 @@ describe("skillFileTargets", () => {
 describe("installSkill", () => {
   it("writes companion files into the consumer tree, not just SKILL.md", async () => {
     const registryRoot = await fixtureRegistry();
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-skill-project-"));
+    const project = await makeTempDir("agent-kit-skill-project-");
 
     const stats = await installSkill(registryRoot, project, {
       id: "demo",

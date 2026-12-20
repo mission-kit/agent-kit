@@ -12,7 +12,6 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -32,10 +31,11 @@ import {
   withholdChats,
   withholdChatsFromPayload,
 } from "../../../../dashboard/lib/chat-sessions.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 // Every temp dir this suite creates lives under one root, removed after the suite:
 // these fake HOMEs are ~3 MB each and used to pile up in a self-hosted runner's /tmp.
-const TEST_ROOT = mkdtempSync(join(tmpdir(), "ak-chats-test-"));
+const TEST_ROOT = makeTempDirSync("ak-chats-test-");
 afterAll(() => rmSync(TEST_ROOT, { recursive: true, force: true }));
 
 const WORKSPACE = "/work/demo.app";

@@ -1,12 +1,12 @@
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { readJson, writeJson } from "./fs.js";
 
 describe("writeJson", () => {
   it("replaces the file atomically and leaves no temp file behind", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "agent-kit-fs-"));
+    const dir = await makeTempDir("agent-kit-fs-");
     const target = path.join(dir, "nested", "config.json");
     await writeJson(target, { a: 1 });
     await Promise.all(Array.from({ length: 20 }, (_, i) => writeJson(target, { a: i })));

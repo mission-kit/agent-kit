@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -8,6 +7,7 @@ import {
   type GitRunner,
   writeCliBuildStamp,
 } from "../lifecycle/cli-dist-stamp.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { buildSessionStartAdditionalContext, factoryCliDistSection } from "./session-start.js";
 
 const SHA = "b".repeat(40);
@@ -23,7 +23,7 @@ let root: string;
 let cliDir: string;
 let script: string;
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), "ak-ss-dist-"));
+  root = await makeTempDir("ak-ss-dist-");
   cliDir = path.join(root, "packages", "cli");
   await mkdir(path.join(cliDir, "dist"), { recursive: true });
   await mkdir(path.join(cliDir, "src"), { recursive: true });

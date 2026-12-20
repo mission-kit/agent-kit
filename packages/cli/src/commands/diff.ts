@@ -9,7 +9,7 @@ import { logger } from "../utils/logger.js";
 export const diffCommand = defineCommand({
   meta: {
     name: "diff",
-    description: "Compare installed kit artifacts to the registry (respects L3 protected).",
+    description: "Compare installed kit files to the registry (skips files you protected).",
   },
   args: {
     cwd: {

@@ -1,10 +1,10 @@
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseAgentKitManifest } from "../manifest/index.js";
 import type { AgentKitManifest } from "../manifest/types.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { diffAgainstRegistry } from "./diff.js";
 import { syncFromManifest } from "./sync.js";
 import { managedPairs } from "./targets.js";
@@ -34,14 +34,14 @@ describe("legacy pack ids in a v3.0.0 manifest", () => {
   });
 
   it("diffAgainstRegistry reports an unknown pack as a missing-registry row", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "ak-legacy-pack-diff-"));
+    const project = await makeTempDir("ak-legacy-pack-diff-");
     const entries = await diffAgainstRegistry(KIT_ROOT, project, await v3Manifest(["ghost-pack"]));
     expect(entries).toContainEqual({ path: "pack:ghost-pack", status: "missing-registry" });
     expect(entries.some((e) => e.path.startsWith("pack:gestao"))).toBe(false);
   });
 
   it("syncFromManifest installs legacy packs and warns once for an unknown id", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "ak-legacy-pack-sync-"));
+    const project = await makeTempDir("ak-legacy-pack-sync-");
     const warnings: string[] = [];
     const stats = await syncFromManifest(KIT_ROOT, project, await v3Manifest(["ghost-pack"]), {
       onWarning: (message) => warnings.push(message),

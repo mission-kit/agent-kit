@@ -22,7 +22,7 @@ Every event has `v` (number, `1`), `ts` (ISO 8601) and `type`.
 | `type` | Fields | When |
 |--------|--------|------|
 | `run_start` | `protocol` (`"1.7.0"`), `command` (1.2.0: `"run-plan"`), `backend`, `plan` (basename), `pending`, `maxTicks`, `hitl` (`"driver"` or `"off"` under `--no-hitl`) | Once, after the active plan is resolved |
-| `tick_start` | `tick`, `maxTicks`, `pending`, `log` (tick log path, relative to the project), `prompt` (`TICK_PROMPT`, verbatim), `backend` (1.1.0) | Before each agent starts |
+| `tick_start` | `tick`, `maxTicks`, `pending`, `log` (tick log path, relative to the project), `prompt` (the tick prompt sent to the agent, verbatim: `TICK_PROMPT` with the plan path and next to-do the runner resolved; no protocol change), `backend` (1.1.0) | Before each agent starts |
 | `agent_event` | `tick`, `event` (one stream-json object from the agent, after secret redaction) | For every JSON line the agent prints |
 | `agent_text` | `tick`, `text` | For every non-JSON line the agent prints (stderr) |
 | `hitl_gate` | `tick`, `askId`, `labels` (in list order), `detection` (`"sentinel"` or `"fallback"`), `line` (the `HITL_GATE:` line), `usage` (1.4.0: the tokens the backend reported for this tick's session up to the gate, same shape as `tick_end.usage`, or `null`) | The agent ended a turn at a gate and waits for your answer |

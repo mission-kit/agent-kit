@@ -1,10 +1,10 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HEADLESS_DENY_RULES } from "../generator/claude-permissions.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   CLAUDE_BG_WAIT_CEILING_ENV,
   CLAUDE_ENV_PASSTHROUGH,
@@ -119,7 +119,7 @@ function spawnOptsOf(spawnFn: ReturnType<typeof mockSpawn>): {
 }
 
 async function tmpLog(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-backends-"));
+  const dir = await makeTempDir("agent-kit-backends-");
   return path.join(dir, "tick.log");
 }
 
@@ -380,7 +380,7 @@ describe("checkClaudeVersion", () => {
 
 describe("missingClaudeAdapter", () => {
   it("requires .claude/commands/<name>.md only for a leading-slash prompt", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-adapter-"));
+    const root = await makeTempDir("agent-kit-adapter-");
     expect(await missingClaudeAdapter(root, "plain prompt with /run-plan later")).toBeNull();
     expect(await missingClaudeAdapter(root, "/run-plan - tick")).toBe(
       path.join(".claude", "commands", "run-plan.md"),
@@ -816,7 +816,7 @@ describe("claudeBackend.run", () => {
   });
 
   it("fails closed when the slash adapter is missing from the workspace", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-backends-ws-"));
+    const root = await makeTempDir("agent-kit-backends-ws-");
     const logPath = await tmpLog();
     const spawnFn = mockSpawn({ exitCode: 0 });
     const run = (prompt: string) =>
@@ -901,7 +901,7 @@ describe("claudeBackend.run", () => {
   });
 
   it("rejects (redacted) when the log file cannot be opened instead of crashing", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-backends-"));
+    const dir = await makeTempDir("agent-kit-backends-");
     const logPath = path.join(dir, "no-such-subdir", "tick.log");
     const spawnFn = mockSpawn({ exitCode: 0, stdout: `hello ${TOKEN}\n` });
     const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);

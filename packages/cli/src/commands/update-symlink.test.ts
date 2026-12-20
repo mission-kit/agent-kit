@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { updateCommand } from "./update.js";
 
 // Real syncFromManifest (update.test.ts mocks it): apply the repo's own L0
@@ -16,8 +16,8 @@ describe("updateCommand with a symlinked .cursor/rules outside the project", () 
   });
 
   it("fails with exit 1, names the skipped paths, and keeps the manifest version", async () => {
-    const consumer = await mkdtemp(path.join(tmpdir(), "ak-update-symlink-c-"));
-    const shared = await mkdtemp(path.join(tmpdir(), "ak-update-symlink-shared-"));
+    const consumer = await makeTempDir("ak-update-symlink-c-");
+    const shared = await makeTempDir("ak-update-symlink-shared-");
     await mkdir(path.join(consumer, ".cursor"), { recursive: true });
     await symlink(shared, path.join(consumer, ".cursor", "rules"));
     const manifestPath = path.join(consumer, ".cursor", "agent-kit.json");

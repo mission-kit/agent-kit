@@ -1,5 +1,4 @@
-import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -21,6 +20,7 @@ import {
   resolveDashboardStatic,
   validateConfigWriteBody,
 } from "../../../../dashboard/lib/guards.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");
 
@@ -742,7 +742,7 @@ describe("applyCorsHeaders", () => {
 
 describe("resolveDashboardStatic", () => {
   it("resolves files inside dashboard dir and blocks repo escape", () => {
-    const tmpDashboard = mkdtempSync(join(tmpdir(), "mc-dashboard-"));
+    const tmpDashboard = makeTempDirSync("mc-dashboard-");
     writeFileSync(join(tmpDashboard, "dashboard.html"), "<html></html>");
     const dashboardReal = realpathSync(tmpDashboard);
     const dashboardDir = dashboardReal;

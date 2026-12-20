@@ -1,10 +1,12 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HEADLESS_DENY_RULES } from "../generator/claude-permissions.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   claudeHeadlessArgs,
   cursorAgentHeadlessArgs,
@@ -159,7 +161,7 @@ describe("dispatch prompt and spawn args", () => {
   });
 
   it("resolves --note text or @file and refuses empty notes and gate sentinel lines", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-note-"));
+    const root = await makeTempDir("agent-kit-note-");
     await writeFile(path.join(root, "note.md"), "Gates resolved: #64 merged.\n", "utf8");
     expect(await resolveOperatorNote("plain text", root)).toEqual({ ok: true, note: "plain text" });
     expect(await resolveOperatorNote("@note.md", root)).toEqual({
@@ -258,7 +260,7 @@ describe("runHeadlessDispatch on claude", () => {
   });
 
   it("merges the model-roles env (subworker model) into the claude child env", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-dispatch-roles-"));
+    const dir = await makeTempDir("agent-kit-dispatch-roles-");
     const spawnFn = mockSpawn({ exitCode: 0, stdoutChunks: [] });
     const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     await runHeadlessDispatch({
@@ -281,7 +283,7 @@ describe("runHeadlessDispatch on claude", () => {
     vi.stubEnv("ANTHROPIC_AUTH_TOKEN", TOKEN);
     vi.stubEnv("CLAUDECODE", "1");
     vi.stubEnv("CLAUDE_CODE_SESSION_ID", "sess");
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-dispatch-"));
+    const dir = await makeTempDir("agent-kit-dispatch-");
     const logPath = path.join(dir, "run.log");
     const spawnFn = mockSpawn({
       exitCode: 0,
@@ -334,7 +336,7 @@ describe("runHeadlessDispatch on claude", () => {
     vi.stubEnv("ANTHROPIC_BASE_URL", BASE_URL);
     vi.stubEnv("ANTHROPIC_API_KEY", API_KEY);
     vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "");
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-dispatch-"));
+    const dir = await makeTempDir("agent-kit-dispatch-");
     const logPath = path.join(dir, "run.log");
     const spawnFn = mockSpawn({
       exitCode: 0,
@@ -370,7 +372,7 @@ describe("runHeadlessDispatch on claude", () => {
 
   it("refuses an older claude and reports a synchronous spawn throw redacted", async () => {
     vi.stubEnv("ANTHROPIC_AUTH_TOKEN", TOKEN);
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-dispatch-"));
+    const dir = await makeTempDir("agent-kit-dispatch-");
     const logPath = path.join(dir, "run.log");
     const old = mockSpawn({ exitCode: 0 });
     await expect(
@@ -416,7 +418,7 @@ describe("runHeadlessDispatch on claude", () => {
     vi.stubEnv("ANTHROPIC_BASE_URL", "");
     vi.stubEnv("ANTHROPIC_AUTH_TOKEN", TOKEN);
     vi.stubEnv("ANTHROPIC_API_KEY", "");
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-dispatch-"));
+    const dir = await makeTempDir("agent-kit-dispatch-");
     const logPath = path.join(dir, "run.log");
     const spawnFn = mockSpawn({
       exitCode: 2,
@@ -445,6 +447,68 @@ describe("runHeadlessDispatch on claude", () => {
       '{"type":"assistant","message":{"content":[{"type":"text","text":"env [ANTHROPIC_AUTH_TOKEN]"}]}}\n',
     );
     expect(echoed).toBe("env [ANTHROPIC_AUTH_TOKEN]\n");
+  });
+});
+
+describe("runHeadlessDispatch pins the agent-kit CLI for the session", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("the cursor-agent child sees the shim first on PATH and AGENT_KIT_BIN; both are gone after", async () => {
+    const tmpRoot = await makeTempDir("agent-kit-dispatch-pin-");
+    const before = { path: process.env.PATH, bin: process.env.AGENT_KIT_BIN };
+    const seen: Array<{ path?: string; bin?: string; shim: boolean }> = [];
+    const inner = mockSpawn({ exitCode: 0 });
+    const spawnFn = vi.fn((cmd: string, args: string[], opts: unknown) => {
+      const bin = process.env.AGENT_KIT_BIN;
+      seen.push({ path: process.env.PATH, bin, shim: bin ? existsSync(bin) : false });
+      return inner(cmd, args, opts);
+    });
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    await runHeadlessDispatch({
+      backendId: "cursor-agent",
+      bin: "/usr/bin/cursor-agent",
+      workspace: "/repo",
+      prompt: "follow L0",
+      logPath: path.join(tmpRoot, "run.log"),
+      spawnFn: spawnFn as unknown as SpawnFn,
+      cliPin: { entry: "/engine/dist/index.js", tmpRoot, platform: "linux" },
+      log: () => {},
+    });
+    write.mockRestore();
+    expect(seen).toHaveLength(1);
+    const pinned = seen[0] as { path?: string; bin?: string; shim: boolean };
+    expect(pinned.shim).toBe(true);
+    expect(pinned.bin?.startsWith(tmpRoot)).toBe(true);
+    expect(pinned.path?.split(path.delimiter)[0]).toBe(path.dirname(pinned.bin as string));
+    expect(existsSync(pinned.bin as string)).toBe(false);
+    expect(process.env.PATH).toBe(before.path);
+    expect(process.env.AGENT_KIT_BIN).toBe(before.bin);
+  });
+
+  it("a review-only session is not pinned", async () => {
+    const tmpRoot = await makeTempDir("agent-kit-dispatch-pin-ro-");
+    let bin: string | undefined = "unset";
+    const inner = mockSpawn({ exitCode: 0 });
+    const spawnFn = vi.fn((cmd: string, args: string[], opts: unknown) => {
+      bin = process.env.AGENT_KIT_BIN;
+      return inner(cmd, args, opts);
+    });
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    await runHeadlessDispatch({
+      backendId: "cursor-agent",
+      bin: "/usr/bin/cursor-agent",
+      workspace: "/repo",
+      prompt: "review",
+      logPath: path.join(tmpRoot, "run.log"),
+      spawnFn: spawnFn as unknown as SpawnFn,
+      readOnly: true,
+      cliPin: { entry: "/engine/dist/index.js", tmpRoot, platform: "linux" },
+      log: () => {},
+    });
+    write.mockRestore();
+    expect(bin).toBe(process.env.AGENT_KIT_BIN);
   });
 });
 
@@ -485,7 +549,7 @@ describe("runHeadlessDispatch on local", () => {
 
 describe("readCommandFile", () => {
   it("reads .cursor/commands/<slash>.md", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-run-"));
+    const root = await makeTempDir("agent-kit-run-");
     const dir = path.join(root, ".cursor", "commands");
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, "backlog-add.md"), "# backlog-add\n", "utf8");

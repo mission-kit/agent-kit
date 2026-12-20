@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { type AgentBackend, getBackend, type HitlRunOptions } from "./backends.js";
 import {
   CODEX_CHATGPT_LOGIN_ENV,
@@ -32,7 +33,7 @@ function fakeSpawn(): SpawnFn {
 }
 
 async function workspace(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-codex-"));
+  const root = await makeTempDir("agent-kit-codex-");
   await mkdir(path.join(root, ".cursor", "commands"), { recursive: true });
   await mkdir(path.join(root, ".cursor", "plans"), { recursive: true });
   await writeFile(path.join(root, ".cursor", "commands", "run-plan.md"), "# /run-plan\n");
@@ -162,7 +163,7 @@ describe("codex JSONL translation", () => {
 describe("codex backend with the fake codex (resume relay)", () => {
   let trace: string;
   beforeEach(async () => {
-    trace = path.join(await mkdtemp(path.join(os.tmpdir(), "agent-kit-codex-trace-")), "t.jsonl");
+    trace = path.join(await makeTempDir("agent-kit-codex-trace-"), "t.jsonl");
   });
 
   const base = async (mode: string, hitl: HitlRunOptions, extraEnv: NodeJS.ProcessEnv = {}) => {

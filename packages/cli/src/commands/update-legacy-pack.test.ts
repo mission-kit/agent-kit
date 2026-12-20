@@ -1,9 +1,9 @@
-import { copyFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UnknownPackError } from "../registry/pack-aliases.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { diffCommand } from "./diff.js";
 import { performInstall } from "./install.js";
 import { updateCommand } from "./update.js";
@@ -22,7 +22,7 @@ const FIXTURE = path.join(here, "../lifecycle/fixtures/agent-kit-manifest-v3.0.0
 type Run = (ctx: { args: Record<string, unknown> }) => Promise<void>;
 
 async function v3Consumer(extraPacks: string[] = []): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-update-legacy-pack-"));
+  const root = await makeTempDir("ak-update-legacy-pack-");
   await mkdir(path.join(root, ".cursor"), { recursive: true });
   const target = path.join(root, ".cursor", "agent-kit.json");
   await copyFile(FIXTURE, target);
@@ -82,7 +82,7 @@ describe("v3.0.0 manifest with legacy pack ids", () => {
   const originalEnv = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
 
   beforeEach(async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "ak-update-legacy-pack-home-"));
+    const home = await makeTempDir("ak-update-legacy-pack-home-");
     process.env.HOME = home;
     process.env.XDG_CONFIG_HOME = path.join(home, ".config");
   });

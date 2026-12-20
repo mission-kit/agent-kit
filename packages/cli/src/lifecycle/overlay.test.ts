@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PROTECTED_PATHS } from "../manifest/types.js";
 import { installPack } from "../registry/install.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { copyRegistryFile, emptyStats, recordOutcome } from "./apply.js";
 import { L0_ARTIFACTS } from "./l0.js";
 import {
@@ -87,7 +87,7 @@ describe("consumer overlay path detection", () => {
 
 describe("consumer overlay apply policy", () => {
   it("preserves customized kit command when ledger marks prior managed hash", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-preserve-"));
+    const project = await makeTempDir("agent-kit-overlay-preserve-");
     const cmdRel = ".cursor/commands/summary.md";
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
     const custom = "# Custom summary\nlocal edit\n";
@@ -116,7 +116,7 @@ describe("consumer overlay apply policy", () => {
   });
 
   it("preserves customized kit command when no ledger present (R1)", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-no-ledger-custom-"));
+    const project = await makeTempDir("agent-kit-overlay-no-ledger-custom-");
     const cmdRel = ".cursor/commands/summary.md";
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
     const custom = "# Custom summary\nlocal edit before ledger existed\n";
@@ -138,8 +138,8 @@ describe("consumer overlay apply policy", () => {
   });
 
   it("refreshes unedited kit command when no ledger and local matches known shipped hash", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-no-ledger-refresh-"));
-    const registry = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-registry-"));
+    const project = await makeTempDir("agent-kit-overlay-no-ledger-refresh-");
+    const registry = await makeTempDir("agent-kit-overlay-registry-");
     const cmdRel = ".cursor/commands/summary.md";
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
     await mkdir(path.join(registry, ".cursor/commands"), { recursive: true });
@@ -162,8 +162,8 @@ describe("consumer overlay apply policy", () => {
   });
 
   it("end-to-end: ledger-absent update refreshes known shipped and preserves customized peers", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-e2e-update-"));
-    const registry = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-registry-e2e-"));
+    const project = await makeTempDir("agent-kit-overlay-e2e-update-");
+    const registry = await makeTempDir("agent-kit-overlay-registry-e2e-");
     const uneditedRel = ".cursor/commands/summary.md";
     const customRel = ".cursor/commands/tips.md";
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
@@ -198,7 +198,7 @@ describe("consumer overlay apply policy", () => {
   });
 
   it("refreshes unedited kit command when local hash matches ledger", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-refresh-"));
+    const project = await makeTempDir("agent-kit-overlay-refresh-");
     const cmdRel = ".cursor/commands/summary.md";
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
 
@@ -224,7 +224,7 @@ describe("consumer overlay apply policy", () => {
   it("documents that user-added agent basenames are outside the L0 apply set", async () => {
     // L0 has no .cursor/agents/ sources; installL0 never writes that tree.
     // This only proves basename survival via non-membership, not overlay preserve.
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-user-agent-"));
+    const project = await makeTempDir("agent-kit-overlay-user-agent-");
     await mkdir(path.join(project, ".cursor/agents"), { recursive: true });
     const userAgent = "# My local agent\n";
     await writeFile(path.join(project, ".cursor/agents/my-local-agent.md"), userAgent, "utf8");
@@ -238,7 +238,7 @@ describe("consumer overlay apply policy", () => {
   });
 
   it("preserves customized pack-installed agent on reinstall (R5)", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-overlay-pack-agent-"));
+    const project = await makeTempDir("agent-kit-overlay-pack-agent-");
     const protectedGlobs = [...DEFAULT_PROTECTED_PATHS];
     const agentRel = ".cursor/agents/cleancode-refactor.md";
 
@@ -261,7 +261,7 @@ describe("consumer overlay apply policy", () => {
   });
 
   it("seeds managed-hash ledger from current local overlay files", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-seed-ledger-"));
+    const project = await makeTempDir("agent-kit-seed-ledger-");
     const cmdRel = ".cursor/commands/summary.md";
     const skillRel = ".cursor/skills/core/clean-code/SKILL.md";
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
@@ -277,7 +277,7 @@ describe("consumer overlay apply policy", () => {
   });
 
   it("does not overwrite existing ledger entries when seeding", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-seed-no-clobber-"));
+    const project = await makeTempDir("agent-kit-seed-no-clobber-");
     const cmdRel = ".cursor/commands/summary.md";
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
     await writeFile(path.join(project, cmdRel), "# Local summary\n", "utf8");

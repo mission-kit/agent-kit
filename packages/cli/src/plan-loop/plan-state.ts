@@ -18,6 +18,15 @@ export function countPendingTodos(raw: string): number {
   ).length;
 }
 
+/** Id of the first pending or in_progress to-do in frontmatter order (dogfood-poc skipped), or null. */
+export function nextOpenTodoId(raw: string): string | null {
+  return (
+    parsePlanFrontmatter(raw).todos.find(
+      (t) => (t.status === "pending" || t.status === "in_progress") && t.id !== "dogfood-poc",
+    )?.id ?? null
+  );
+}
+
 /** Active plan = first *.plan.md at plansDir maxdepth 1 (sorted by name). */
 export async function findActivePlanFile(plansDir: string): Promise<string | null> {
   if (!(await fileExists(plansDir))) return null;
@@ -115,4 +124,63 @@ export async function resolveActivePlanPath(
 ): Promise<string | null> {
   const handoff = (await io.readFile(path.join(root, HANDOFF_REL))) ?? "";
   return resolveActivePlanFromHandoff(root, handoff, io);
+}
+
+/**
+ * An unfinished run queue whose cursor names another plan than the HANDOFF
+ * `Plan` field: headless runs (`resolveActivePlanFromHandoff`) follow the
+ * cursor, not the field (ADR 2026-12-19 worker inheritance point 5). Text
+ * only; null when they agree or either is absent.
+ */
+export function queueCursorWinsMessage(handoff: string): string | null {
+  const queue = readRunQueueState(handoff);
+  if (queue.queue.length === 0 || queue.finished || !queue.current) return null;
+  const active = extractHandoffNamedPlans(handoff).active;
+  if (!active || active === queue.current) return null;
+  return `Queue cursor names \`${queue.current}\` and the run queue is not finished, so headless runs (agent-kit run-plan, run-plan-all) resolve that plan, not the Plan field \`${active}\`. Finish or stop the queue (Queue status exhausted), or move the cursor, before a headless run of \`${active}\`.`;
+}
+
+/**
+ * Plans directly under `.cursor/plans/` with an `in_progress` to-do that the
+ * HANDOFF names nowhere (not the Plan field, Backlog, Parked or Run queue): a
+ * plan activated without writing the field, which the plan index and headless
+ * runs cannot see. Reads the directory, so explicit commands only (never the
+ * agent-side inventory, which stays index + HANDOFF).
+ */
+export async function findUnnamedInProgressPlans(
+  root: string,
+  handoff: string,
+  io: Pick<PlanStateIo, "readFile"> & { listDir?: (dir: string) => Promise<string[]> } = {
+    ...defaultPlanStateIo(),
+  },
+): Promise<string[]> {
+  const dir = path.join(root, ".cursor", "plans");
+  const list =
+    io.listDir ??
+    (async (d: string) => {
+      try {
+        return await readdir(d);
+      } catch {
+        return [];
+      }
+    });
+  const named = extractHandoffNamedPlans(handoff);
+  const known = new Set(
+    [named.active, ...named.backlog, ...named.parked, ...named.runQueue].filter((f): f is string =>
+      Boolean(f),
+    ),
+  );
+  const out: string[] = [];
+  for (const file of (await list(dir)).filter((f) => f.endsWith(".plan.md")).sort()) {
+    if (known.has(file)) continue;
+    const text = await io.readFile(path.join(dir, file));
+    if (!text) continue;
+    if (parsePlanFrontmatter(text).todos.some((t) => t.status === "in_progress")) out.push(file);
+  }
+  return out;
+}
+
+/** One line per unnamed in-progress plan (see {@link findUnnamedInProgressPlans}). */
+export function unnamedInProgressMessage(file: string, active: string | null): string {
+  return `\`${file}\` has an in_progress to-do but HANDOFF names it nowhere (Plan field: ${active ? `\`${active}\`` : "none"}; not in Backlog, Parked or Run queue). Write it as the Plan field or list it, or the plan index and headless runs will not see it.`;
 }

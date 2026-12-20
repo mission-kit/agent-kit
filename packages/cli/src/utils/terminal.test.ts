@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   classifyInstallError,
   confirmProjectRoot,
@@ -14,7 +15,7 @@ import {
 
 /** A directory with its own `.git` plus `count` immediate child repositories. */
 async function makeParentOfRepos(count: number): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "ak-parent-"));
+  const dir = await makeTempDir("ak-parent-");
   await mkdir(path.join(dir, ".git"), { recursive: true });
   for (let i = 0; i < count; i += 1) {
     await mkdir(path.join(dir, `repo-${i}`, ".git"), { recursive: true });
@@ -211,14 +212,14 @@ describe("validateProjectRoot", () => {
   });
 
   it("refuses a directory with neither .git nor .cursor/agent-kit.json", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const dir = await makeTempDir("ak-root-");
     const result = await validateProjectRoot(dir);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toContain("no .git");
   });
 
   it("names all three sanctioned start-from-zero paths on an empty folder", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const dir = await makeTempDir("ak-root-");
     const result = await validateProjectRoot(dir);
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -231,13 +232,13 @@ describe("validateProjectRoot", () => {
   });
 
   it("accepts a directory with a .git folder", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const dir = await makeTempDir("ak-root-");
     await mkdir(path.join(dir, ".git"), { recursive: true });
     await expect(validateProjectRoot(dir)).resolves.toEqual({ ok: true });
   });
 
   it("accepts a directory with an existing manifest", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const dir = await makeTempDir("ak-root-");
     await mkdir(path.join(dir, ".cursor"), { recursive: true });
     await writeFile(path.join(dir, ".cursor", "agent-kit.json"), "{}", "utf8");
     await expect(validateProjectRoot(dir)).resolves.toEqual({ ok: true });
@@ -249,7 +250,7 @@ describe("validateProjectRoot", () => {
   });
 
   it("accepts a .git root whose many children are not repositories (monorepo shape)", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const dir = await makeTempDir("ak-root-");
     await mkdir(path.join(dir, ".git"), { recursive: true });
     for (const name of ["apps", "packages", "docs", "scripts", "tools"]) {
       await mkdir(path.join(dir, name), { recursive: true });
@@ -278,7 +279,7 @@ describe("validateProjectRoot", () => {
   });
 
   it("ignores dot-directories and node_modules when counting nested repos", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const dir = await makeTempDir("ak-root-");
     await mkdir(path.join(dir, ".git"), { recursive: true });
     for (const name of [".hidden", "node_modules", "vendor"]) {
       await mkdir(path.join(dir, name, ".git"), { recursive: true });
@@ -305,7 +306,7 @@ describe("confirmProjectRoot", () => {
   let validProject: string;
 
   beforeEach(async () => {
-    validProject = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    validProject = await makeTempDir("ak-root-");
     await mkdir(path.join(validProject, ".git"), { recursive: true });
   });
 
@@ -322,14 +323,14 @@ describe("confirmProjectRoot", () => {
   });
 
   it("refuses ambiguous root in non-interactive mode (--yes / CI)", async () => {
-    const badDir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const badDir = await makeTempDir("ak-root-");
     await expect(
       confirmProjectRoot(badDir, { nonInteractive: true, command: "install" }),
     ).rejects.toThrow(RootRefusedError);
   });
 
   it("carries the start-from-zero recovery block on the refusal error", async () => {
-    const badDir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const badDir = await makeTempDir("ak-root-");
     const err = await confirmProjectRoot(badDir, {
       nonInteractive: true,
       command: "install",
@@ -369,7 +370,7 @@ describe("confirmProjectRoot", () => {
   });
 
   it("bypasses validation when forceRoot is true", async () => {
-    const badDir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const badDir = await makeTempDir("ak-root-");
     const result = await confirmProjectRoot(badDir, {
       nonInteractive: true,
       command: "install",
@@ -394,7 +395,7 @@ describe("confirmProjectRoot", () => {
   it("accepts an empty no-git folder when the user proceeds interactively", async () => {
     const { confirm } = await import("@clack/prompts");
     vi.mocked(confirm).mockResolvedValueOnce(true);
-    const blank = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const blank = await makeTempDir("ak-root-");
     await expect(
       confirmProjectRoot(blank, { nonInteractive: false, command: "install" }),
     ).resolves.toBe(path.resolve(blank));
@@ -406,7 +407,7 @@ describe("confirmProjectRoot", () => {
   it("warns and defaults to refusing an ambiguous directory in interactive mode", async () => {
     const { confirm } = await import("@clack/prompts");
     vi.mocked(confirm).mockResolvedValueOnce(false);
-    const badDir = await mkdtemp(path.join(tmpdir(), "ak-root-"));
+    const badDir = await makeTempDir("ak-root-");
     await expect(
       confirmProjectRoot(badDir, { nonInteractive: false, command: "update" }),
     ).rejects.toThrow(RootRefusedError);

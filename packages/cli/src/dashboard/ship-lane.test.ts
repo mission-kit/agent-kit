@@ -3,8 +3,7 @@
 // against fixture `gh api graphql` output; the subprocess cases run the real
 // data script with a `gh` shim on PATH (fixture, failed call, budget, cache).
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -24,6 +23,7 @@ import {
   shipLaneGhArgs,
   trimShipLaneGraphql,
 } from "../../../../dashboard/lib/ship-lane.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");
 const dashboardDataScript = resolve(repoRoot, "dashboard/dashboard-data.mjs");
@@ -669,7 +669,7 @@ describe("dashboard-data.mjs: shipLane collector", { timeout: 60_000 }, () => {
     /** origin/staging gets a feature branch merge (feat), a docs-only commit and a docs-typed commit. */
     stagingCommits?: boolean;
   }) {
-    const work = mkdtempSync(join(tmpdir(), "ak-ship-lane-"));
+    const work = makeTempDirSync("ak-ship-lane-");
     try {
       const bin = join(work, "bin");
       const repo = join(work, "repo");

@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import type { BackendRunResult } from "./backends.js";
 import { claudeReviewArgs, cursorAgentReviewArgs } from "./backends.js";
 import { runHeadlessDispatch } from "./dispatch.js";
@@ -66,7 +66,7 @@ async function commit(root: string, files: Record<string, string>, message: stri
  * `ignoreLedger: false` leaves the review ledger out of `.gitignore`.
  */
 async function fixture(opts: { ignoreLedger?: boolean } = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-review-test-"));
+  const dir = await makeTempDir("agent-kit-review-test-");
   const root = path.join(dir, "root");
   const bare = path.join(dir, "origin.git");
   await mkdir(root);

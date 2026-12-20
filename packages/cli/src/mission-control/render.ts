@@ -151,6 +151,14 @@ function paintNowLine(flight: McTuiView["flightLog"], color: boolean): string {
   return `${prefix}${hexPaint(HELMET_OUTLINE, flight.now, color)}`;
 }
 
+/** First-run copy for a workspace with no active and no open plan (no "plan none" rows). */
+export const EMPTY_STATE_WHAT = "Agent Kit runs a plan one to-do at a time and stops at gates";
+export const EMPTY_STATE_NEXT = "/start-project  (type it in your agent chat)";
+
+function isEmptyWorkspace(view: McTuiView): boolean {
+  return !view.mission.planFile && view.mission.status === "idle" && view.checklist.length === 0;
+}
+
 /**
  * Render one TUI frame. Color/motion follow the visual-kit gates.
  */
@@ -176,15 +184,21 @@ export function renderMcTui(view: McTuiView, opts: McTuiRenderOptions = {}): str
           color,
         ),
       ]
-    : [
-        `${hexPaint(LABEL_MUTED, "status  ", color)}${paintStatus(view.mission.status, color)}${
-          view.mission.mode ? hexPaint(HELMET_OUTLINE, `  ·  ${view.mission.mode}`, color) : ""
-        }`,
-        labeled("plan    ", lineOrQuiet(view.mission.planFile, "none"), color),
-        labeled("todos   ", view.mission.progressLabel, color),
-        labeled("now     ", lineOrQuiet(view.mission.currentTodo, "none"), color),
-        labeled("next    ", lineOrQuiet(view.mission.nextTodo, "none"), color),
-      ];
+    : isEmptyWorkspace(view)
+      ? [
+          `${hexPaint(LABEL_MUTED, "status  ", color)}${paintStatus(view.mission.status, color)}`,
+          labeled("what    ", EMPTY_STATE_WHAT, color),
+          labeled("next    ", EMPTY_STATE_NEXT, color, STATUS_OK),
+        ]
+      : [
+          `${hexPaint(LABEL_MUTED, "status  ", color)}${paintStatus(view.mission.status, color)}${
+            view.mission.mode ? hexPaint(HELMET_OUTLINE, `  ·  ${view.mission.mode}`, color) : ""
+          }`,
+          labeled("plan    ", lineOrQuiet(view.mission.planFile, "none"), color),
+          labeled("todos   ", view.mission.progressLabel, color),
+          labeled("now     ", lineOrQuiet(view.mission.currentTodo, "none"), color),
+          labeled("next    ", lineOrQuiet(view.mission.nextTodo, "none"), color),
+        ];
 
   const flightBody = [
     paintNowLine(view.flightLog, color),

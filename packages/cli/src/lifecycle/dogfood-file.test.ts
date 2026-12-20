@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   addDogfoodNote,
   appendUnprocessedEntry,
@@ -21,7 +21,7 @@ const remotes = (map: Record<string, string>) => async (_cwd: string, name: stri
 
 let root: string;
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "dogfood-file-"));
+  root = await makeTempDir("dogfood-file-");
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -319,7 +319,7 @@ describe("file-issue", () => {
       expect.arrayContaining(["--repo", "mission-kit/agent-kit", "[Dogfood] gap"]),
     );
 
-    const consumerRoot = await mkdtemp(path.join(os.tmpdir(), "dogfood-consumer-"));
+    const consumerRoot = await makeTempDir("dogfood-consumer-");
     try {
       await mkdir(path.join(consumerRoot, ".cursor"), { recursive: true });
       await writeFile(path.join(consumerRoot, ".cursor", "agent-kit.json"), "{}");
@@ -359,7 +359,7 @@ describe("file-issue", () => {
     expect((await fileDogfoodIssue(root, input, { getRemoteUrl: remotes({}) })).status).toBe(
       "skipped-no-remote",
     );
-    const empty = await mkdtemp(path.join(os.tmpdir(), "dogfood-empty-"));
+    const empty = await makeTempDir("dogfood-empty-");
     try {
       expect((await fileDogfoodIssue(empty, input, { getRemoteUrl: remotes({}) })).status).toBe(
         "refused-unknown-lane",

@@ -1,8 +1,8 @@
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INTERACTIVE_ALLOW_RULES } from "../generator/claude-permissions.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   assessClaudeCommandAdapters,
   assessClaudeGuardProbe,
@@ -11,6 +11,7 @@ import {
   assessGitHooksInstallDrift,
   assessHooksHealth,
   assessSignatureGateHook,
+  installGitHooks,
   resolveAgentKitCli,
 } from "./hooks-health.js";
 
@@ -64,14 +65,14 @@ async function writeWiredHooks(
 
 describe("assessHooksHealth", () => {
   it("reports missing when hooks.json absent", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-"));
+    const root = await makeTempDir("ak-hooks-");
     const report = await assessHooksHealth(root);
     expect(report.status).toBe("missing");
     expect(report.advisories).toEqual([]);
   });
 
   it("reports active for full Node adapter wiring", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-"));
+    const root = await makeTempDir("ak-hooks-");
     await writeWiredHooks(root);
     const report = await assessHooksHealth(root);
     expect(report.status).toBe("active");
@@ -80,7 +81,7 @@ describe("assessHooksHealth", () => {
   });
 
   it("degrades when adapters are missing on disk", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-"));
+    const root = await makeTempDir("ak-hooks-");
     await writeWiredHooks(root, { withAdapters: false });
     const report = await assessHooksHealth(root);
     expect(report.status).toBe("degraded");
@@ -88,7 +89,7 @@ describe("assessHooksHealth", () => {
   });
 
   it("degrades when adapters are not executable", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-"));
+    const root = await makeTempDir("ak-hooks-");
     await writeWiredHooks(root, { executable: false });
     const report = await assessHooksHealth(root);
     expect(report.status).toBe("degraded");
@@ -96,7 +97,7 @@ describe("assessHooksHealth", () => {
   });
 
   it("degrades when CLI does not resolve", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-"));
+    const root = await makeTempDir("ak-hooks-");
     const agent = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(agent, { recursive: true });
     await writeFile(
@@ -132,7 +133,7 @@ describe("assessHooksHealth", () => {
   });
 
   it("degrades when stop is present", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-"));
+    const root = await makeTempDir("ak-hooks-");
     await writeWiredHooks(root);
     const hooksPath = path.join(root, ".cursor", "hooks.json");
     const parsed = JSON.parse(await readFile(hooksPath, "utf8"));
@@ -144,7 +145,7 @@ describe("assessHooksHealth", () => {
   });
 
   it("keeps status active when only git-hooks install drift advisories", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-"));
+    const root = await makeTempDir("ak-hooks-");
     await writeWiredHooks(root);
     await mkdir(path.join(root, "git-hooks"), { recursive: true });
     await mkdir(path.join(root, ".git", "hooks"), { recursive: true });
@@ -162,12 +163,12 @@ describe("assessHooksHealth", () => {
 
 describe("assessGitHooksInstallDrift", () => {
   it("returns empty when git-hooks folder absent", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-drift-"));
+    const root = await makeTempDir("ak-drift-");
     expect(await assessGitHooksInstallDrift(root)).toEqual([]);
   });
 
   it("advises when installed hook is missing", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-drift-"));
+    const root = await makeTempDir("ak-drift-");
     await mkdir(path.join(root, "git-hooks"), { recursive: true });
     await mkdir(path.join(root, ".git", "hooks"), { recursive: true });
     await writeFile(path.join(root, "git-hooks", "pre-commit"), "#!/bin/sh\n", "utf8");
@@ -176,7 +177,7 @@ describe("assessGitHooksInstallDrift", () => {
   });
 
   it("advises when contents differ", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-drift-"));
+    const root = await makeTempDir("ak-drift-");
     await mkdir(path.join(root, "git-hooks"), { recursive: true });
     await mkdir(path.join(root, ".git", "hooks"), { recursive: true });
     await writeFile(path.join(root, "git-hooks", "pre-push"), "A\n", "utf8");
@@ -186,7 +187,7 @@ describe("assessGitHooksInstallDrift", () => {
   });
 
   it("returns empty when installed matches canonical", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-drift-"));
+    const root = await makeTempDir("ak-drift-");
     await mkdir(path.join(root, "git-hooks"), { recursive: true });
     await mkdir(path.join(root, ".git", "hooks"), { recursive: true });
     const body = "#!/bin/sh\nexit 0\n";
@@ -209,7 +210,7 @@ describe("assessFactoryCliDist", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   async function factory(stamp: string | null | undefined): Promise<string> {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-factory-dist-"));
+    const root = await makeTempDir("ak-factory-dist-");
     const cli = path.join(root, "packages", "cli");
     await mkdir(path.join(cli, "dist"), { recursive: true });
     await mkdir(path.join(cli, "src"), { recursive: true });
@@ -257,7 +258,7 @@ describe("assessFactoryCliDist", () => {
   });
 
   it("is silent in a consumer (no packages/cli)", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-consumer-"));
+    const root = await makeTempDir("ak-consumer-");
     expect(await assessFactoryCliDist(root, { git: git("4") })).toEqual([]);
   });
 });
@@ -278,7 +279,7 @@ describe("assessClaudeGuardProbe", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   async function setup(settings: unknown | null, cliStdout?: string) {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-guard-probe-"));
+    const root = await makeTempDir("ak-guard-probe-");
     if (settings !== null) {
       await mkdir(path.join(root, ".claude"), { recursive: true });
       await writeFile(
@@ -352,7 +353,7 @@ describe("assessClaudeMergeAllowGuard", () => {
   const guardGroup = { matcher: "Bash", hooks: [{ command: "x guard shell --format claude" }] };
 
   async function setup(files: Record<string, unknown>) {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-merge-allow-guard-"));
+    const root = await makeTempDir("ak-merge-allow-guard-");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     for (const [name, body] of Object.entries(files)) {
       await writeFile(
@@ -416,7 +417,7 @@ describe("assessClaudeMergeAllowGuard", () => {
 describe("assessSignatureGateHook", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(path.join(tmpdir(), "sig-gate-"));
+    root = await makeTempDir("sig-gate-");
   });
 
   async function kitMarker() {
@@ -461,7 +462,7 @@ describe("assessSignatureGateHook", () => {
 describe("assessClaudeCommandAdapters", () => {
   let root: string;
   beforeEach(async () => {
-    root = await mkdtemp(path.join(tmpdir(), "ak-claude-adapters-"));
+    root = await makeTempDir("ak-claude-adapters-");
   });
 
   async function writeSource(name: string) {
@@ -538,7 +539,7 @@ describe("assessClaudeCommandAdapters", () => {
 describe("resolveAgentKitCli: npx cache", () => {
   it("does not count npx's cache .bin as the CLI the hooks will run", async () => {
     if (process.platform === "win32") return;
-    const root = await mkdtemp(path.join(tmpdir(), "ak-hooks-npx-"));
+    const root = await makeTempDir("ak-hooks-npx-");
     const npxBin = path.join(root, "cache", "_npx", "0a81", "node_modules", ".bin");
     const globalBin = path.join(root, "global", "bin");
     for (const dir of [npxBin, globalBin]) {
@@ -556,6 +557,27 @@ describe("resolveAgentKitCli: npx cache", () => {
       expect(await resolveAgentKitCli(project)).toBe(path.join(globalBin, "agent-kit"));
     } finally {
       process.env.PATH = savedPath;
+    }
+  });
+});
+
+describe("installGitHooks", () => {
+  it("copies only drifted hooks, executable, and is a no-op once current", async () => {
+    const root = await makeTempDir("ak-install-hooks-");
+    try {
+      await mkdir(path.join(root, "git-hooks"), { recursive: true });
+      await mkdir(path.join(root, ".git", "hooks"), { recursive: true });
+      await writeFile(path.join(root, "git-hooks", "pre-commit"), "#!/bin/sh\nnew\n", "utf8");
+      await writeFile(path.join(root, "git-hooks", "pre-push"), "#!/bin/sh\nsame\n", "utf8");
+      await writeFile(path.join(root, ".git", "hooks", "pre-push"), "#!/bin/sh\nsame\n", "utf8");
+      expect(await installGitHooks(root)).toEqual(["pre-commit"]);
+      const installed = path.join(root, ".git", "hooks", "pre-commit");
+      expect(await readFile(installed, "utf8")).toBe("#!/bin/sh\nnew\n");
+      expect((await stat(installed)).mode & 0o111).not.toBe(0);
+      expect(await assessGitHooksInstallDrift(root)).toEqual([]);
+      expect(await installGitHooks(root)).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 });

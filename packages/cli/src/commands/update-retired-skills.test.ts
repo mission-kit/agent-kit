@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contentHash, MANAGED_HASHES_REL } from "../lifecycle/overlay.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { updateCommand } from "./update.js";
 
 // Real syncFromManifest against the repo's own registry; only the PATH CLI
@@ -43,7 +43,7 @@ async function exists(root: string, rel: string): Promise<boolean> {
 
 /** A consumer installed before the rewrite: old files recorded in the managed-hash ledger. */
 async function consumerBeforeRewrite(groovyBody: string): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-update-retired-"));
+  const root = await makeTempDir("ak-update-retired-");
   await put(
     root,
     ".cursor/agent-kit.json",
@@ -121,7 +121,7 @@ describe("update after the cursor-skills clean-room rewrite", () => {
   const originalEnv = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
 
   beforeEach(async () => {
-    const home = await mkdtemp(path.join(tmpdir(), "ak-update-retired-home-"));
+    const home = await makeTempDir("ak-update-retired-home-");
     process.env.HOME = home;
     process.env.XDG_CONFIG_HOME = path.join(home, ".config");
   });

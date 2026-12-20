@@ -1,14 +1,26 @@
 import { logger } from "../utils/logger.js";
 import type { ApplyStats } from "./apply.js";
+import { summarizeWrites } from "./install-preview.js";
+
+export interface LogApplyStatsOptions {
+  /** One count line for written/unchanged instead of one line per written file. */
+  summary?: boolean;
+}
 
 /** Print apply outcomes for CLI commands. */
-export function logApplyStats(stats: ApplyStats): void {
-  if (stats.written.length > 0) {
-    logger.success(`Wrote ${stats.written.length} file(s)`);
-    for (const p of stats.written) logger.info(`  + ${p}`);
-  }
-  if (stats.unchanged.length > 0) {
-    logger.info(`Unchanged: ${stats.unchanged.length}`);
+export function logApplyStats(stats: ApplyStats, options: LogApplyStatsOptions = {}): void {
+  if (options.summary) {
+    if (stats.written.length > 0 || stats.unchanged.length > 0) {
+      logger.success(summarizeWrites(stats));
+    }
+  } else {
+    if (stats.written.length > 0) {
+      logger.success(`Wrote ${stats.written.length} file(s)`);
+      for (const p of stats.written) logger.info(`  + ${p}`);
+    }
+    if (stats.unchanged.length > 0) {
+      logger.info(`Unchanged: ${stats.unchanged.length}`);
+    }
   }
   if (stats.removed.length > 0) {
     logger.info(`Removed managed legacy files: ${stats.removed.length}`);

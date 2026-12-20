@@ -1,5 +1,14 @@
 import { execFile } from "node:child_process";
-import { access, constants, readdir, readFile, stat } from "node:fs/promises";
+import {
+  access,
+  chmod,
+  constants,
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  stat,
+} from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import {
@@ -91,12 +100,17 @@ function commandLooksLikeAdapter(command: string): string | null {
   return m?.[1] ?? null;
 }
 
+export interface GitHookDrift {
+  name: string;
+  kind: "missing" | "differs" | "unreadable";
+}
+
 /**
- * Soft advisory: compare versioned `git-hooks/*` to installed `.git/hooks/*`.
- * Install is operator `cp` (see git-hooks/README.md); drift does not degrade status.
- * When `core.hooksPath` already points at `git-hooks`, skip (no install copy).
+ * Compare versioned `git-hooks/*` to installed `.git/hooks/*`, one row per hook
+ * that is missing or out of date. Empty when `git-hooks/` is absent, `.git` is not
+ * a directory (worktree, bare), or `core.hooksPath` already points at `git-hooks`.
  */
-export async function assessGitHooksInstallDrift(rootDir: string): Promise<string[]> {
+export async function listGitHooksInstallDrift(rootDir: string): Promise<GitHookDrift[]> {
   const root = path.resolve(rootDir);
   const canonicalDir = path.join(root, "git-hooks");
   if (!(await exists(canonicalDir))) return [];
@@ -132,9 +146,7 @@ export async function assessGitHooksInstallDrift(rootDir: string): Promise<strin
   }
 
   const installedDir = path.join(gitDir, "hooks");
-  const advisories: string[] = [];
-  const installHint =
-    "Install or refresh with: `cp git-hooks/<name> .git/hooks/<name> && chmod +x .git/hooks/<name>` (see git-hooks/README.md)";
+  const drift: GitHookDrift[] = [];
 
   let names: string[] = [...GIT_HOOK_CANONICAL_NAMES];
   try {
@@ -152,26 +164,86 @@ export async function assessGitHooksInstallDrift(rootDir: string): Promise<strin
     const installed = path.join(installedDir, name);
     if (!(await exists(canonical))) continue;
     if (!(await exists(installed))) {
-      advisories.push(
-        `git-hooks drift: \`.git/hooks/${name}\` missing (canonical \`git-hooks/${name}\` present). ${installHint}`,
-      );
+      drift.push({ name, kind: "missing" });
       continue;
     }
     try {
       const [a, b] = await Promise.all([readFile(canonical, "utf8"), readFile(installed, "utf8")]);
-      if (a !== b) {
-        advisories.push(
-          `git-hooks drift: \`.git/hooks/${name}\` differs from \`git-hooks/${name}\`. ${installHint}`,
-        );
-      }
+      if (a !== b) drift.push({ name, kind: "differs" });
     } catch {
-      advisories.push(
-        `git-hooks drift: could not compare \`git-hooks/${name}\` with \`.git/hooks/${name}\`. ${installHint}`,
-      );
+      drift.push({ name, kind: "unreadable" });
     }
   }
 
-  return advisories;
+  return drift;
+}
+
+function gitHooksInstallHint(): string {
+  return `Install or refresh with: \`${cliCommand("doctor --install-git-hooks")}\` (or \`cp git-hooks/<name> .git/hooks/<name> && chmod +x .git/hooks/<name>\`, see git-hooks/README.md)`;
+}
+
+/**
+ * Soft advisory: one line per drifted git hook. Drift does not degrade status.
+ * Install is an operator action: `doctor --install-git-hooks` or its TTY confirm.
+ */
+export async function assessGitHooksInstallDrift(rootDir: string): Promise<string[]> {
+  const hint = gitHooksInstallHint();
+  return (await listGitHooksInstallDrift(rootDir)).map(({ name, kind }) =>
+    kind === "missing"
+      ? `git-hooks drift: \`.git/hooks/${name}\` missing (canonical \`git-hooks/${name}\` present). ${hint}`
+      : kind === "differs"
+        ? `git-hooks drift: \`.git/hooks/${name}\` differs from \`git-hooks/${name}\`. ${hint}`
+        : `git-hooks drift: could not compare \`git-hooks/${name}\` with \`.git/hooks/${name}\`. ${hint}`,
+  );
+}
+
+/**
+ * `core.hooksPath` when it is set to anything other than `git-hooks/`: git then
+ * runs hooks from there and a copy into `.git/hooks/` would never run.
+ */
+export async function gitHooksPathOverride(rootDir: string): Promise<string | null> {
+  const root = path.resolve(rootDir);
+  let configured = "";
+  try {
+    const { stdout } = await execFileAsync(
+      "git",
+      ["-C", root, "config", "--get", "core.hooksPath"],
+      {
+        encoding: "utf8",
+      },
+    );
+    configured = stdout.trim();
+  } catch {
+    return null;
+  }
+  if (!configured) return null;
+  const resolved = path.isAbsolute(configured)
+    ? path.normalize(configured)
+    : path.normalize(path.join(root, configured));
+  return resolved === path.normalize(path.join(root, "git-hooks")) ? null : configured;
+}
+
+/**
+ * Copy each drifted `git-hooks/<name>` over `.git/hooks/<name>` (mode 755).
+ * A hook that differs is first copied to `.git/hooks/<name>.bak`. Writes
+ * nothing when `core.hooksPath` points elsewhere (git would not run the copy).
+ * Only an operator flag or confirm calls this; it never runs on its own.
+ * Returns the hook names written.
+ */
+export async function installGitHooks(rootDir: string): Promise<string[]> {
+  const root = path.resolve(rootDir);
+  if (await gitHooksPathOverride(root)) return [];
+  const written: string[] = [];
+  const drift = await listGitHooksInstallDrift(root);
+  if (drift.length > 0) await mkdir(path.join(root, ".git", "hooks"), { recursive: true });
+  for (const { name, kind } of drift) {
+    const target = path.join(root, ".git", "hooks", name);
+    if (kind !== "missing") await copyFile(target, `${target}.bak`).catch(() => {});
+    await copyFile(path.join(root, "git-hooks", name), target);
+    await chmod(target, 0o755);
+    written.push(name);
+  }
+  return written;
 }
 
 /**

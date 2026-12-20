@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   claudeBackend,
   cursorAgentBackend,
@@ -59,7 +60,7 @@ const line = (text: string): RawAnswer => ({ kind: "line", text });
 const versionOk = () => "2.1.278 (Claude Code)";
 
 async function tmpLog(): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-hitl-"));
+  const dir = await makeTempDir("agent-kit-hitl-");
   return path.join(dir, "run.log");
 }
 

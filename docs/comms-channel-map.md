@@ -57,7 +57,7 @@ Living schedule: [comms-content-calendar.md](comms-content-calendar.md).
 
 ## Constraints (comms loop)
 
-- HITL Ask (or numbered-list fallback) before any public network post or reply, release posts included. The only exception is the Discord Release webhook above.
+- HITL Ask (or numbered-list fallback) before any public network post or reply. Exceptions: the Discord Release webhook above, and release posts scheduled through the Claude Typefully connector after a verified release (standing operator authorization, ADR amendment 2026-12-20); a release post without the connector keeps the Ask.
 - Secrets for networks never enter git. Env **names** only: [comms-publish-pipeline.md](comms-publish-pipeline.md).
 - Core Pack unchanged. Skill lives under `registry/skills/community/`.
 - n8n is not a factory or Core Pack dependency. Use it only if the operator already runs n8n.

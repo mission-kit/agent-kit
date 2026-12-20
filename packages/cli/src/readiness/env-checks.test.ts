@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   assessEnvironment,
   checkBinOnPath,
@@ -97,7 +97,7 @@ describe("checkBinOnPath", () => {
 
   it("returns true when the bin exists and is executable on a PATH dir (posix)", async () => {
     if (process.platform === "win32") return; // exec bit semantics differ; covered via win32 case below
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-envcheck-"));
+    tmpDir = await makeTempDir("agent-kit-envcheck-");
     const binPath = path.join(tmpDir, "agent-kit");
     await import("node:fs/promises").then(({ writeFile, chmod }) =>
       writeFile(binPath, "#!/bin/sh\necho hi\n").then(() => chmod(binPath, 0o755)),
@@ -107,7 +107,7 @@ describe("checkBinOnPath", () => {
   });
 
   it("returns false when no PATH dir contains the bin", async () => {
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-envcheck-"));
+    tmpDir = await makeTempDir("agent-kit-envcheck-");
     await mkdir(path.join(tmpDir, "empty"), { recursive: true });
     const found = await checkBinOnPath("agent-kit", { PATH: path.join(tmpDir, "empty") }, "linux");
     expect(found).toBe(false);
@@ -118,7 +118,7 @@ describe("checkBinOnPath", () => {
   });
 
   it("checks .cmd/.exe suffixes on win32", async () => {
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-envcheck-"));
+    tmpDir = await makeTempDir("agent-kit-envcheck-");
     const binPath = path.join(tmpDir, "agent-kit.cmd");
     await import("node:fs/promises").then(({ writeFile }) => writeFile(binPath, "@echo off\n"));
     const found = await checkBinOnPath("agent-kit", { PATH: tmpDir }, "win32");
@@ -144,7 +144,7 @@ describe("resolveBinOnPath: npx cache is not a global install", () => {
 
   it("skips npx's cache .bin and keeps scanning for a real global", async () => {
     if (process.platform === "win32") return;
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-envcheck-npx-"));
+    tmpDir = await makeTempDir("agent-kit-envcheck-npx-");
     const npxBinDir = path.join(tmpDir, "cache", "_npx", "0a81", "node_modules", ".bin");
     const globalBinDir = path.join(tmpDir, "global", "bin");
     await makeBin(npxBinDir);
@@ -155,7 +155,7 @@ describe("resolveBinOnPath: npx cache is not a global install", () => {
 
   it("reports no bin when only npx's cache has one", async () => {
     if (process.platform === "win32") return;
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-envcheck-npx-"));
+    tmpDir = await makeTempDir("agent-kit-envcheck-npx-");
     const npxBinDir = path.join(tmpDir, "cache", "_npx", "0a81", "node_modules", ".bin");
     await makeBin(npxBinDir);
     expect(await resolveBinOnPath("agent-kit", { PATH: npxBinDir }, "linux")).toBeNull();
@@ -251,7 +251,7 @@ describe("checkNpmPrefixWritable", () => {
   });
 
   it("reports writable:true for a writable directory", async () => {
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-envcheck-prefix-"));
+    tmpDir = await makeTempDir("agent-kit-envcheck-prefix-");
     const report = await checkNpmPrefixWritable({
       env: { npm_config_prefix: tmpDir },
       platform: "linux",

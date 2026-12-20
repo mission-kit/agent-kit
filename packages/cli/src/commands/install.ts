@@ -1,5 +1,6 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
+import { confirm, isCancel } from "@clack/prompts";
 import { defineCommand } from "citty";
 import { bold, cyan, green, options as koloristOptions } from "kolorist";
 import { applyPersonalization, readRepositoryProfile } from "../generator/personalization.js";
@@ -7,6 +8,11 @@ import { feedInstallsRegistry } from "../installs/index.js";
 import { assessClaudeCommandAdapters } from "../invariants/hooks-health.js";
 import { type ApplyStats, buildManifest, mergeStats, saveManifest } from "../lifecycle/apply.js";
 import { warnIfRunningCliBehindNpm } from "../lifecycle/check-updates.js";
+import {
+  buildInstallPreview,
+  formatInstallPreview,
+  type InstallPreview,
+} from "../lifecycle/install-preview.js";
 import { npxPinned, pathCliStatus, syncPathCliToRuntime } from "../lifecycle/path-cli.js";
 import { resolveProtectedGlobs } from "../lifecycle/protected.js";
 import {
@@ -22,6 +28,7 @@ import {
   StaleCliError,
 } from "../lifecycle/stale-cli.js";
 import { installL0, syncFromManifest } from "../lifecycle/sync.js";
+import { managedPairs } from "../lifecycle/targets.js";
 import { cachedCliNpmLatest } from "../lifecycle/update-notice.js";
 import { KIT_VERSION, pinnedCliSpec } from "../lifecycle/version.js";
 import { DOMAIN_PACK_IDS, loadAgentKitManifest } from "../manifest/index.js";
@@ -32,6 +39,7 @@ import {
   legacyPackIdTarget,
   UnknownPackError,
 } from "../registry/pack-aliases.js";
+import { detectIde } from "../scanner/detect-ide.js";
 import { createReadinessReport } from "../scanner/readiness.js";
 import { executeSafeReadinessFixes } from "../scanner/safe-fixes.js";
 import { runScanner } from "../scanner/scan.js";
@@ -74,6 +82,20 @@ interface InstallOptions {
   claudeAdapters?: boolean;
   /** Apply even when the registry is newer than this CLI (manifest stays capped at KIT_VERSION). */
   allowStaleCli?: boolean;
+  /**
+   * Called with what the install is about to write, before the first write.
+   * Returning false stops with InstallDeclinedError and nothing written.
+   * Absent: no preview (programmatic callers keep today's behavior).
+   */
+  confirmWrites?: (preview: InstallPreview) => Promise<boolean>;
+}
+
+/** The operator declined the preview (or --dry-run): nothing was written. */
+export class InstallDeclinedError extends Error {
+  constructor(readonly dryRun: boolean) {
+    super(dryRun ? "Dry run: nothing written." : "Install cancelled: nothing written.");
+    this.name = "InstallDeclinedError";
+  }
 }
 
 export interface InstallResult {
@@ -93,18 +115,53 @@ export interface InstallResult {
 }
 
 export interface NextStepOptions {
-  /** `install --claude`: the next slash command runs in Claude Code, not Cursor. */
+  /**
+   * The kit slash commands are registered in Claude Code: `install --claude`,
+   * or `.claude/commands/<first command>.md` already present.
+   */
   claude?: boolean;
+  /** Cursor signals were detected (`scan.ide.ide === "cursor"`). */
+  cursor?: boolean;
+}
+
+/** First slash command after install: onboarding while readiness has pending actions. */
+export function firstCommandAfterInstall(pendingActions: number): string {
+  return pendingActions > 0 ? "/agent-kit-onboard" : "/start-project";
+}
+
+/**
+ * Where the first command runs. Cursor always has the commands (`.cursor/commands/`);
+ * Claude Code only once its adapters exist, so it is named only then.
+ */
+export function nextStepSurface(options: NextStepOptions = {}): string {
+  if (!options.claude) return "Cursor";
+  return options.cursor ? "Cursor or Claude Code" : "Claude Code";
 }
 
 export function nextStepAfterInstall(
   pendingActions: number,
   options: NextStepOptions = {},
 ): string {
-  const ide = options.claude ? "Claude Code" : "Cursor";
+  const ide = nextStepSurface(options);
+  const command = firstCommandAfterInstall(pendingActions);
   return pendingActions > 0
-    ? `Next: run /agent-kit-onboard in ${ide} to resolve the first pending action.`
-    : `Next: run /start-project in ${ide} when you have a deliverable.`;
+    ? `Next: run ${command} in ${ide} to resolve the first pending action.`
+    : `Next: run ${command} in ${ide} when you have a deliverable.`;
+}
+
+/**
+ * Surface options for the next-step line: `--claude`, or the adapter for the
+ * first command already on disk (an earlier `--claude` run); Cursor from the scan.
+ */
+export async function resolveNextStepOptions(
+  result: Pick<InstallResult, "projectRoot" | "readiness">,
+  claudeFlag: boolean | undefined,
+  existsImpl: (p: string) => Promise<boolean> = defaultFileExists,
+): Promise<NextStepOptions> {
+  const command = firstCommandAfterInstall(result.readiness.pendingActions.length).slice(1);
+  const adapter = path.join(result.projectRoot, ".claude", "commands", `${command}.md`);
+  const claude = Boolean(claudeFlag) || (await existsImpl(adapter).catch(() => false));
+  return { claude, cursor: result.readiness.scan?.ide?.ide === "cursor" };
 }
 
 function printReadinessNarrative(result: InstallResult, options: NextStepOptions): void {
@@ -298,6 +355,17 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
     // Keep fields a newer CLI wrote; saveManifest writes them back verbatim.
     if (existing?.unknownFields) draft.unknownFields = existing.unknownFields;
 
+    if (options.confirmWrites) {
+      const { pairs } = await managedPairs(registry.root, draft);
+      const preview = await buildInstallPreview({
+        projectRoot,
+        targets: pairs.map((pair) => pair.targetRel),
+        claudeAdapters: options.claudeAdapters,
+        ide: (await detectIde(projectRoot)).ide,
+      });
+      if (!(await options.confirmWrites(preview))) throw new InstallDeclinedError(false);
+    }
+
     const stats =
       (draft.packs?.length ?? 0) > 0 || (draft.skills?.length ?? 0) > 0
         ? await syncFromManifest(registry.root, projectRoot, draft)
@@ -369,6 +437,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
 const INSTALL_RERUN_FLAGS = [
   "pack",
   "claude",
+  "dry-run",
   "yes",
   "force-root",
   "cwd",
@@ -378,10 +447,17 @@ const INSTALL_RERUN_FLAGS = [
   "refresh",
 ] as const;
 
+/** TTY confirm after the preview; cancel (Ctrl+C / Esc) reads as no. */
+async function confirmInstall(): Promise<boolean> {
+  const answer = await confirm({ message: "Write these files?", initialValue: true });
+  return !isCancel(answer) && Boolean(answer);
+}
+
 export const installCommand = defineCommand({
   meta: {
     name: "install",
-    description: "Bootstrap L0 (+ optional packs) and write .cursor/agent-kit.json.",
+    description:
+      "Install the kit in this repository (core commands, rules and skills, plus optional packs) and write .cursor/agent-kit.json.",
   },
   args: {
     profile: {
@@ -404,6 +480,16 @@ export const installCommand = defineCommand({
       type: "boolean",
       description:
         "Opt-in: generate .claude/commands/*.md thin pointer adapters for the installed .cursor/commands set, and merge a SessionStart context hook into .claude/settings.json (default install behavior is unchanged without this flag)",
+      default: false,
+    },
+    "dry-run": {
+      type: "boolean",
+      description: "Print what install would write (by area, plus root files) and write nothing",
+      default: false,
+    },
+    verbose: {
+      type: "boolean",
+      description: "List every written file instead of a count by area",
       default: false,
     },
     cwd: {
@@ -455,7 +541,9 @@ export const installCommand = defineCommand({
     }
 
     try {
-      const result = await withCliProgress("install", () =>
+      // A spinner would repaint over the preview prompt: only --yes / non-TTY runs get it.
+      const showsPreview = Boolean(args["dry-run"]) || !nonInteractive;
+      const runInstall = () =>
         performInstall({
           cwd: projectRoot,
           profile: args.profile as string | undefined,
@@ -466,12 +554,21 @@ export const installCommand = defineCommand({
           refresh: args.refresh,
           claudeAdapters: args.claude,
           allowStaleCli: args["allow-stale-cli"],
-        }),
-      );
-      logApplyStats(result.stats);
+          confirmWrites: async (preview) => {
+            const dryRun = Boolean(args["dry-run"]);
+            if (!dryRun && nonInteractive) return true;
+            for (const line of formatInstallPreview(preview)) console.log(line);
+            if (dryRun) throw new InstallDeclinedError(true);
+            return confirmInstall();
+          },
+        });
+      const result = showsPreview
+        ? await runInstall()
+        : await withCliProgress("install", runInstall);
+      logApplyStats(result.stats, { summary: !args.verbose });
       logger.success(`Manifest written: ${result.manifestPath}`);
       logger.success("Readiness snapshot written: .cursor/context/readiness.json");
-      await printPostInstallSummary(result, { claude: args.claude });
+      await printPostInstallSummary(result, await resolveNextStepOptions(result, args.claude));
       if (result.claudeSessionStartInstructions) {
         logger.warn("Could not merge the Claude Code SessionStart hook automatically:");
         console.log(`\n${result.claudeSessionStartInstructions}\n`);
@@ -479,6 +576,10 @@ export const installCommand = defineCommand({
       if (result.claudeAdapterHint) logger.info(result.claudeAdapterHint);
       await feedInstallsRegistry(result.projectRoot);
     } catch (err) {
+      if (err instanceof InstallDeclinedError) {
+        logger.info(err.message);
+        return;
+      }
       if (err instanceof StaleCliError) {
         const profile = typeof args.profile === "string" && args.profile ? `${args.profile} ` : "";
         const refusal = formatStaleCliRefusal({

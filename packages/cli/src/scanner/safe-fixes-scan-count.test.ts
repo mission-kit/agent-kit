@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { executeSafeReadinessFixes } from "./safe-fixes.js";
 import { runScanner } from "./scan.js";
 
@@ -20,7 +20,7 @@ async function git(root: string, ...args: string[]): Promise<void> {
 }
 
 async function createGitRepository(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-safe-fixes-scans-"));
+  const root = await makeTempDir("agent-kit-safe-fixes-scans-");
   await writeFile(path.join(root, "README.md"), "# Test repository\n");
   await git(root, "init", "-q");
   await git(root, "config", "user.email", "test@example.com");

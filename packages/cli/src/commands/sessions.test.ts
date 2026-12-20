@@ -1,15 +1,15 @@
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { claudeProjectSlug } from "../../../../dashboard/lib/chat-sessions.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 import { renderChatSessions, sessionsCommand } from "./sessions.js";
 
 const ID_A = "11111111-1111-4111-8111-111111111111";
 const ID_B = "22222222-2222-4222-8222-222222222222";
 
 function seed(workspace: string): string {
-  const home = mkdtempSync(join(tmpdir(), "ak-sessions-cli-home-"));
+  const home = makeTempDirSync("ak-sessions-cli-home-");
   const dir = join(home, ".claude", "projects", claudeProjectSlug(workspace));
   mkdirSync(join(dir, ID_A, "subagents"), { recursive: true });
   writeFileSync(
@@ -42,7 +42,7 @@ afterEach(() => {
 
 describe("agent-kit sessions", () => {
   it("--json prints {withheld, vendors[]} with the shared envelope and session fields", async () => {
-    const workspace = mkdtempSync(join(tmpdir(), "ak-sessions-ws-"));
+    const workspace = makeTempDirSync("ak-sessions-ws-");
     vi.stubEnv("HOME", seed(workspace));
     const parsed = JSON.parse(await runCommand({ json: true, cwd: workspace }));
     expect(Object.keys(parsed).sort()).toEqual(["vendors", "withheld"]);
@@ -71,7 +71,7 @@ describe("agent-kit sessions", () => {
   });
 
   it("prints a table with title, age, short id and the resume command", async () => {
-    const workspace = mkdtempSync(join(tmpdir(), "ak-sessions-ws-"));
+    const workspace = makeTempDirSync("ak-sessions-ws-");
     vi.stubEnv("HOME", seed(workspace));
     const text = await runCommand({ cwd: workspace });
     expect(text).toContain(`Claude Code chats for ${workspace} (1 saved)`);
@@ -147,7 +147,7 @@ describe("agent-kit sessions", () => {
   });
 
   it("--live --json prints the roster envelope and leaves the default --json shape alone", async () => {
-    const workspace = mkdtempSync(join(tmpdir(), "ak-sessions-live-"));
+    const workspace = makeTempDirSync("ak-sessions-live-");
     vi.stubEnv("HOME", seed(workspace));
     const parsed = JSON.parse(await runCommand({ json: true, live: true, cwd: workspace }));
     expect(Object.keys(parsed).sort()).toEqual(

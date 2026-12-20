@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { detectStaleCli, formatRerunFlags, formatStaleCliRefusal } from "./stale-cli.js";
 
 async function makeRegistry(version: string | null): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-stale-cli-"));
+  const root = await makeTempDir("ak-stale-cli-");
   await mkdir(path.join(root, "packages", "cli"), { recursive: true });
   await writeFile(
     path.join(root, "packages", "cli", "package.json"),

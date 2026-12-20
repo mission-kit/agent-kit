@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   assessCliDistFreshness,
   CLI_BUILD_STAMP_FILE,
@@ -30,7 +30,7 @@ function fakeGit(answers: Record<string, string | null>): GitRunner & { calls: s
 let root: string;
 let cliDir: string;
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), "ak-dist-stamp-"));
+  root = await makeTempDir("ak-dist-stamp-");
   cliDir = path.join(root, "packages", "cli");
   await mkdir(path.join(cliDir, "dist"), { recursive: true });
   await mkdir(path.join(cliDir, "src"), { recursive: true });

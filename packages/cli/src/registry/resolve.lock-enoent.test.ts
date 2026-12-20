@@ -1,7 +1,7 @@
-import { mkdtemp, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { acquireCacheLock } from "./resolve.js";
 
 // Separate file: the node:fs/promises mock below is module-wide and must not
@@ -33,7 +33,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 
 describe("acquireCacheLock ENOENT compensator", () => {
   it("backs off, re-creates the parent, and still acquires after transient ENOENT", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-enoent-"));
+    const dir = await makeTempDir("ak-lock-enoent-");
     const target = path.join(dir, "cache-target");
     const lockDir = `${target}.lock`;
 

@@ -305,6 +305,44 @@ test("another product passes its own changelog", () => {
   assert.match(ledgerPath(r.repoRoot, "Desktop App", "6.22.1"), /desktop-app-v6\.22\.1\.json$/);
 });
 
+test("a connector post is recorded as scheduled, then complete with one URL", () => {
+  const r = room();
+  const sched = releasePosts({ ...r, only: "x", via: "typefully", scheduled: "9123456" });
+  assert.equal(sched.failed, 0);
+  assert.equal(
+    sched.lines[0],
+    "release-post v6.22.1 x: scheduled via typefully draft 9123456; record the public URL with --via typefully --posted <url>",
+  );
+  assert.match(releasePosts({ ...r, only: "x" }).lines[0], /scheduled via typefully draft 9123456/);
+  const done = releasePosts({ ...r, only: "x", via: "typefully", posted: xUrl(1) });
+  assert.equal(done.failed, 0);
+  assert.equal(done.lines[0], `release-post v6.22.1 x: posted via typefully ${xUrl(1)}`);
+  const ledger = JSON.parse(readFileSync(ledgerPath(r.repoRoot, "Mission Kit", "6.22.1"), "utf8"));
+  assert.equal(ledger.networks.x.status, "posted");
+  assert.equal(ledger.networks.x.via, "typefully");
+  assert.deepEqual(ledger.networks.x.posts, [xUrl(1)]);
+  const again = releasePosts({ ...r, only: "x", via: "typefully", scheduled: "1" });
+  assert.equal(again.failed, 1);
+  assert.match(again.lines[0], /already posted/);
+});
+
+test("connector flags are refused when incomplete or unknown", () => {
+  const r = room();
+  assert.throws(
+    () => releasePosts({ ...r, only: "x", via: "buffer", scheduled: "1" }),
+    /unknown connector/,
+  );
+  assert.throws(
+    () => releasePosts({ ...r, via: "typefully", scheduled: "1" }),
+    /--scheduled needs/,
+  );
+  assert.throws(() => releasePosts({ ...r, only: "x", via: "typefully" }), /--via needs/);
+  assert.throws(
+    () => releasePosts({ ...r, only: "x", via: "typefully", scheduled: "1", skip: true }),
+    /does not go with/,
+  );
+});
+
 test("parseArgs", () => {
   assert.deepEqual(
     parseArgs([
@@ -325,6 +363,8 @@ test("parseArgs", () => {
       posted: "u",
       skip: true,
       account: null,
+      via: null,
+      scheduled: null,
       help: false,
     },
   );

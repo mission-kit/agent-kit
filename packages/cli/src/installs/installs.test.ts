@@ -1,22 +1,13 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { collectRepeatedFlag, installsCommand } from "../commands/installs.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   classifyInstall,
   feedInstallsRegistry,
@@ -70,7 +61,7 @@ async function initRepo(dir: string, origin?: string): Promise<void> {
 }
 
 beforeEach(async () => {
-  scratch = await realpath(await mkdtemp(path.join(tmpdir(), "ak-installs-")));
+  scratch = await realpath(await makeTempDir("ak-installs-"));
   file = path.join(scratch, "config", "agent-kit", "installs.json");
 });
 

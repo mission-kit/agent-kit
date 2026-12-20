@@ -79,7 +79,7 @@ describe("renderWelcomeScreen", () => {
     expect(out).toContain("agent-kit dashboard");
     expect(out).toContain("agent-kit run-plan-all");
     expect(out).toContain("Cursor chat: /run-plan-all");
-    expect(out).toContain("HITL");
+    expect(out).toContain("you confirm every gate");
     expect(out.includes("\u001b")).toBe(false);
     expect(out).toMatch(
       /Try agent-kit doctor|HITL Ask UI|never promotes|Mission Control is the dashboard|NO_COLOR and CI|groups SETUP/,
@@ -164,6 +164,7 @@ describe("renderGroupedRootHelp", () => {
         init: defineCommand({ meta: { name: "init", description: "Init help" } }),
         handoff: defineCommand({ meta: { name: "handoff", description: "Handoff help" } }),
         dashboard: defineCommand({ meta: { name: "dashboard", description: "Dash help" } }),
+        monitors: defineCommand({ meta: { name: "monitors", description: "Monitors help" } }),
         validate: defineCommand({ meta: { name: "validate", description: "Val help" } }),
         "run-plan-all": defineCommand({
           meta: { name: "run-plan-all", description: "Queue help" },
@@ -171,6 +172,7 @@ describe("renderGroupedRootHelp", () => {
       },
     });
     const text = await renderGroupedRootHelp(cmd);
+    expect(text).toContain("START HERE");
     expect(text).toContain("SETUP");
     expect(text).toContain("MISSION");
     expect(text).toContain("DASHBOARD");
@@ -212,9 +214,38 @@ describe("renderGroupedRootHelp", () => {
       ]),
     );
     const cmd = defineCommand({ meta: { name: "agent-kit", version: "1.2.3" }, subCommands });
-    const text = await renderGroupedRootHelp(cmd);
+    const text = await renderGroupedRootHelp(cmd, undefined, { factory: true });
     for (const g of CLI_HELP_GROUPS) expect(text).toContain(g.title);
     for (const n of names) expect(text).toContain(`${n} lazy help`);
+  });
+
+  it("lists first-use commands first and hides factory-only commands outside the factory", async () => {
+    const names = CLI_HELP_GROUPS.flatMap((g) => g.commands);
+    const subCommands = Object.fromEntries(
+      names.map((n) => [n, defineCommand({ meta: { name: n, description: `${n} help` } })]),
+    );
+    const cmd = defineCommand({ meta: { name: "agent-kit", version: "1.2.3" }, subCommands });
+    const consumer = await renderGroupedRootHelp(cmd);
+    const firstGroup = consumer.split("\n").find((line) => /^[A-Z]/.test(line) && line !== "USAGE");
+    expect(consumer.indexOf("START HERE")).toBeLessThan(consumer.indexOf("SETUP"));
+    expect(consumer.indexOf("  install")).toBeLessThan(consumer.indexOf("  handoff"));
+    expect(firstGroup).not.toBe("SETUP");
+    expect(consumer).not.toContain("public-inbound-radar");
+    expect(consumer).not.toContain("FACTORY");
+    // Hidden from help, not from the command table: no OTHER fallback row either.
+    expect(consumer).not.toContain("OTHER");
+    const factory = await renderGroupedRootHelp(cmd, undefined, { factory: true });
+    expect(factory).toContain("public-inbound-radar");
+  });
+
+  it("explains confirmations in plain words instead of layer jargon", async () => {
+    const cmd = defineCommand({
+      meta: { name: "agent-kit", version: "1.2.3" },
+      subCommands: { install: defineCommand({ meta: { name: "install", description: "x" } }) },
+    });
+    const text = await renderGroupedRootHelp(cmd);
+    expect(text).toContain("confirmation questions come as numbered lists");
+    expect(text).not.toMatch(/\bL[0-3]\b/);
   });
 });
 

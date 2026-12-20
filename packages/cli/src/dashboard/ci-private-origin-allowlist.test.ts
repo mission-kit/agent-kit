@@ -121,16 +121,16 @@ describe("ci.yml private-origin allowlist pin", () => {
       // ADR 2026-10-26_npm-publish-from-public-repo-oidc-provenance: npm trusted
       // publishing (provenance) works only from the public repo on a GitHub-hosted
       // runner; a secret or vars.CI_RUNNER here would undo both.
-      // Three public-origin sites: publish-npm, publish-oligarchy-engine and
-      // publish-missionkit (next tests). Three storefront slugs per site: pre-transfer
+      // Four public-origin sites: publish-npm, publish-oligarchy-engine,
+      // publish-missionkit and publish-mcp-registry (next tests). Three storefront slugs per site: pre-transfer
       // agent-kit-startup/agent-kit, mission-kit/agent-kit (transferred 2026-12-13) and
       // mission-kit/cli (planned rename), so the Trusted Publisher re-point cannot skip the job.
       const publicOrigin = /github\.repository\s*==\s*'agent-kit-startup\/agent-kit'/g;
       const publicOriginTransferred = /github\.repository\s*==\s*'mission-kit\/agent-kit'/g;
       const publicOriginRenamed = /github\.repository\s*==\s*'mission-kit\/cli'/g;
-      expect(body.match(publicOrigin)?.length).toBe(3);
-      expect(body.match(publicOriginTransferred)?.length).toBe(3);
-      expect(body.match(publicOriginRenamed)?.length).toBe(3);
+      expect(body.match(publicOrigin)?.length).toBe(4);
+      expect(body.match(publicOriginTransferred)?.length).toBe(4);
+      expect(body.match(publicOriginRenamed)?.length).toBe(4);
       const publishBlock = jobBlock("publish-npm");
       expect(publishBlock).toMatch(publicOrigin);
       expect(publishBlock).toMatch(publicOriginTransferred);
@@ -217,12 +217,63 @@ describe("ci.yml private-origin allowlist pin", () => {
     },
   );
 
+  it.skipIf(!ciPresent)(
+    "deploys the MCP server on the private origin with the Hostinger token, failing when it is unset",
+    () => {
+      // ADR 2026-12-19_remote-mcp-server-free-read-only points 5-7: the Hostinger token never
+      // leaves the private repo; the job builds from the public tag that sync-public creates.
+      const block = jobBlock("deploy-mcp");
+      expect(block).toMatch(/^ {4}needs: \[build, sync-public\]$/m);
+      expect(block).toContain("startsWith(github.ref, 'refs/tags/v')");
+      expect(block).not.toContain("workflow_dispatch");
+      expect(block).not.toContain("environment:");
+      expect(block).toContain("persist-credentials: false");
+      expect(block).toContain("HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}");
+      expect(block).toContain("exit 1");
+      expect(block).toContain("node scripts/deploy-mcp.mjs");
+      expect(block).not.toContain("MCP_PRIVATE_KEY");
+    },
+  );
+
+  it.skipIf(!ciPresent)(
+    "republishes the MCP registry entry on the public origin only, after the live server serves the tag",
+    () => {
+      // ADR 2026-12-19_remote-mcp-server-free-read-only point 8: the registry key is a secret
+      // of the public repo; a missing key fails the job; a listed version is skipped.
+      const block = jobBlock("publish-mcp-registry");
+      expect(block).toMatch(/github\.repository\s*==\s*'agent-kit-startup\/agent-kit'/);
+      expect(block).toMatch(/github\.repository\s*==\s*'mission-kit\/agent-kit'/);
+      expect(block).toMatch(/github\.repository\s*==\s*'mission-kit\/cli'/);
+      expect(block).toContain("startsWith(github.ref, 'refs/tags/v')");
+      expect(block).toMatch(/^ {4}runs-on: ubuntu-latest$/m);
+      expect(block).not.toContain("id-token: write");
+      expect(block).not.toContain("CI_RUNNER");
+      expect(block).not.toContain(allowlist);
+      expect(block).not.toContain("secrets.HOSTINGER_API_TOKEN");
+      expect(block).toContain("persist-credentials: false");
+      expect(block).toContain('"$GITHUB_REF_NAME" != "v$version"');
+      const guard = block.indexOf("- name: Require the registry key");
+      const wait = block.indexOf("- name: Wait for the live server to serve the tag version");
+      const verify = block.indexOf("cosign verify-blob");
+      const login = block.indexOf("./mcp-publisher login dns");
+      const publish = block.indexOf("../mcp-publisher publish");
+      expect(guard).toBeGreaterThan(-1);
+      expect(wait).toBeGreaterThan(guard);
+      expect(verify).toBeGreaterThan(wait);
+      expect(login).toBeGreaterThan(verify);
+      expect(publish).toBeGreaterThan(login);
+      // The key reaches one step only, through the environment, never the command line.
+      expect(block.match(/secrets\.MCP_PRIVATE_KEY/g)?.length).toBe(2);
+      expect(block).not.toContain("--private-key");
+    },
+  );
+
   it.skipIf(!ciPresent)("never reaches secrets through pull_request_target or workflow_run", () => {
     expect(body).not.toMatch(/pull_request_target|workflow_run/);
   });
 
   it.skipIf(!ciPresent)(
-    "keeps private-only build steps on the same allowlist (exactly seven sites per slug, no denylist)",
+    "keeps private-only build steps on the same allowlist (exactly eight sites per slug, no denylist)",
     () => {
       expect(body).toContain("Authority graph parity");
       expect(body).toContain("Public-deny-link guard");
@@ -230,11 +281,11 @@ describe("ci.yml private-origin allowlist pin", () => {
       expect(body).toContain("Registry catalog parity");
       expect(body).toContain("sync-landing:");
       expect(body).toContain("publish-engine:");
-      // Exactly seven allowlist sites today per slug: 4 build steps + sync-public +
-      // sync-landing + publish-engine (publish-npm itself is public-origin only since
+      // Exactly eight allowlist sites today per slug: 4 build steps + sync-public +
+      // sync-landing + deploy-mcp + publish-engine (publish-npm itself is public-origin only since
       // ADR 2026-10-26_npm-publish-from-public-repo-oidc-provenance; the private
       // NPM_TOKEN fallback job was removed after v6.11.0 proved provenance).
-      // Missionkit-rename r1: each site accepts both slugs, so both counts are 7.
+      // Missionkit-rename r1: each site accepts both slugs, so both counts are 8.
       // Maintenance: changing this count requires matching comments at every counted site in
       // .github/workflows/ci.yml (build private-only steps, sync-public, sync-landing,
       // publish-engine).
@@ -242,8 +293,8 @@ describe("ci.yml private-origin allowlist pin", () => {
         /github\.repository\s*==\s*'agent-kit-startup\/agent-kit-dev'/g,
       );
       const renamedMatches = body.match(/github\.repository\s*==\s*'mission-kit\/agent-kit-dev'/g);
-      expect(oldMatches?.length).toBe(7);
-      expect(renamedMatches?.length).toBe(7);
+      expect(oldMatches?.length).toBe(8);
+      expect(renamedMatches?.length).toBe(8);
       // Every counted site carries both slugs: the 4 private-only build steps and
       // the three private-only jobs.
       for (const step of [
@@ -256,7 +307,7 @@ describe("ci.yml private-origin allowlist pin", () => {
         expect(block, step).toContain(allowlist);
         expect(block, step).toContain(allowlistRenamed);
       }
-      for (const job of ["sync-public", "sync-landing", "publish-engine"]) {
+      for (const job of ["sync-public", "sync-landing", "deploy-mcp", "publish-engine"]) {
         const block = jobBlock(job);
         expect(block, job).toContain(allowlist);
         expect(block, job).toContain(allowlistRenamed);

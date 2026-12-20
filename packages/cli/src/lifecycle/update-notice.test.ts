@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updateNoticeSection } from "../hooks/session-start.js";
 import type { InstallEntry, InstallKind } from "../installs/index.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import type { NpmFetch } from "./check-updates.js";
 import {
   cachedCliNpmLatest,
@@ -48,7 +48,7 @@ let installsFile: string;
 let noticeFile: string;
 
 beforeEach(async () => {
-  scratch = await mkdtemp(path.join(tmpdir(), "ak-update-notice-"));
+  scratch = await makeTempDir("ak-update-notice-");
   home = path.join(scratch, "home");
   cwd = path.join(scratch, "repo");
   await mkdir(path.join(cwd, ".cursor", "context"), { recursive: true });

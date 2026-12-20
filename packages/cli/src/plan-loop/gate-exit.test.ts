@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   buildGateExitNote,
   classifyGateExit,
@@ -35,7 +35,7 @@ function git(cwd: string, ...args: string[]): string {
 
 /** A disposable bare mirror (`origin`) with a `staging` branch, and a clone as the invocation root. */
 async function mirror(opts: { origin?: boolean; identity?: boolean; ignoreMarker?: boolean } = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-gate-exit-test-"));
+  const dir = await makeTempDir("agent-kit-gate-exit-test-");
   const bare = path.join(dir, "origin.git");
   const root = path.join(dir, "root");
   await mkdir(root);

@@ -1,11 +1,11 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   getBackend,
   grokBackend,
@@ -55,7 +55,7 @@ function mockSpawn(input: { exitCode?: number; stdout?: string; stderr?: string 
 }
 
 async function tmpDir(): Promise<string> {
-  return mkdtemp(path.join(os.tmpdir(), "agent-kit-grok-"));
+  return makeTempDir("agent-kit-grok-");
 }
 
 function renderAll(text: string): string {

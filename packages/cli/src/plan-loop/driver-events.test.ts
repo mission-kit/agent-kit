@@ -1,11 +1,12 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   type AgentBackend,
   claudeBackend,
@@ -35,7 +36,7 @@ import {
   PREANSWERABLE_GATES,
 } from "./hitl-relay.js";
 import { QUEUE_LEASE_RELPATH } from "./queue-lease.js";
-import { runPlanLoop, TICK_PROMPT } from "./run-loop.js";
+import { runPlanLoop, tickPromptFor } from "./run-loop.js";
 import { isNoProgressLine, NO_PROGRESS_REASON } from "./sentinel.js";
 
 type SpawnFn = typeof spawn;
@@ -79,7 +80,7 @@ function parseNdjson(text: string): Ev[] {
 
 /** Temp kit workspace: the fixture plan plus the claude adapter the backend requires. */
 async function fixtureWorkspace(): Promise<{ root: string; plan: string }> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-driver-"));
+  const root = await makeTempDir("agent-kit-driver-");
   await mkdir(path.join(root, ".cursor", "plans"), { recursive: true });
   await mkdir(path.join(root, ".claude", "commands"), { recursive: true });
   const plan = path.join(root, ".cursor", "plans", "driver-fixture.plan.md");
@@ -696,7 +697,13 @@ describe("run-plan driver mode end to end (fake claude, scripted client, no TTY)
     });
     const ticks = events.filter((e) => e.type === "tick_start");
     expect(ticks.map((e) => e.tick)).toEqual([1, 2, 3]);
-    expect(ticks[0]?.prompt).toBe(TICK_PROMPT);
+    // Each tick names the plan and next to-do the runner resolved (ADR 2026-12-19 point 5).
+    expect(ticks[0]?.prompt).toBe(tickPromptFor(".cursor/plans/driver-fixture.plan.md", "one"));
+    expect(ticks[0]?.prompt).toMatch(/^\/run-plan - single tick/);
+    expect(ticks[0]?.prompt).toMatch(
+      /LOOP_TICK_RESULT: stop - <reason>" \(plan exhausted, external blocker, or human decision needed\)\.$/,
+    );
+    expect(ticks[1]?.prompt).toContain("(next to-do: two)");
 
     expect(client.gates).toHaveLength(1);
     expect(client.gates[0]).toMatchObject({
@@ -1015,7 +1022,7 @@ describe.skipIf(process.platform === "win32")(
   () => {
     it("a scripted client over pipes drives the real CLI through a 3-to-do plan and one gate", async () => {
       const { root, plan } = await fixtureWorkspace();
-      const bin = await mkdtemp(path.join(os.tmpdir(), "agent-kit-driver-bin-"));
+      const bin = await makeTempDir("agent-kit-driver-bin-");
       const shim = path.join(bin, "claude");
       await writeFile(
         shim,

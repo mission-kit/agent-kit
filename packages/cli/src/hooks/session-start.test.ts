@@ -1,9 +1,9 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { formatSessionStartOutput } from "./format-session-start.js";
 import { HANDOFF_EXCERPT_MAX_BYTES } from "./handoff-excerpt.js";
 import {
@@ -122,7 +122,7 @@ describe("buildPreCompactUserMessage", () => {
 
 describe("buildSessionStartAdditionalContext", () => {
   async function fixtureRoot(): Promise<string> {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-session-"));
+    const root = await makeTempDir("ak-session-");
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     await writeFile(path.join(root, ".cursor", "agent-kit.json"), '{"schemaVersion":1}\n', "utf8");
     return root;
@@ -526,7 +526,7 @@ describe("cursor awareness sessionStart gate (T4)", () => {
   });
 
   it("omits nudge when gaps lack changelog-ahead", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-cursor-nudge-"));
+    const root = await makeTempDir("ak-cursor-nudge-");
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     await writeFile(
       path.join(root, ".cursor", "context", "config.json"),
@@ -559,7 +559,7 @@ describe("cursor awareness sessionStart gate (T4)", () => {
   });
 
   it("emits nudge only when changelog-ahead is present", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-cursor-nudge-"));
+    const root = await makeTempDir("ak-cursor-nudge-");
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     await writeFile(
       path.join(root, ".cursor", "context", "config.json"),
@@ -592,7 +592,7 @@ describe("cursor awareness sessionStart gate (T4)", () => {
   });
 
   it("ENOENT on primary starts exactly one fallback spawn", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-cursor-nudge-"));
+    const root = await makeTempDir("ak-cursor-nudge-");
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     await writeFile(
       path.join(root, ".cursor", "context", "config.json"),
@@ -628,7 +628,7 @@ describe("cursor awareness sessionStart gate (T4)", () => {
 
 describe("sessionStart spawn sections: parallel + deadline", () => {
   async function enabledRoot(): Promise<string> {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-session-deadline-"));
+    const root = await makeTempDir("ak-session-deadline-");
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     await writeFile(path.join(root, ".cursor", "agent-kit.json"), '{"schemaVersion":1}\n', "utf8");
     await writeFile(
@@ -849,7 +849,7 @@ describe("sessionStart spawn sections: parallel + deadline", () => {
 
 describe("buildSessionStartAdditionalContext: machine update notice", () => {
   it("adds the one notice line when an install is behind, and nothing when opted out", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-session-notice-"));
+    const root = await makeTempDir("ak-session-notice-");
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     const home = path.join(root, "home");
     const installsFile = path.join(root, "cfg", "installs.json");

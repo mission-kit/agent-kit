@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { askOperator, type HitlGate } from "./hitl-relay.js";
 import {
   gateCheckIn,
@@ -32,7 +32,7 @@ function lease(over: Partial<QueueLease> = {}): QueueLease {
 }
 
 async function rootWith(l: QueueLease | null): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-gate-checkin-"));
+  const root = await makeTempDir("agent-kit-gate-checkin-");
   if (l) {
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     await writeFile(path.join(root, QUEUE_LEASE_RELPATH), JSON.stringify(l));

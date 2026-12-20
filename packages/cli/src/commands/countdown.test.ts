@@ -1,7 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +15,7 @@ import {
 import { RESULT_NONCE_STDIN_ENV } from "../plan-loop/result-nonce.js";
 import { formatNoProgressLine, NO_PROGRESS_REASON } from "../plan-loop/sentinel.js";
 import { StreamRenderer } from "../plan-loop/stream-render.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   COST_LEDGER_RELPATH,
   COUNTDOWN_EXIT,
@@ -51,7 +51,7 @@ function git(cwd: string, ...args: string[]): string {
  * predates the `.cursor/loop-logs/` pattern.
  */
 async function repo(opts: { origin?: boolean; loopLogsIgnored?: boolean } = {}): Promise<string> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-countdown-test-"));
+  const dir = await makeTempDir("agent-kit-countdown-test-");
   const root = path.join(dir, "root");
   await mkdir(root);
   git(root, "init", "-q", "-b", "staging");
@@ -1635,7 +1635,7 @@ describe.skipIf(process.platform === "win32")(
       git(root, "commit", "-q", "-m", "adapter");
       await withPlan(root, [["hello", "pending"]]);
 
-      const bin = await mkdtemp(path.join(os.tmpdir(), "agent-kit-countdown-bin-"));
+      const bin = await makeTempDir("agent-kit-countdown-bin-");
       const shim = path.join(bin, "claude");
       await writeFile(
         shim,

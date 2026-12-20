@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -8,6 +7,7 @@ import {
 } from "../generator/claude-permissions.js";
 import { mergeSessionStartHookIntoSettings } from "../generator/claude-session-start-hook.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { updateCommand } from "./update.js";
 
 vi.mock("../lifecycle/sync.js", () => ({
@@ -24,7 +24,7 @@ vi.mock("../lifecycle/sync.js", () => ({
 }));
 
 async function fixture(protectedGlobs: string[] = []): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-update-claude-drift-"));
+  const root = await makeTempDir("ak-update-claude-drift-");
   await mkdir(path.join(root, ".cursor"), { recursive: true });
   await writeFile(
     path.join(root, ".cursor", "agent-kit.json"),
@@ -147,7 +147,7 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
 
   it("symlinked settings.json outside the project -> exit 1, no success line, target untouched", async () => {
     const root = await fixture();
-    const outside = await mkdtemp(path.join(tmpdir(), "ak-update-claude-outside-"));
+    const outside = await makeTempDir("ak-update-claude-outside-");
     const target = path.join(outside, "settings.json");
     await writeFile(target, "{}\n", "utf8");
     await mkdir(path.join(root, ".claude"), { recursive: true });
@@ -167,7 +167,7 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
   it("symlinked ledger -> exit 1, settings untouched", async () => {
     const row = INTERACTIVE_DENY_RULES[0] as string;
     const root = await fixture();
-    const outside = await mkdtemp(path.join(tmpdir(), "ak-update-claude-outside-"));
+    const outside = await makeTempDir("ak-update-claude-outside-");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     const body = settingsMissingRow(row);
     await writeFile(path.join(root, SETTINGS), body, "utf8");
@@ -254,7 +254,7 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
     it("symlinked adapter target outside the project -> exit 1, target untouched", async () => {
       const root = await fixture();
       await addSource(root, "run-plan");
-      const outside = await mkdtemp(path.join(tmpdir(), "ak-update-claude-outside-"));
+      const outside = await makeTempDir("ak-update-claude-outside-");
       const target = path.join(outside, "run-plan.md");
       await writeFile(target, "outside\n", "utf8");
       await mkdir(path.join(root, ".claude", "commands"), { recursive: true });

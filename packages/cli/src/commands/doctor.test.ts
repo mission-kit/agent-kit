@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listInstalls } from "../installs/index.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   doctorCommand,
   printDoctorSummary,
@@ -25,7 +25,7 @@ describe("doctor runtime CLI warn", () => {
 // silently indistinguishable from "every essential check is truly ready".
 describe("runDoctor — deferredEssentials", () => {
   it("reports an essential check deferred via .cursor/context/config.json#onboarding.deferredItems", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-deferred-"));
+    const root = await makeTempDir("agent-kit-doctor-deferred-");
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     await writeFile(
       path.join(root, ".cursor", "context", "config.json"),
@@ -46,7 +46,7 @@ describe("runDoctor — deferredEssentials", () => {
   });
 
   it("returns no deferred essentials when there is no onboarding config", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-no-config-"));
+    const root = await makeTempDir("agent-kit-doctor-no-config-");
     const result = await runDoctor(root, {});
     expect(result.deferredEssentials).toEqual([]);
   });
@@ -63,7 +63,7 @@ describe("doctor / status in a workspace parent", () => {
   }
 
   async function parentWithKits(): Promise<string> {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-parent-"));
+    const root = await makeTempDir("agent-kit-doctor-parent-");
     await makeKit(path.join(root, "beta"));
     await makeKit(path.join(root, "alpha"));
     return root;
@@ -100,7 +100,7 @@ describe("doctor / status in a workspace parent", () => {
   });
 
   it("is unchanged when children exist but none are kit projects", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-nokit-children-"));
+    const root = await makeTempDir("agent-kit-doctor-nokit-children-");
     await mkdir(path.join(root, "app"));
     await mkdir(path.join(root, "node_modules", "dep", ".cursor"), { recursive: true });
     await writeFile(path.join(root, "node_modules", "dep", ".cursor", "agent-kit.json"), "{}");
@@ -116,7 +116,7 @@ describe("doctor / status in a workspace parent", () => {
   });
 
   it("is unchanged for a real kit root that also has kit children", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-kit-root-"));
+    const root = await makeTempDir("agent-kit-doctor-kit-root-");
     await makeKit(root);
     await makeKit(path.join(root, "child"));
     const result = await runDoctor(root, {});
@@ -153,8 +153,8 @@ describe("runDoctor — install health (c2)", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("runs the four checks on injected inputs, writes the MC snapshot and prints the mise line", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-install-"));
-    const home = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-home-"));
+    const root = await makeTempDir("agent-kit-doctor-install-");
+    const home = await makeTempDir("agent-kit-doctor-home-");
     // Home-level install fixture: an old manifest plus hooks under ~/.cursor.
     await mkdir(path.join(home, ".cursor"), { recursive: true });
     await writeFile(path.join(home, ".cursor", "agent-kit.json"), '{"version":"3.0.0"}\n');
@@ -202,8 +202,8 @@ describe("runDoctor — install health (c2)", () => {
   });
 
   it("does not hit npm without a fetcher (default) and reports the check as not run", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-nofetch-"));
-    const home = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-home-"));
+    const root = await makeTempDir("agent-kit-doctor-nofetch-");
+    const home = await makeTempDir("agent-kit-doctor-home-");
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const result = await runDoctor(root, {
       installHealth: { env: { PATH: "" }, platform: "linux", homeDir: home },
@@ -220,13 +220,13 @@ describe("doctorCommand install registry feed", () => {
     process.env.CI = "1"; // no npm lookup
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      const installed = await mkdtemp(path.join(os.tmpdir(), "ak-doctor-feed-"));
+      const installed = await makeTempDir("ak-doctor-feed-");
       await mkdir(path.join(installed, ".cursor"), { recursive: true });
       await writeFile(
         path.join(installed, ".cursor", "agent-kit.json"),
         JSON.stringify({ schemaVersion: 1, version: "6.1.0" }),
       );
-      const bare = await mkdtemp(path.join(os.tmpdir(), "ak-doctor-bare-"));
+      const bare = await makeTempDir("ak-doctor-bare-");
       const run = doctorCommand.run as unknown as (ctx: {
         args: Record<string, unknown>;
       }) => Promise<void>;
@@ -253,7 +253,7 @@ describe("doctor — .env guard", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("runDoctor reports envFile and prints the hint when .env is absent but .env.example exists", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-env-"));
+    const root = await makeTempDir("agent-kit-doctor-env-");
     await writeFile(path.join(root, ".env.example"), "TOKEN=<placeholder>\n");
     const result = await runDoctor(root, {});
     expect(result.envFile.status).toBe("missing-with-example");
@@ -280,7 +280,7 @@ describe("doctor — .env guard", () => {
 
 describe("printDoctorSummary: npx run", () => {
   it("reports an npx run instead of the npx cache as the global CLI", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-npx-"));
+    const root = await makeTempDir("agent-kit-doctor-npx-");
     const result = await runDoctor(root, {});
     result.env = { ...result.env, binOnPath: false, binPath: null, binVersion: null, npxRun: true };
     const spy = vi.spyOn(console, "log").mockImplementation(() => {});

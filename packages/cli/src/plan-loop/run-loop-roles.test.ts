@@ -1,8 +1,8 @@
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import type { AgentBackend, BackendId, BackendRunOptions } from "./backends.js";
 import { CLAUDE_SUBAGENT_MODEL_ENV } from "./model-roles.js";
 import type { RunReviewJobInput, RunReviewJobResult } from "./review-job.js";
@@ -10,7 +10,7 @@ import { runPlanLoop, type TickReviewSeams } from "./run-loop.js";
 
 /** A one-to-do plan whose next to-do has worker_type docs-repo. */
 async function workspace(extraFrontmatter = ""): Promise<{ root: string; plan: string }> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-roles-loop-"));
+  const root = await makeTempDir("agent-kit-roles-loop-");
   await mkdir(path.join(root, ".cursor", "plans"), { recursive: true });
   const plan = path.join(root, ".cursor", "plans", "roles-fixture.plan.md");
   await writeFile(
@@ -123,7 +123,7 @@ describe("run-plan loop: model roles", () => {
 
 /** Two pending to-dos; each fake tick completes one and asks to continue. */
 async function twoTodoWorkspace(): Promise<{ root: string; plan: string }> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-roles-review-"));
+  const root = await makeTempDir("agent-kit-roles-review-");
   await mkdir(path.join(root, ".cursor", "plans"), { recursive: true });
   const plan = path.join(root, ".cursor", "plans", "review-fixture.plan.md");
   await writeFile(

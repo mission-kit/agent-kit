@@ -106,7 +106,7 @@ Status words: **taken** (a profile answers at that URL), **free** (the URL answe
 
 ## Release post networks
 
-Since 2026-11-24 release posts are compose links the operator clicks after the Ask `release-post` ([pipeline](comms-publish-pipeline.md#release-posts-decided-2026-11-24-ask-then-compose-links-the-operator-clicks)); no network needs a posting API, token, spend or app approval for them. A row is active once its account exists:
+Since 2026-11-24 release posts are compose links the operator clicks after the Ask `release-post` ([pipeline](comms-publish-pipeline.md#release-posts-decided-2026-11-24-ask-then-compose-links-the-operator-clicks)); no network needs a posting API, token, spend or app approval for them. Since 2026-12-20 a session with the Claude Typefully connector schedules the X thread through it with no Ask (social set `MissionKitAgent`, X only, read 2026-12-20); the other rows keep their compose path. A row is active once its account exists:
 
 | Network | Compose path | Active after |
 |---------|--------------|--------------|

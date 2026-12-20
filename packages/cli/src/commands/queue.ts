@@ -7,6 +7,7 @@ import {
   QUEUE_LEASE_RELPATH,
   type QueueLeaseVerdict,
 } from "../plan-loop/queue-lease.js";
+import { landQueueMeta, QUEUE_META_DEFAULT_PATHS } from "../plan-loop/queue-meta-land.js";
 import {
   decideQueueEndGatesAsk,
   formatQueueEndResolutionPrompt,
@@ -126,11 +127,58 @@ const leaseCommand = defineCommand({
   },
 });
 
+const landMetaCommand = defineCommand({
+  meta: {
+    name: "land-meta",
+    description:
+      "Commit run-plan-all queue meta (versioned HANDOFF: queue write, stop record) from a temporary worktree on origin/<base>, push queue-meta/<stamp> and open a PR/MR; the root checkout is never switched. Exit 0 landed or nothing to land, 1 refused or failed",
+  },
+  args: {
+    cwd: { type: "string", description: "Workspace folder (default: current directory)" },
+    base: { type: "string", description: "Base branch (default: staging)", default: "staging" },
+    paths: {
+      type: "string",
+      description: `Comma-separated repository-relative files (default: ${QUEUE_META_DEFAULT_PATHS.join(",")})`,
+      default: "",
+    },
+    message: { type: "string", description: "Commit subject (Conventional Commits)", default: "" },
+  },
+  async run({ args }) {
+    const root = path.resolve(typeof args.cwd === "string" && args.cwd ? args.cwd : ".");
+    // Same live-writer check as every plan or HANDOFF write.
+    const verdict = inspectQueueLease(root);
+    if (verdict.kind === "held") {
+      process.stdout.write(`${formatQueueLeaseRefusal(verdict)}\n`);
+      process.exitCode = 1;
+      return;
+    }
+    const paths = String(args.paths ?? "")
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const result = await landQueueMeta({
+      root,
+      base: String(args.base || "staging"),
+      ...(paths.length ? { paths } : {}),
+      ...(args.message ? { subject: String(args.message) } : {}),
+      log: (line) => process.stdout.write(`${line}\n`),
+    });
+    if (result.status === "landed") {
+      process.stdout.write(
+        `Landed ${result.landed.join(", ")} on ${result.branch ?? "(no branch)"}${result.url ? ` (${result.url})` : ""}\n`,
+      );
+    } else if (result.status === "nothing") {
+      process.stdout.write("Nothing to land.\n");
+    }
+    process.exitCode = result.status === "failed" ? 1 : 0;
+  },
+});
+
 export const queueCommand = defineCommand({
   meta: {
     name: "queue",
     description:
-      "Read the /run-plan-all queue (`gates`: deferred operator gates from HANDOFF; `lease`: the queue owner lease)",
+      "Read the /run-plan-all queue (`gates`: deferred operator gates from HANDOFF; `lease`: the queue owner lease; `land-meta`: commit versioned queue meta from a temporary worktree)",
   },
-  subCommands: { gates: gatesCommand, lease: leaseCommand },
+  subCommands: { gates: gatesCommand, lease: leaseCommand, "land-meta": landMetaCommand },
 });

@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { KIT_VERSION } from "../lifecycle/version.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { fileExists } from "../utils/fs.js";
 import { runDoctor } from "./doctor.js";
 import { runInitCompatibility } from "./init.js";
@@ -14,7 +14,7 @@ const GENERATED_AT = "2026-07-24T12:00:00.000Z";
 
 describe("readiness commands", () => {
   it("installs L0, applies safe preparation, and writes a portable snapshot", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-install-"));
+    const root = await makeTempDir("agent-kit-install-");
     await writeFile(path.join(root, "README.md"), "# Consumer\n");
 
     const result = await performInstall({ cwd: root, registry: REPOSITORY_ROOT });
@@ -36,7 +36,7 @@ describe("readiness commands", () => {
   }, 60_000);
 
   it("returns doctor JSON data without chat output", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-"));
+    const root = await makeTempDir("agent-kit-doctor-");
     await writeFile(path.join(root, "README.md"), "# Consumer\n");
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
 
@@ -57,7 +57,7 @@ describe("readiness commands", () => {
   }, 20_000);
 
   it("limits doctor safe repair to the local safe executor", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-safe-"));
+    const root = await makeTempDir("agent-kit-doctor-safe-");
     await writeFile(path.join(root, "README.md"), "# Consumer\n");
 
     const result = await runDoctor(root, { fixSafe: true, generatedAt: GENERATED_AT });
@@ -72,7 +72,7 @@ describe("readiness commands", () => {
   }, 20_000);
 
   it("is idempotent: refreshing twice in a row is a no-op on the second run", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-refresh-noop-"));
+    const root = await makeTempDir("agent-kit-doctor-refresh-noop-");
     await writeFile(path.join(root, "README.md"), "# Consumer\n");
     await performInstall({ cwd: root, registry: REPOSITORY_ROOT });
     // Install writes the profile mid-process (before later generator steps
@@ -92,7 +92,7 @@ describe("readiness commands", () => {
   }, 60_000);
 
   it("reconciles a stale profile on demand via doctor --refresh-profile", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-doctor-refresh-stale-"));
+    const root = await makeTempDir("agent-kit-doctor-refresh-stale-");
     await writeFile(path.join(root, "README.md"), "# Consumer\n");
     await performInstall({ cwd: root, registry: REPOSITORY_ROOT });
     const staleProfile = await readFile(path.join(root, ".cursor/agent-kit.config.json"), "utf8");

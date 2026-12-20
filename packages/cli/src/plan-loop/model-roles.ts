@@ -47,7 +47,16 @@ export const REVIEWER_BACKENDS = ["auto", "claude", "cursor-agent"] as const;
 export const CLAUDE_SUBAGENT_MODEL_ENV = "CLAUDE_CODE_SUBAGENT_MODEL";
 
 export type ReviewerScope = (typeof REVIEWER_SCOPES)[number];
-export type RoleSource = "flag" | "plan" | "config" | "default";
+export type RoleSource = "flag" | "driver" | "plan" | "config" | "default";
+
+/**
+ * Worker backend / model a `run-plan-all` driver hands to the nested
+ * `agent-kit run-plan` runs of its agent (ADR
+ * 2026-12-19_headless-worker-backend-inheritance.md point 1). Exported only
+ * when the driver's backend came from its own `--backend` flag (never `auto`).
+ */
+export const WORKER_BACKEND_ENV = "AGENT_KIT_WORKER_BACKEND";
+export const WORKER_MODEL_ENV = "AGENT_KIT_WORKER_MODEL";
 
 export interface WorkerRole {
   backend?: string;
@@ -258,19 +267,22 @@ export interface ResolvedWorker {
   warnings: string[];
 }
 
-const RANK: Record<RoleSource, number> = { flag: 3, plan: 2, config: 1, default: 0 };
+const RANK: Record<RoleSource, number> = { flag: 4, driver: 3, plan: 2, config: 1, default: 0 };
 
 export interface ResolveWorkerInput {
   flagBackend?: string;
   flagModel?: string;
+  /** The driver layer ({@link readDriverWorkerEnv}); nested run-plan only. */
+  driver?: DriverWorker;
   plan?: PlanRoleOverrides;
   roles?: ModelRoles;
   defaultBackend: string;
 }
 
 /**
- * CLI flag > plan frontmatter > config > default. A model is taken only from
- * the layer that chose the backend or a higher one (ADR point 3).
+ * CLI flag > driver env > plan frontmatter > config > default. A model is
+ * taken only from the layer that chose the backend or a higher one (ADR
+ * 2026-11-16 point 3; the driver layer is ADR 2026-12-19 point 1).
  */
 export function resolveWorkerRole(input: ResolveWorkerInput): ResolvedWorker {
   const warnings: string[] = [];
@@ -280,6 +292,7 @@ export function resolveWorkerRole(input: ResolveWorkerInput): ResolvedWorker {
       backend: input.flagBackend?.trim() || undefined,
       model: input.flagModel?.trim() || undefined,
     },
+    { source: "driver", backend: input.driver?.backend, model: input.driver?.model },
     { source: "plan", backend: input.plan?.workerBackend, model: input.plan?.workerModel },
     { source: "config", backend: input.roles?.worker?.backend, model: input.roles?.worker?.model },
     { source: "default", backend: input.defaultBackend },
@@ -320,6 +333,81 @@ export function resolveWorkerRole(input: ResolveWorkerInput): ResolvedWorker {
     ...(model ? { model, modelSource } : {}),
     backendSource: bLayer.source,
     warnings,
+  };
+}
+
+export interface DriverWorker {
+  backend?: string;
+  model?: string;
+}
+
+export type ReadDriverWorkerResult =
+  | { ok: true; driver?: DriverWorker; warnings: string[] }
+  | { ok: false; error: string };
+
+/**
+ * Read the driver layer from the environment of a nested run-plan. Empty or
+ * `auto` is no layer (auto only fills unset roles). An unknown backend or a
+ * malformed model is an error: the run stops instead of running a backend
+ * nobody picked. A model without a backend is ignored (it rides with its
+ * backend).
+ */
+export function readDriverWorkerEnv(env: NodeJS.ProcessEnv = process.env): ReadDriverWorkerResult {
+  const backend = env[WORKER_BACKEND_ENV]?.trim().toLowerCase() ?? "";
+  const model = env[WORKER_MODEL_ENV]?.trim() ?? "";
+  const warnings: string[] = [];
+  if (backend && !isRequestedBackend(backend)) {
+    return {
+      ok: false,
+      error: `${WORKER_BACKEND_ENV} must be a kit backend id (got ${JSON.stringify(backend)})`,
+    };
+  }
+  if (model && !ROLE_MODEL_ID.test(model)) {
+    return { ok: false, error: `${WORKER_MODEL_ENV} is not a valid model id` };
+  }
+  if (!backend || backend === "auto") {
+    if (model) warnings.push(`${WORKER_MODEL_ENV} ignored: no ${WORKER_BACKEND_ENV} set beside it`);
+    return { ok: true, warnings };
+  }
+  return { ok: true, driver: { backend, ...(model ? { model } : {}) }, warnings };
+}
+
+/**
+ * The env a `run-plan-all` driver exports for its agent's nested run-plan:
+ * the backend only when it came from the driver's own `--backend` flag and is
+ * not `auto`; the model only when it came from `--model` beside it.
+ */
+export function driverWorkerExport(worker: ResolvedWorker): Record<string, string> {
+  if (worker.backendSource !== "flag" || worker.backend === "auto") return {};
+  return {
+    [WORKER_BACKEND_ENV]: worker.backend,
+    ...(worker.model && worker.modelSource === "flag" ? { [WORKER_MODEL_ENV]: worker.model } : {}),
+  };
+}
+
+/** One status line naming what nested run-plan workers inherit, or null when nothing is exported. */
+export function describeWorkerExport(vars: Record<string, string>): string | null {
+  const backend = vars[WORKER_BACKEND_ENV];
+  if (!backend) return null;
+  const model = vars[WORKER_MODEL_ENV];
+  return `roles: nested run-plan workers inherit backend ${backend}${model ? `, model ${model}` : ""} (driver flag; ${WORKER_BACKEND_ENV})`;
+}
+
+/**
+ * Set `vars` on `process.env` (the dispatched agent inherits it on every
+ * backend) and return the restore function.
+ */
+export function applyProcessEnv(vars: Record<string, string>): () => void {
+  const previous = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(vars)) {
+    previous.set(key, process.env[key]);
+    process.env[key] = value;
+  }
+  return () => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   };
 }
 

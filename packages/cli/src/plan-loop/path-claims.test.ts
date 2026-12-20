@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { LOCK_STALE_MS, readLockOwner } from "../utils/dir-lock.js";
 import {
   type ClaimOwner,
@@ -29,7 +29,7 @@ function aliveSet(...owners: ClaimOwner[]) {
 let root: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "ak-claims-"));
+  root = await makeTempDir("ak-claims-");
 });
 
 afterEach(async () => {

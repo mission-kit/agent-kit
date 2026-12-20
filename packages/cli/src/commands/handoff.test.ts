@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { extractHandoffNamedPlans } from "../plan-index/plan-index.js";
 import { detectGit } from "../scanner/detect-git.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import type { ProjectProfile } from "../types.js";
 import { buildRoutines, handoffCommand, loadProfile, runPrune } from "./handoff.js";
 
@@ -56,7 +56,7 @@ describe("buildRoutines", () => {
   });
 
   it("benefits from the branch-independent workflow fix: staging exists but HEAD is on main", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-handoff-routines-"));
+    const root = await makeTempDir("agent-kit-handoff-routines-");
     await writeFile(path.join(root, "README.md"), "# Repository\n");
     await initializeGit(root);
     await git(root, "branch", "staging");
@@ -76,7 +76,7 @@ describe("buildRoutines", () => {
 
 describe("loadProfile legacy config compat", () => {
   it("reads a config that still carries dropped wizard fields and ignores them", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-handoff-compat-"));
+    const root = await makeTempDir("agent-kit-handoff-compat-");
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     const current = {
       git: { workflow: "homolog-prod" },
@@ -117,7 +117,7 @@ ${narrative}
 
 describe("runPrune", () => {
   it("archives older narrative entries and rewrites HANDOFF.md in place", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-handoff-prune-"));
+    const root = await makeTempDir("agent-kit-handoff-prune-");
     const handoffDir = path.join(root, ".cursor");
     await mkdir(handoffDir, { recursive: true });
     const handoffPath = path.join(handoffDir, "HANDOFF.md");
@@ -141,7 +141,7 @@ describe("runPrune", () => {
   });
 
   it("is a no-op when there is nothing to prune", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-handoff-prune-noop-"));
+    const root = await makeTempDir("agent-kit-handoff-prune-noop-");
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     const handoffPath = path.join(root, ".cursor", "HANDOFF.md");
     const original = synthHandoffFile(2);
@@ -153,7 +153,7 @@ describe("runPrune", () => {
   });
 
   it("warns and exits non-zero when the file is missing", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-handoff-prune-missing-"));
+    const root = await makeTempDir("agent-kit-handoff-prune-missing-");
     await runPrune(root, 5);
     // No throw; nothing written. Covered implicitly by absence of errors.
   });
@@ -164,7 +164,7 @@ describe("handoff regenerate", () => {
     `---\nname: ${name}\ntodos:\n  - id: t1\n    content: "Do ${name}"\n    status: ${status}\n---\n`;
 
   it("keeps Run queue, prior outcomes, Backlog plans and Parked plans verbatim and the HANDOFF-named plan", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-handoff-regen-"));
+    const root = await makeTempDir("agent-kit-handoff-regen-");
     const plansDir = path.join(root, ".cursor", "plans");
     await mkdir(plansDir, { recursive: true });
     await writeFile(path.join(plansDir, "aaa.plan.md"), plan("Aaa", "completed"), "utf8");

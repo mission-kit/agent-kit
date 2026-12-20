@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPathsCommand } from "../commands/paths.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   KIT_SURFACE_PATHS_SCHEMA_VERSION,
   resolveKitRoot,
@@ -12,7 +12,7 @@ import { KIT_VERSION } from "./version.js";
 
 /** A git repo fixture: `.git` stops the walk so the temp dir's parents never leak in. */
 async function repo(options: { kit: boolean }): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-paths-"));
+  const root = await makeTempDir("ak-paths-");
   await mkdir(path.join(root, ".git"), { recursive: true });
   if (options.kit) {
     await mkdir(path.join(root, ".cursor"), { recursive: true });

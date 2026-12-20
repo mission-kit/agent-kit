@@ -113,9 +113,16 @@ describe("docs-contract: kit-staging / kit-prod wrap native git", () => {
       expect(body).toMatch(/release-mirror\.mjs --version X\.Y\.Z --thread/);
       expect(body).toMatch(/Ask `release-post`: `Post` \/ `Edit` \/ `Skip`/);
       expect(body).toMatch(/Never type, click or schedule inside a network/);
+      expect(body).toMatch(/\*\*Connector path \(no Ask\)\.\*\*/);
+      expect(body).toMatch(/--network x --via typefully --scheduled <draft id>/);
+      expect(body).toMatch(/never `publish_at: "now"`/);
       // 130 until §6 After Done (Store refresh, 2026-11-21: 129 -> 153 lines; Release mirror, 2026-11-22: -> 157;
-      // Release posts replaced it in place, 2026-12-13; Sibling CLI pins, 2026-12-14: -> 160).
-      expect(body.split("\n").length).toBeLessThan(165);
+      // Release posts replaced it in place, 2026-12-13; Sibling CLI pins, 2026-12-14: -> 160;
+      // Colony engine range, 2026-12-19: -> 166; MCP store rows and the Typefully connector path,
+      // 2026-12-20: -> 168, the connector path in the same paragraph).
+      expect(body).toMatch(/^### Colony engine range$/m);
+      expect(body).toMatch(/pnpm check:colony-engine-range/);
+      expect(body.split("\n").length).toBeLessThan(170);
     },
   );
 

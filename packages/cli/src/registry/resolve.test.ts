@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   acquireCacheLock,
   assertSafeRegistrySource,
@@ -109,8 +110,8 @@ describe("resolveRegistryRoot remote-cache", () => {
   let projectCwd: string;
 
   beforeEach(async () => {
-    cacheHome = await mkdtemp(path.join(tmpdir(), "agent-kit-cache-home-"));
-    projectCwd = await mkdtemp(path.join(tmpdir(), "agent-kit-project-"));
+    cacheHome = await makeTempDir("agent-kit-cache-home-");
+    projectCwd = await makeTempDir("agent-kit-project-");
     homedirMock.mockReturnValue(cacheHome);
     execFileMock.mockReset();
     execFileMock.mockImplementation((...args: unknown[]) => {
@@ -256,7 +257,7 @@ describe("resolveRegistryRoot remote-cache", () => {
 
 describe("acquireCacheLock", () => {
   it("acquires and releases a lock directory", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const target = path.join(dir, "cache-target");
     const unlock = await acquireCacheLock(target);
     const lockDir = `${target}.lock`;
@@ -272,7 +273,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("writes a PID/UUID owner marker and removes it on release", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const target = path.join(dir, "cache-target");
     const unlock = await acquireCacheLock(target);
     const lockDir = `${target}.lock`;
@@ -288,7 +289,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("second caller waits until first releases", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const target = path.join(dir, "cache-target");
     const unlock1 = await acquireCacheLock(target);
     const events: string[] = [];
@@ -305,7 +306,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("reclaims a stale lock owned by a dead process", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const target = path.join(dir, "cache-target");
     const lockDir = `${target}.lock`;
     await mkdir(lockDir, { recursive: true });
@@ -336,7 +337,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("does not reclaim a fresh lock owned by a living process", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const target = path.join(dir, "cache-target");
     const unlock1 = await acquireCacheLock(target);
     const events: string[] = [];
@@ -353,7 +354,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("releaseCacheLock fail-closes when owner metadata is missing", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const target = path.join(dir, "cache-target");
     const unlock = await acquireCacheLock(target);
     const lockDir = `${target}.lock`;
@@ -375,7 +376,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("releaseCacheLock fail-closes on malformed owner metadata", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const lockDir = path.join(dir, "cache-target.lock");
     await mkdir(lockDir, { recursive: true });
     await writeFile(path.join(lockDir, "owner.json"), "{not-json", "utf8");
@@ -388,7 +389,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("does not delete a successor lock when prior unlock races owner-less window", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const target = path.join(dir, "cache-target");
     const lockDir = `${target}.lock`;
     // Simulate successor: mkdir succeeded, owner.json not published yet.
@@ -412,7 +413,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("releaseCacheLock restores a successor's owner file instead of deleting the lock", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const lockDir = path.join(dir, "cache-target.lock");
     await mkdir(lockDir, { recursive: true });
     // Stale reclaim + successor republish landed between the prior holder's
@@ -432,7 +433,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("refreshLockOwner heals a corrupt owner file so the holder can still release", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const lockDir = path.join(dir, "cache-target.lock");
     await mkdir(lockDir, { recursive: true });
     // Corrupt owner.json + fail-closed release used to strand the lock until
@@ -451,7 +452,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("owner refresh advances the lock dir mtime (stale reclaim measures liveness, not age)", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const lockDir = path.join(dir, "cache-target.lock");
     await mkdir(lockDir, { recursive: true });
     await writeFile(
@@ -472,7 +473,7 @@ describe("acquireCacheLock", () => {
   });
 
   it("refreshLockOwner never overwrites another holder's owner file", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-lock-"));
+    const dir = await makeTempDir("ak-lock-");
     const lockDir = path.join(dir, "cache-target.lock");
     await mkdir(lockDir, { recursive: true });
     await writeFile(

@@ -9,7 +9,7 @@ import {
   STATUS_OK,
   shouldUseWelcomeColor,
 } from "../welcome/visual-kit.js";
-import { renderMcTui, shouldLiveRefresh } from "./render.js";
+import { EMPTY_STATE_NEXT, EMPTY_STATE_WHAT, renderMcTui, shouldLiveRefresh } from "./render.js";
 import { buildMcTuiView, type McTuiView } from "./view.js";
 
 function rgbSeq(hex: string): string {
@@ -133,6 +133,32 @@ describe("renderMcTui", () => {
     expect(plain).toContain("status  idle");
     expect(plain).toContain("guard fail-open; signing key on disk");
     expect(plain).not.toContain("All clear");
+  });
+
+  it("shows what the kit does and the one next command when there is no plan", () => {
+    const missionControl = buildMissionControlView({
+      plans: [],
+      handoff: parseHandoffMarkdown("- **Plan:** none\n- **Mode:** manual\n"),
+      nowMs: Date.parse("2026-12-19T12:00:00.000Z"),
+    });
+    const plain = renderMcTui(buildMcTuiView({ missionControl }), { color: false, columns: 100 });
+    expect(plain).toContain("status  idle");
+    expect(plain).toContain(`what    ${EMPTY_STATE_WHAT}`);
+    expect(plain).toContain(`next    ${EMPTY_STATE_NEXT}`);
+    expect(plain).not.toContain("plan    none");
+    expect(plain).not.toContain("0 of 0 complete");
+  });
+
+  it("keeps the plan rows when an open plan exists but none is active", () => {
+    const view = buildMcTuiView({
+      missionControl: {
+        now: { status: "idle" },
+        plans: [{ file: "a.plan.md", lifecycle: "open", progress: { completed: 1, total: 3 } }],
+      },
+    });
+    const plain = renderMcTui(view, { color: false, columns: 100 });
+    expect(plain).toContain("plan    none");
+    expect(plain).not.toContain(EMPTY_STATE_NEXT);
   });
 
   it("disables live refresh for --once, non-TTY, and CI", () => {

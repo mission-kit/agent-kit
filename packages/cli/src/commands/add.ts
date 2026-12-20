@@ -19,7 +19,7 @@ import { logger } from "../utils/logger.js";
 export const addCommand = defineCommand({
   meta: {
     name: "add",
-    description: "Install a skill or L1 pack from the registry.",
+    description: "Install a skill or a domain pack from the registry.",
   },
   args: {
     id: {

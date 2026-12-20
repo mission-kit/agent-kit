@@ -1,8 +1,8 @@
 ---
 name: json-data-config
 description: Validate, format, and manipulate JSON (configs, payloads, n8n workflows, AI responses).
-version: 0.1.0
-category: dados
+version: 0.1.1
+category: data
 ---
 
 # JSON - Config and payloads

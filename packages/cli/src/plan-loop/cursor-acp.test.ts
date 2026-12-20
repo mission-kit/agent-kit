@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { type AgentBackend, getBackend, type HitlRunOptions } from "./backends.js";
 import {
   acpInitializeParams,
@@ -40,7 +40,7 @@ function scripted(answers: RawAnswer[]): HitlRunOptions["readAnswer"] {
 }
 
 async function run(mode: string, hitl: HitlRunOptions, extraEnv: NodeJS.ProcessEnv = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-acp-"));
+  const dir = await makeTempDir("agent-kit-acp-");
   const logPath = path.join(dir, "tick.log");
   const trace = path.join(dir, "trace.jsonl");
   const written: string[] = [];
@@ -237,7 +237,7 @@ describe("run-plan driver mode on cursor-acp (scripted no-TTY client)", () => {
   afterEach(() => logSpy.mockRestore());
 
   it("completes a 3-to-do plan with one gate answered over stdin", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-acp-plan-"));
+    const root = await makeTempDir("agent-kit-acp-plan-");
     await mkdir(path.join(root, ".cursor", "plans"), { recursive: true });
     const plan = path.join(root, ".cursor", "plans", "driver-fixture.plan.md");
     await writeFile(

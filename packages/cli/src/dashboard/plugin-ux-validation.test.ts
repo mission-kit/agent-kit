@@ -2069,6 +2069,9 @@ describe("plugin-ux-validation: SSE + overview model wiring", () => {
     expect(panel).toContain("if (!showMission)");
     expect(panel).toContain("No active plan");
     expect(panel).toContain("Quiet cockpit");
+    // First use (plan first-use-friction f6): what the kit does plus the one next command.
+    expect(panel).toContain("one to-do at a time and stops at gates");
+    expect(panel).toContain("/start-project in your agent chat");
     // Idle label lives in nowStatusMeta; empty card still emits meta.label via escapeHtml.
     expect(panel).toContain("${escapeHtml(meta.label)}");
     // Populated path keeps progress, stepper, and copy-only actions for completed too.

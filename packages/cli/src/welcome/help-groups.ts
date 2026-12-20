@@ -9,31 +9,46 @@ import { KIT_VERSION } from "../lifecycle/version.js";
 import { shouldUseWelcomeColor } from "./screen.js";
 import { SPACE_MARKS, shouldUseVisualMotion, tipAt } from "./visual-kit.js";
 
-export type HelpGroupId = "setup" | "mission" | "dashboard" | "integrity" | "other";
+export type HelpGroupId =
+  | "start"
+  | "setup"
+  | "mission"
+  | "dashboard"
+  | "integrity"
+  | "factory"
+  | "other";
 
 export interface HelpGroup {
   id: HelpGroupId;
   title: string;
   commands: string[];
+  /** Listed only in the kit's own (factory) checkout; the commands still run everywhere. */
+  factoryOnly?: boolean;
 }
 
-/** Command → group assignment for root help. Chat-only slash flows are omitted. */
+/**
+ * Command → group assignment for root help. Chat-only slash flows are omitted.
+ * Consumer first-use commands come first; factory-only commands come last and
+ * are hidden outside the kit's own checkout.
+ */
 export const CLI_HELP_GROUPS: HelpGroup[] = [
   {
-    id: "setup",
-    title: "SETUP",
+    id: "start",
+    title: "START HERE",
     commands: [
-      "init",
       "install",
       "doctor",
       "status",
       "update",
-      "installs",
-      "add",
-      "scan",
-      "pi",
-      "models",
+      "setup-global",
+      "dashboard",
+      "mission-control",
     ],
+  },
+  {
+    id: "setup",
+    title: "SETUP",
+    commands: ["init", "installs", "add", "scan", "pi", "models"],
   },
   {
     id: "mission",
@@ -56,14 +71,7 @@ export const CLI_HELP_GROUPS: HelpGroup[] = [
   {
     id: "dashboard",
     title: "DASHBOARD",
-    commands: [
-      "dashboard",
-      "dashboard-broadcast",
-      "mission-control",
-      "monitors",
-      "sessions",
-      "outcome-ledger",
-    ],
+    commands: ["dashboard-broadcast", "monitors", "sessions", "outcome-ledger"],
   },
   {
     id: "integrity",
@@ -73,7 +81,6 @@ export const CLI_HELP_GROUPS: HelpGroup[] = [
       "guard",
       "hook",
       "cursor-awareness",
-      "public-inbound-radar",
       "remote-issues",
       "dogfood",
       "diff",
@@ -83,7 +90,18 @@ export const CLI_HELP_GROUPS: HelpGroup[] = [
       "paths",
     ],
   },
+  {
+    id: "factory",
+    title: "FACTORY (kit maintainers)",
+    commands: ["public-inbound-radar"],
+    factoryOnly: true,
+  },
 ];
+
+export interface GroupedRootHelpOptions {
+  /** Show factory-only groups (the kit's own checkout). Default false. */
+  factory?: boolean;
+}
 
 /** Resolve citty `Resolvable<CommandMeta>` (function | Promise | plain object). */
 async function resolveCommandMeta(
@@ -105,10 +123,11 @@ async function resolveSubMeta(subCommands: Record<string, unknown>): Promise<Map
   return out;
 }
 
-/** Root help text with SETUP / MISSION / DASHBOARD / INTEGRITY groupings. */
+/** Root help text: START HERE, then SETUP / MISSION / DASHBOARD / INTEGRITY (FACTORY in the kit checkout). */
 export async function renderGroupedRootHelp<T extends ArgsDef = ArgsDef>(
   cmd: CommandDef<T>,
   invocation?: CliInvocation,
+  options: GroupedRootHelpOptions = {},
 ): Promise<string> {
   const color = shouldUseWelcomeColor();
   const u = (s: string) => (color ? underline(bold(s)) : s);
@@ -117,7 +136,8 @@ export async function renderGroupedRootHelp<T extends ArgsDef = ArgsDef>(
   const name = meta?.name ?? "agent-kit";
   const version = meta?.version ?? KIT_VERSION;
   const description =
-    meta?.description ?? "HITL framework for AI-assisted IDEs (Mission Kit family)";
+    meta?.description ??
+    "Plan, build and ship with AI coding agents; you confirm every gate (Mission Kit family)";
 
   const subCommands = (await (typeof cmd.subCommands === "function"
     ? cmd.subCommands()
@@ -126,7 +146,7 @@ export async function renderGroupedRootHelp<T extends ArgsDef = ArgsDef>(
 
   const placed = new Set(CLI_HELP_GROUPS.flatMap((grp) => grp.commands));
   const leftover = [...descriptions.keys()].filter((c) => !placed.has(c)).sort();
-  const groups = [...CLI_HELP_GROUPS];
+  const groups = CLI_HELP_GROUPS.filter((grp) => !grp.factoryOnly || options.factory);
   if (leftover.length > 0) {
     groups.push({ id: "other", title: "OTHER", commands: leftover });
   }
@@ -157,7 +177,7 @@ export async function renderGroupedRootHelp<T extends ArgsDef = ArgsDef>(
       `Use \`${cliCommand("<command> --help", invocation)}\` for more information about a command.`,
     ),
     g(
-      `Ask questions is Cursor-only. Use \`${cliCommand("run-plan-all", invocation)}\` or \`${cliCommand("run <slash>", invocation)}\` for headless numbered-list HITL. \`/git-prod\` stays operator-gated.`,
+      `Ask questions is Cursor-only. Use \`${cliCommand("run-plan-all", invocation)}\` or \`${cliCommand("run <slash>", invocation)}\` for headless runs: confirmation questions come as numbered lists. \`/git-prod\` stays operator-gated.`,
     ),
     g(`${tipMark} ${tip}`),
     "",

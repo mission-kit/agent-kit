@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KIT_VERSION } from "../lifecycle/version.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { detectAgentSession, operatorOnlyRefusal } from "../utils/agent-session.js";
 import { updateCommand } from "./update.js";
 import {
@@ -103,7 +103,7 @@ async function makeRepo(fleet: { base: string; bare: string }, name: string, ver
 }
 
 async function makeFleet(): Promise<Fleet> {
-  const base = await realpath(await mkdtemp(path.join(tmpdir(), "ak-update-all-")));
+  const base = await realpath(await makeTempDir("ak-update-all-"));
   const bare = path.join(base, "bare");
   const fleet = { base, bare };
   const current = await makeRepo(fleet, "current", KIT_VERSION);
