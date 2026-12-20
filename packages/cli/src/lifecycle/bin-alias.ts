@@ -5,10 +5,13 @@ import path from "node:path";
  * `missionkit-rename-2026-11-22` r2, ADR 2026-11-26 decision 2): the primary
  * binary is `missionkit`; `agent-kit` stays as an alias through 6.x with a
  * deprecation notice and is removed in 7.0. Decision 8 fixes the message
- * shape in English and names the new package.
+ * shape in English; the product is named Agent Kit CLI (decision 15, Amend
+ * 2026-12-17). The npm package of decision 14 (`@missionkit/agent-kit`) is not
+ * named until it is published (Amend 2026-12-19): the notice names only a
+ * command that works today.
  */
 export const AGENT_KIT_ALIAS_DEPRECATION =
-  "agent-kit is deprecated: renamed to Mission Kit CLI (@missionkit/agent-kit). Run: npx missionkit (this alias is removed in 7.0).";
+  "agent-kit is deprecated: the Agent Kit CLI now runs as missionkit. Run: npx missionkit (this alias is removed in 7.0).";
 
 /** True when the process was started through the `agent-kit` bin alias (not `missionkit`). */
 export function isAgentKitAliasInvocation(argv1: string | undefined): boolean {

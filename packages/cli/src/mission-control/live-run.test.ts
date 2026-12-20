@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import {
   operatorQuitStop,
 } from "../plan-loop/hitl-relay.js";
 import { formatQueueEndStatus } from "../plan-loop/run-plan-all-orchestrator.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import type { LiveRunFeed } from "./live-feed.js";
 import {
   createLiveMissionLoader,
@@ -570,7 +571,7 @@ describe("withLiveTui with the fake claude (stream-json stdin transport)", () =>
 
   it("gate answered by typing 1 + Enter in the TUI: stamp relayed and echoed into the log", async () => {
     const h = harness();
-    const logPath = path.join(await mkdtemp(path.join(os.tmpdir(), "agent-kit-live-")), "run.log");
+    const logPath = path.join(await makeTempDir("agent-kit-live-"), "run.log");
     let feed = null as LiveRunFeed | null;
     let spawned = null as SpawnInfo | null;
     const run = withLiveTui(
@@ -618,7 +619,7 @@ describe("withLiveTui with the fake claude (stream-json stdin transport)", () =>
 
   it("q while the child runs: stdin closed, child exits, run records the quit and exits 130", async () => {
     const h = harness();
-    const logPath = path.join(await mkdtemp(path.join(os.tmpdir(), "agent-kit-live-")), "run.log");
+    const logPath = path.join(await makeTempDir("agent-kit-live-"), "run.log");
     let pid: number | undefined;
     const result = await withLiveTui({ ...h.opts, logPath }, (seams) =>
       claudeBackend.run({

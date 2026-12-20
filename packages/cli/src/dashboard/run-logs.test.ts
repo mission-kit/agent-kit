@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { collectRunLogs, summarizeRunLog } from "../../../../dashboard/lib/run-logs.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 const here = resolve(fileURLToPath(import.meta.url), "..");
 const claudeFixture = readFileSync(
@@ -117,7 +117,7 @@ describe("summarizeRunLog", () => {
 
 describe("collectRunLogs", () => {
   it("lists the newest tick/run logs under <root>/.cursor/loop-logs, newest first, capped", () => {
-    const root = mkdtempSync(join(tmpdir(), "ak-runlogs-"));
+    const root = makeTempDirSync("ak-runlogs-");
     const dir = join(root, ".cursor", "loop-logs");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "tick-20261008-100000000.log"), claudeFixture);

@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CURSOR_AWARENESS_SPAWN_TIMEOUT_MS } from "../hooks/session-start.js";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 import {
   bundledInventoryDirs,
   CHANGELOG_FETCH_TIMEOUT_MS,
@@ -74,12 +75,12 @@ function readCheckPrefs(cwd: string): Record<string, unknown> {
 
 /** A CLI package dir without the inventory copy (broken or partial install). */
 function emptyBundle(): string[] {
-  return [mkdtempSync(path.join(tmpdir(), "cursor-awareness-nobundle-"))];
+  return [makeTempDirSync("cursor-awareness-nobundle-")];
 }
 
 /** A fake CLI package copy of the inventory, laid out like packages/cli/cursor-audit/. */
 function fakeBundle(inventoryBody: string): string {
-  const dir = path.join(mkdtempSync(path.join(tmpdir(), "cursor-awareness-pkg-")), "cursor-audit");
+  const dir = path.join(makeTempDirSync("cursor-awareness-pkg-"), "cursor-audit");
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, "cursor-native-audit.md"), inventoryBody, "utf8");
   writeFileSync(
@@ -194,7 +195,7 @@ describe("cursor-update-awareness helpers", () => {
 
 describe("checkCursorUpdateAwareness", () => {
   it("reports open inventory actions as advisory gaps (offline)", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-"));
+    const cwd = makeTempDirSync("cursor-awareness-");
     writeInventory(
       cwd,
       "Living audit; last refreshed **2026-07-19**.\n\n| ID | Status | Action |\n|----|--------|--------|\n| A4 | Open | Align hooks |\n",
@@ -210,7 +211,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("detects a Grok Build release ahead of a Grok Build baseline", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-"));
+    const cwd = makeTempDirSync("cursor-awareness-");
     writeInventory(
       cwd,
       "Living audit; last refreshed **2026-07-19**.\n\n| ID | Status | Action |\n|----|--------|--------|\n| A1 | ✅ Done | Fix |\n",
@@ -228,7 +229,7 @@ describe("checkCursorUpdateAwareness", () => {
 
   it("discards a stored Cursor 3.x baseline instead of comparing it with 2.0.x, then baselines anew", async () => {
     for (const legacy of ["3.11", "20.103"]) {
-      const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-legacy-"));
+      const cwd = makeTempDirSync("cursor-awareness-legacy-");
       writeInventory(
         cwd,
         "Living audit; last refreshed **2026-07-19**.\n\n| ID | Status | Action |\n|----|--------|--------|\n| A1 | ✅ Done | Fix |\n",
@@ -260,7 +261,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("an offline --stamp never writes a Cursor baseline back", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-legacy-offline-"));
+    const cwd = makeTempDirSync("cursor-awareness-legacy-offline-");
     writeInventory(cwd, "Living audit; last refreshed **2026-07-19**.\n");
     writeConfig(cwd, { enabled: true, lastSeenCursorVersion: "3.11" });
     await checkCursorUpdateAwareness(cwd, { stamp: true, offline: true });
@@ -288,7 +289,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("reads the version feed, then that version's release notes, through one fetcher", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-fetch-"));
+    const cwd = makeTempDirSync("cursor-awareness-fetch-");
     const recentDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     writeInventory(
       cwd,
@@ -315,7 +316,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("a release notes failure is info, not an error", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-notes-404-"));
+    const cwd = makeTempDirSync("cursor-awareness-notes-404-");
     writeInventory(cwd, "Living audit; last refreshed **2026-07-19**.\n");
     const result = await checkCursorUpdateAwareness(cwd, {
       fetchText: async (url) => {
@@ -329,7 +330,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("does not read release notes when the version did not move", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-same-"));
+    const cwd = makeTempDirSync("cursor-awareness-same-");
     writeInventory(cwd, "Living audit; last refreshed **2026-07-19**.\n");
     writeConfig(cwd, { lastSeenCursorVersion: "2.0.13", feed: CURSOR_UPDATE_FEED });
     const urls: string[] = [];
@@ -345,7 +346,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("a body without a version is an error: nothing compared, nothing stamped", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-"));
+    const cwd = makeTempDirSync("cursor-awareness-");
     writeInventory(
       cwd,
       "Living audit; last refreshed **2026-07-19**.\n\n| ID | Status | Action |\n|----|--------|--------|\n| A1 | ✅ Done | Fix |\n",
@@ -365,7 +366,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("stampCursorUpdateCheck withholds lastSeen on implausible non-null version (T2)", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-"));
+    const cwd = makeTempDirSync("cursor-awareness-");
     writeConfig(cwd, { enabled: true, lastSeenCursorVersion: "2.0.9", feed: CURSOR_UPDATE_FEED });
 
     // Reach the stamp guard directly with a non-null implausible token (extractor bypass).
@@ -383,7 +384,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("skips when respectPrefs and disabled", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-"));
+    const cwd = makeTempDirSync("cursor-awareness-");
     writeInventory(cwd, "last refreshed **2026-07-19**\n");
     const result = await checkCursorUpdateAwareness(cwd, { respectPrefs: true, offline: true });
     expect(result.status).toBe("skipped-disabled");
@@ -391,7 +392,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("skips when respectPrefs and within interval", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-"));
+    const cwd = makeTempDirSync("cursor-awareness-");
     writeInventory(cwd, "last refreshed **2026-07-19**\n");
     mkdirSync(path.join(cwd, ".cursor", "context"), { recursive: true });
     writeFileSync(
@@ -411,7 +412,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("walks up from nested cwd to find inventory", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "cursor-awareness-walk-"));
+    const root = makeTempDirSync("cursor-awareness-walk-");
     const recentDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     writeInventory(
       root,
@@ -432,7 +433,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("stamps prefs at resolved inventory root, not nested cwd", async () => {
-    const root = mkdtempSync(path.join(tmpdir(), "cursor-awareness-stamp-root-"));
+    const root = makeTempDirSync("cursor-awareness-stamp-root-");
     writeInventory(
       root,
       "Living audit; last refreshed **2026-07-19**.\n\n| ID | Status | Action |\n|----|--------|--------|\n| A1 | ✅ Done | Fix |\n",
@@ -468,7 +469,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("does not inherit a parent kit inventory across a nested .git boundary", async () => {
-    const kitroot = mkdtempSync(path.join(tmpdir(), "cursor-awareness-nested-kit-"));
+    const kitroot = makeTempDirSync("cursor-awareness-nested-kit-");
     writeInventory(
       kitroot,
       "Living audit; last refreshed **2026-07-19**.\n\n| ID | Status | Action |\n|----|--------|--------|\n| Z9 | Open | Foreign kit action that the consumer does not own |\n",
@@ -492,7 +493,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("errors with a reinstall hint when neither the checkout nor the CLI package has the inventory", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-nodocs-"));
+    const cwd = makeTempDirSync("cursor-awareness-nodocs-");
     expect(await resolveInventoryRoot(cwd)).toBeNull();
     const result = await checkCursorUpdateAwareness(cwd, {
       offline: true,
@@ -507,7 +508,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("does not stamp under caller cwd when no inventory resolves at all", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-nostamp-"));
+    const cwd = makeTempDirSync("cursor-awareness-nostamp-");
     const result = await checkCursorUpdateAwareness(cwd, {
       stamp: true,
       offline: true,
@@ -519,7 +520,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("flags a named changelog feature the inventory omits and does not rewrite inventory", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-keyword-"));
+    const cwd = makeTempDirSync("cursor-awareness-keyword-");
     const recentDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     writeInventory(
       cwd,
@@ -541,7 +542,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("does not flag a changelog heading already listed in the features map", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-known-feature-"));
+    const cwd = makeTempDirSync("cursor-awareness-known-feature-");
     const recentDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     writeInventory(
       cwd,
@@ -560,7 +561,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("does not stamp under caller cwd across a nested .git boundary", async () => {
-    const kitroot = mkdtempSync(path.join(tmpdir(), "cursor-awareness-nostamp-git-"));
+    const kitroot = makeTempDirSync("cursor-awareness-nostamp-git-");
     writeInventory(
       kitroot,
       "Living audit; last refreshed **2026-07-19**.\n\n| ID | Status | Action |\n|----|--------|--------|\n| Z9 | Open | Foreign kit action that the consumer does not own |\n",
@@ -581,7 +582,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("runs in a consumer without docs/ from the CLI package copy (prefs and stamp stay in the project)", async () => {
-    const consumer = mkdtempSync(path.join(tmpdir(), "cursor-awareness-consumer-"));
+    const consumer = makeTempDirSync("cursor-awareness-consumer-");
     mkdirSync(path.join(consumer, ".git"), { recursive: true });
     mkdirSync(path.join(consumer, ".cursor", "context"), { recursive: true });
     writeFileSync(
@@ -625,7 +626,7 @@ describe("checkCursorUpdateAwareness", () => {
   });
 
   it("prefers the checkout docs/ inventory over the CLI package copy", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "cursor-awareness-repo-wins-"));
+    const cwd = makeTempDirSync("cursor-awareness-repo-wins-");
     writeInventory(
       cwd,
       "Living audit; last refreshed **2026-07-19**.\n\n| ID | Status | Action |\n|----|--------|--------|\n| A4 | Open | Align hooks |\n",

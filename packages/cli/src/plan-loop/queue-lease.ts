@@ -534,12 +534,26 @@ export type PlanWriterLease =
   | { kind: "nested"; lease: QueueLease }
   | { kind: "refused"; message: string };
 
-/** Refusal text for a plan writer other than run-plan-all. */
+/**
+ * Refusal text for a plan writer other than run-plan-all. `sameSession`: the
+ * caller carries the holder's own session but is not under its dispatcher or
+ * agent (a background-detached child, reparented away from the dispatcher;
+ * ADR 2026-12-19 worker inheritance point 4), so "another live session"
+ * would mislead.
+ */
 export function formatPlanWriterRefusal(
   v: Extract<QueueLeaseVerdict, { kind: "held" }>,
   command: string,
+  opts: { sameSession?: boolean } = {},
 ): string {
   const l = v.lease;
+  if (opts.sameSession && !v.orphan) {
+    const holders = [
+      `dispatcher pid ${l.dispatcher.pid}`,
+      ...(l.agent ? [`agent pid ${l.agent.pid}`] : []),
+    ].join(" or its ");
+    return `Queue lease held: same session (${l.session}), but this process is not under the ${holders}: do not background-detach the worker; run the nested ${command} in the foreground of the agent's shell and wait for it. ${command} did not start.`;
+  }
   const who = [
     `dispatcher pid ${l.dispatcher.pid}`,
     l.agent ? `agent pid ${l.agent.pid}` : "no agent yet",
@@ -596,7 +610,12 @@ export function acquirePlanWriterLease(
   if (nested) return { kind: "nested", lease: nested };
   const acquired = acquireQueueLease(root, { ...env, holder: env.holder ?? command });
   if (acquired.ok) return { kind: "acquired", handle: acquired.handle };
-  return { kind: "refused", message: formatPlanWriterRefusal(acquired.verdict, command) };
+  const callerSession = env.nested?.session ?? process.env[QUEUE_LEASE_SESSION_ENV];
+  const sameSession = Boolean(callerSession) && callerSession === acquired.verdict.lease.session;
+  return {
+    kind: "refused",
+    message: formatPlanWriterRefusal(acquired.verdict, command, { sameSession }),
+  };
 }
 
 const QUEUE_STATUS_LINE = /^- \*\*Queue status:\*\*[ \t]*(.*)$/m;

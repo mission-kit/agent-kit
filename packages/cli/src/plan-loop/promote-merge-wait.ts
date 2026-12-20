@@ -10,7 +10,16 @@
  * This module polls the PR read-only with backoff, stops at a cap (config key
  * `promoteMergeWaitMs`), and hands the caller the `promote-merge-wait` Ask.
  * It never merges, never calls `/git-prod`, and never retries past the cap.
+ *
+ * While the PR is open and `BLOCKED`, it can also compare the base's required
+ * checks with the checks on the head SHA (ADR
+ * `decisions/2026-12-19_promote-wait-required-check-gap.md`): a required check
+ * with no run or status for the grace window ends the wait early with
+ * `required_check_missing` (exit 5), because waiting cannot end in a merge.
  */
+
+import type { RequiredChecksRead, RequiredCheckVerdict } from "./promote-required-checks.js";
+import { describeRequiredCheckSource } from "./promote-required-checks.js";
 
 /** Ask id registered in `.cursor/skills/core/hitl-gates/SKILL.md`. */
 export const PROMOTE_MERGE_WAIT_ASK_ID = "promote-merge-wait";
@@ -72,10 +81,13 @@ export type PromotePrState = {
   url: string | null;
   /** PR head SHA (the staging tip the promote merged); the ancestry check compares it to `mergeCommit`. */
   headRefOid: string | null;
+  /** PR base branch; its rules give the required checks. */
+  baseRefName: string | null;
 };
 
 /** Fields to request: `gh pr view <N> --json <PROMOTE_PR_VIEW_FIELDS>`. */
-export const PROMOTE_PR_VIEW_FIELDS = "state,mergedAt,mergeCommit,mergeStateStatus,url,headRefOid";
+export const PROMOTE_PR_VIEW_FIELDS =
+  "state,mergedAt,mergeCommit,mergeStateStatus,url,headRefOid,baseRefName";
 
 /** Parse `gh pr view --json` output; null when it is not a PR object with a known state. */
 export function parsePromotePrView(json: string): PromotePrState | null {
@@ -97,6 +109,7 @@ export function parsePromotePrView(json: string): PromotePrState | null {
     mergeStateStatus: str(o.mergeStateStatus),
     url: str(o.url),
     headRefOid: str(o.headRefOid),
+    baseRefName: str(o.baseRefName),
   };
 }
 
@@ -168,9 +181,32 @@ export async function checkPromoteAncestry(opts: {
   return { status: "squash_or_rebase", head, mergeCommit, aheadBy: cmp.aheadBy };
 }
 
+/** Exit code of `agent-kit promote wait` when a required check never reported on the head (state (b)). */
+export const PROMOTE_REQUIRED_CHECK_MISSING_EXIT_CODE = 5;
+
+/**
+ * How long a required check must stay missing on the same head SHA (across at
+ * least two reads) before the wait calls it missing rather than not started yet.
+ */
+export const PROMOTE_REQUIRED_CHECK_GRACE_MS = 10 * 60 * 1000;
+
+export type PromoteRequiredChecksSnapshot = {
+  head: string;
+  checks: RequiredCheckVerdict[];
+  /** Per missing context: wait time (ms) since it was first seen missing on this head. */
+  missingForMs: Record<string, number>;
+};
+
 export type PromoteMergeWaitResult =
   | { outcome: "merged"; pr: PromotePrState; polls: number; ancestry?: PromoteAncestry }
   | { outcome: "closed"; pr: PromotePrState; polls: number }
+  | {
+      outcome: "required_check_missing";
+      pr: PromotePrState;
+      polls: number;
+      waitedMs: number;
+      requiredChecks: PromoteRequiredChecksSnapshot;
+    }
   | {
       outcome: "timeout";
       last: PromotePrState | null;
@@ -178,11 +214,24 @@ export type PromoteMergeWaitResult =
       polls: number;
       waitedMs: number;
       ask: { id: typeof PROMOTE_MERGE_WAIT_ASK_ID; labels: string[] };
+      /** Last readable required-check comparison (only read while the PR is BLOCKED). */
+      requiredChecks?: PromoteRequiredChecksSnapshot;
+      /** Why the required checks could not be compared, when they could not. */
+      requiredChecksNote?: string;
     };
+
+function verdictKey(head: string, c: RequiredCheckVerdict): string {
+  return `${head}\u0000${c.context}\u0000${c.integrationId ?? ""}`;
+}
 
 /**
  * Poll the PR until it is merged, closed, or the cap is reached. A failed
  * read counts as a missed poll (never an early end, never a merge attempt).
+ *
+ * With `readRequiredChecks`, each read of an open `BLOCKED` PR also compares
+ * the required checks on its head. A check missing on the same head across at
+ * least two reads spanning `graceMs` ends the wait with
+ * `required_check_missing`. An unreadable comparison never does.
  */
 export async function waitForPromoteMerge(opts: {
   readPr: () => Promise<PromotePrState | null>;
@@ -190,13 +239,20 @@ export async function waitForPromoteMerge(opts: {
   sleep?: (ms: number) => Promise<void>;
   initialDelayMs?: number;
   maxDelayMs?: number;
+  readRequiredChecks?: (head: string) => Promise<RequiredChecksRead>;
+  graceMs?: number;
 }): Promise<PromoteMergeWaitResult> {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const delays = promoteMergePollDelays(opts.capMs, opts.initialDelayMs, opts.maxDelayMs);
+  const graceMs = opts.graceMs ?? PROMOTE_REQUIRED_CHECK_GRACE_MS;
   let last: PromotePrState | null = null;
   let lastError: string | null = null;
   let polls = 0;
   let waitedMs = 0;
+  let requiredChecks: PromoteRequiredChecksSnapshot | undefined;
+  let requiredChecksNote: string | undefined;
+  /** First wait time a (head, context, integration) was seen missing, and how many reads saw it. */
+  const missingSince = new Map<string, { at: number; reads: number }>();
   for (let i = 0; i <= delays.length; i++) {
     polls += 1;
     try {
@@ -205,6 +261,45 @@ export async function waitForPromoteMerge(opts: {
         last = pr;
         if (pr.state === "MERGED") return { outcome: "merged", pr, polls };
         if (pr.state === "CLOSED") return { outcome: "closed", pr, polls };
+        if (opts.readRequiredChecks && pr.mergeStateStatus === "BLOCKED" && pr.headRefOid) {
+          const read = await opts.readRequiredChecks(pr.headRefOid);
+          if (!read.ok) {
+            requiredChecksNote = read.note;
+          } else {
+            requiredChecksNote = undefined;
+            const missingForMs: Record<string, number> = {};
+            let expired = false;
+            const seenNow = new Set<string>();
+            for (const c of read.checks) {
+              if (c.verdict !== "missing") continue;
+              const key = verdictKey(read.head, c);
+              seenNow.add(key);
+              const prev = missingSince.get(key);
+              const entry = prev
+                ? { at: prev.at, reads: prev.reads + 1 }
+                : { at: waitedMs, reads: 1 };
+              missingSince.set(key, entry);
+              missingForMs[c.context] = waitedMs - entry.at;
+              if (entry.reads >= 2 && waitedMs - entry.at >= graceMs) expired = true;
+            }
+            for (const key of [...missingSince.keys()]) {
+              if (!seenNow.has(key)) missingSince.delete(key);
+            }
+            requiredChecks = { head: read.head, checks: read.checks, missingForMs };
+            if (expired) {
+              return {
+                outcome: "required_check_missing",
+                pr,
+                polls,
+                waitedMs,
+                requiredChecks,
+              };
+            }
+          }
+        } else if (pr.mergeStateStatus !== "BLOCKED") {
+          missingSince.clear();
+          requiredChecks = undefined;
+        }
       } else {
         lastError = "unreadable PR state";
       }
@@ -216,7 +311,7 @@ export async function waitForPromoteMerge(opts: {
     await sleep(delay);
     waitedMs += delay;
   }
-  return {
+  const result: PromoteMergeWaitResult = {
     outcome: "timeout",
     last,
     lastError,
@@ -224,6 +319,9 @@ export async function waitForPromoteMerge(opts: {
     waitedMs,
     ask: { id: PROMOTE_MERGE_WAIT_ASK_ID, labels: [...PROMOTE_MERGE_WAIT_LABELS] },
   };
+  if (requiredChecks) result.requiredChecks = requiredChecks;
+  if (requiredChecksNote) result.requiredChecksNote = requiredChecksNote;
+  return result;
 }
 
 function minutes(ms: number): string {
@@ -258,6 +356,32 @@ export function formatPromoteMergeWaitResult(pr: number, result: PromoteMergeWai
   if (result.outcome === "closed") {
     return `PR #${pr} was closed without a merge. Stop: do not tag, do not reopen it, report to the operator.\n`;
   }
+  if (result.outcome === "required_check_missing") {
+    const rc = result.requiredChecks;
+    const missing = rc.checks.filter((c) => c.verdict === "missing");
+    const lines = [
+      `PR #${pr} cannot be merged: ${missing.length === 1 ? "a required check has" : `${missing.length} required checks have`} no run or status on head ${rc.head} (exit ${PROMOTE_REQUIRED_CHECK_MISSING_EXIT_CODE}). Waiting longer cannot end in a merge.`,
+    ];
+    for (const c of missing) {
+      const other = c.otherSource
+        ? " A same-name check from another source exists and does not satisfy it."
+        : "";
+      lines.push(
+        `- \`${c.context}\`: missing for ${minutes(rc.missingForMs[c.context] ?? 0)} of this wait (${describeRequiredCheckSource(c)}).${other}`,
+      );
+    }
+    const others = rc.checks.filter((c) => c.verdict !== "missing");
+    if (others.length > 0) {
+      lines.push(
+        `Other required checks: ${others.map((c) => `\`${c.context}\` ${c.verdict}`).join(", ")}.`,
+      );
+    }
+    lines.push(
+      "Recovery (operator, not run by this command): if the workflow that produces the check lists `edited` in its `pull_request` types, edit the PR body (append one line) to send an `edited` event; otherwise push a new commit to the head branch. Never close and reopen the PR (this command reads closed as exit 1) and never hand-post a commit status for the check.",
+      "Then run `agent-kit promote wait` again. In /run-plan-all this row is deferred-operator: no second wait. Never merge the PR yourself and never run /git-prod.",
+    );
+    return `${lines.join("\n")}\n`;
+  }
   const lines = [
     `PR #${pr} is still not merged after ${minutes(result.waitedMs)} (${result.polls} reads; cap: ${PROMOTE_MERGE_WAIT_CONFIG_KEY}).`,
   ];
@@ -269,8 +393,32 @@ export function formatPromoteMergeWaitResult(pr: number, result: PromoteMergeWai
   if (result.lastError) lines.push(`Last read error: ${result.lastError}.`);
   if (result.last?.mergeStateStatus === "CLEAN") {
     lines.push(
-      "CLEAN plus green checks is not proof that GitHub will accept the merge: a ruleset can still refuse it. The PR page merge box names the reason.",
+      "Waiting on the operator merge. CLEAN plus green checks is not proof that GitHub will accept the merge: a ruleset can still refuse it. The PR page merge box names the reason.",
     );
+  }
+  const rc = result.requiredChecks;
+  if (rc) {
+    const byVerdict = (v: string) =>
+      rc.checks.filter((c) => c.verdict === v).map((c) => `\`${c.context}\``);
+    const failed = byVerdict("failed");
+    const pending = byVerdict("pending");
+    const missing = byVerdict("missing");
+    if (failed.length > 0) {
+      lines.push(
+        `Required check(s) failed on head ${rc.head}: ${failed.join(", ")}. A re-run is the operator's action.`,
+      );
+    }
+    if (pending.length > 0) lines.push(`Required check(s) still running: ${pending.join(", ")}.`);
+    if (missing.length > 0) {
+      lines.push(
+        `Required check(s) with no run yet on head ${rc.head}, below the ${minutes(PROMOTE_REQUIRED_CHECK_GRACE_MS)} grace window: ${missing.join(", ")}.`,
+      );
+    }
+    if (failed.length + pending.length + missing.length === 0) {
+      lines.push(`Every required check passed on head ${rc.head}; waiting on the operator merge.`);
+    }
+  } else if (result.requiredChecksNote) {
+    lines.push(`Required checks not compared (${result.requiredChecksNote}).`);
   }
   lines.push(
     `Ask ${result.ask.id}: ${result.ask.labels.join(" / ")}. Never merge the PR yourself and never run /git-prod.`,

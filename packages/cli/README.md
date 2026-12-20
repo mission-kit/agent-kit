@@ -70,7 +70,7 @@ On an interactive TTY, long-running commands (`init`, `install`, `doctor`, `upda
 
 | Command | Purpose |
 |---------|---------|
-| `agent-kit install` | Bootstrap L0 (+ optional packs) and write `agent-kit.json` |
+| `agent-kit install` | Install the kit in this repository (core commands, rules and skills, plus optional packs) and write `agent-kit.json` |
 | `agent-kit status` | Show installed kit version and profile |
 | `agent-kit doctor` | Diagnose repository readiness (`--json` includes an `env` pillar: bin-on-PATH, npm prefix writability, Node version, shell profile) |
 | `agent-kit setup-global` | Self-heal a root-owned npm global prefix (relocate to `~/.npm-global`, fix `PATH`, reinstall) |
@@ -78,7 +78,7 @@ On an interactive TTY, long-running commands (`init`, `install`, `doctor`, `upda
 | `agent-kit installs` | List the kit installs recorded on this machine (`scan [--root <dir>]...` to find them, `prune` to drop gone ones) |
 | `agent-kit dashboard` | Start Mission Control for this workspace (browser panel) |
 | `agent-kit mission-control` | ASCII Mission Control TUI (`--once` for one frame) |
-| `agent-kit add <id>` | Install a skill or L1 pack |
+| `agent-kit add <id>` | Install a skill or a domain pack |
 | `agent-kit run <slash>` | One headless session from an L0 slash file (numbered-list HITL; never git-prod) |
 | `agent-kit run-plan` | Headless continuous plan runner (never promotes to production) |
 | `agent-kit run-plan-all` | Headless `/run-plan-all` queue from the L0 file (same as `run run-plan-all`; never git-prod) |

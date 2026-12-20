@@ -1,13 +1,13 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AgentKitManifest } from "../manifest/types.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { buildRegistryPathMap, planContribute } from "./contribute.js";
 
 /** Registry with one community skill that ships a companion file. */
 async function fixtureRegistry(): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "agent-kit-contribute-registry-"));
+  const root = await makeTempDir("agent-kit-contribute-registry-");
   const skillDir = path.join(root, "registry/skills/community/demo");
   await mkdir(skillDir, { recursive: true });
   await writeFile(path.join(skillDir, "SKILL.md"), "# Demo\n");
@@ -39,7 +39,7 @@ describe("buildRegistryPathMap", () => {
 describe("planContribute path mapping", () => {
   it("maps a brand-new companion file under an installed skill", async () => {
     const registryRoot = await fixtureRegistry();
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-contribute-project-"));
+    const project = await makeTempDir("agent-kit-contribute-project-");
     const skillDir = path.join(project, ".cursor/skills/community/demo/references");
     await mkdir(skillDir, { recursive: true });
     await writeFile(path.join(skillDir, "deep.md"), "# Deep reference\n");
@@ -61,7 +61,7 @@ describe("planContribute path mapping", () => {
 
   it("keeps the legacy flat skill layout mapping to community", async () => {
     const registryRoot = await fixtureRegistry();
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-contribute-flat-"));
+    const project = await makeTempDir("agent-kit-contribute-flat-");
     const skillDir = path.join(project, ".cursor/skills/legacy");
     await mkdir(skillDir, { recursive: true });
     await writeFile(path.join(skillDir, "SKILL.md"), "# Legacy\n");
@@ -83,7 +83,7 @@ describe("planContribute path mapping", () => {
 describe("planContribute extra path normalization", () => {
   async function plan(extra: string) {
     const registryRoot = await fixtureRegistry();
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-contribute-project-"));
+    const project = await makeTempDir("agent-kit-contribute-project-");
     await writeFile(path.join(project, ".env"), "X=1\n");
     return planContribute({
       registryRoot,

@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { loadAgentKitManifest } from "./index.js";
 import { ManifestValidationError, parseAgentKitManifest } from "./parse.js";
 
@@ -73,7 +73,7 @@ describe("parseAgentKitManifest", () => {
 
 describe("loadAgentKitManifest", () => {
   it("passes unknown-field warnings to onWarning and still loads", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "ak-manifest-"));
+    const dir = await makeTempDir("ak-manifest-");
     try {
       await mkdir(path.join(dir, ".cursor"), { recursive: true });
       await writeFile(

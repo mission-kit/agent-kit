@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -13,6 +12,7 @@ import {
   readGateExitMarker,
   writeGateExitMarker,
 } from "../plan-loop/gate-exit.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   acceptTicket,
   discardTicket,
@@ -53,7 +53,7 @@ function hasRef(cwd: string, ref: string): boolean {
 
 /** A repository on `staging` with the kit's ignore rules; optionally a bare `origin`. */
 async function repo(opts: { origin?: boolean } = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-ground-control-test-"));
+  const dir = await makeTempDir("agent-kit-ground-control-test-");
   const root = path.join(dir, "root");
   const bare = path.join(dir, "origin.git");
   await mkdir(root);

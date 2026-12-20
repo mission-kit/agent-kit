@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   buildPlanIndex,
   collectNamedPlanBasenames,
@@ -42,7 +42,7 @@ function planFile(name: string, todos: { id: string; status: string }[]): string
 }
 
 async function fixtureRoot(): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-plan-index-"));
+  const root = await makeTempDir("ak-plan-index-");
   await mkdir(path.join(root, ".cursor", "plans", "archive"), { recursive: true });
   await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
   return root;

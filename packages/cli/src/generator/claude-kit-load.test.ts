@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { detectContext } from "../scanner/detect-repository.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { fileExists } from "../utils/fs.js";
 import { CLAUDE_HITL_FALLBACK } from "./claude-command-adapters.js";
 import {
@@ -54,7 +54,7 @@ describe("generateClaudeKitLoadArtifacts", () => {
   );
 
   it("writes CLAUDE.md and /agent-kit on first run", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-load-"));
+    const root = await makeTempDir("ak-claude-load-");
     const results = await generateClaudeKitLoadArtifacts(root);
 
     expect(results).toEqual([
@@ -75,7 +75,7 @@ describe("generateClaudeKitLoadArtifacts", () => {
   });
 
   it("skips existing consumer files without overwriting them", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-load-skip-"));
+    const root = await makeTempDir("ak-claude-load-skip-");
     await writeFile(path.join(root, CLAUDE_MD_REL), "# Existing Claude notes\n", "utf8");
 
     const results = await generateClaudeKitLoadArtifacts(root);

@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -7,6 +6,7 @@ import { buildManifest } from "../lifecycle/apply.js";
 import { loadRegistry } from "../registry/client.js";
 import { loadPackManifest, packMemberTargets } from "../registry/install.js";
 import { executeSafeReadinessFixes } from "../scanner/safe-fixes.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import type { RepositoryProfile } from "../types.js";
 import { fileExists } from "../utils/fs.js";
 import {
@@ -24,7 +24,7 @@ async function preparedNodeRepository(): Promise<{
   profile: RepositoryProfile;
   report: Awaited<ReturnType<typeof executeSafeReadinessFixes>>["after"];
 }> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-personalization-"));
+  const root = await makeTempDir("agent-kit-personalization-");
   await writeFile(
     path.join(root, "package.json"),
     JSON.stringify({
@@ -162,7 +162,7 @@ describe("repository personalization", () => {
     const { root, profile, report } = await preparedNodeRepository();
     // Fixture registry: the planned `quality` pack ships one skill whose
     // directory carries a companion file next to SKILL.md.
-    const registryRoot = await mkdtemp(path.join(os.tmpdir(), "agent-kit-personalization-reg-"));
+    const registryRoot = await makeTempDir("agent-kit-personalization-reg-");
     const skillDir = path.join(registryRoot, "registry/skills/community/demo");
     await mkdir(skillDir, { recursive: true });
     await writeFile(path.join(skillDir, "SKILL.md"), "# Demo\n\n[checklist](checklist.md)\n");

@@ -6,14 +6,14 @@ import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 // Every temp dir this suite creates lives under one root, removed after the suite:
 // these fake HOMEs are ~3 MB each and used to pile up in a self-hosted runner's /tmp.
-const TEST_ROOT = mkdtempSync(join(tmpdir(), "ak-chats-bc-test-"));
+const TEST_ROOT = makeTempDirSync("ak-chats-bc-test-");
 afterAll(() => rmSync(TEST_ROOT, { recursive: true, force: true }));
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");

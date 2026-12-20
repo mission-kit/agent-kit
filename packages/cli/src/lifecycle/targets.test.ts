@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AgentKitManifest } from "../manifest/types.js";
 import { allSkills, loadRegistry } from "../registry/client.js";
 import { loadPackManifest, packMemberTargets, skillFileTargets } from "../registry/install.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { buildRegistryPathMap } from "./contribute.js";
 import { diffAgainstRegistry } from "./diff.js";
 import { L0_ARTIFACTS } from "./l0.js";
@@ -12,7 +12,7 @@ import { managedPairs } from "./targets.js";
 
 /** Registry with a pack (rule + skill member with a companion) and a standalone skill. */
 async function fixtureRegistry(): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "agent-kit-targets-registry-"));
+  const root = await makeTempDir("agent-kit-targets-registry-");
   const packSkill = path.join(root, "registry/skills/community/pack-skill");
   await mkdir(path.join(packSkill, "references"), { recursive: true });
   await writeFile(path.join(packSkill, "SKILL.md"), "# Pack skill\n");
@@ -119,7 +119,7 @@ describe("managedPairs", () => {
   it("keeps diff and contribute on the same pairs", async () => {
     const registryRoot = await fixtureRegistry();
     const legacy = await legacyPairs(registryRoot);
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-targets-project-"));
+    const project = await makeTempDir("agent-kit-targets-project-");
 
     const map = await buildRegistryPathMap(registryRoot, manifest);
     expect(map).toEqual(new Map(legacy.map((p) => [p.targetRel, p.sourceRel])));

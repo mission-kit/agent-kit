@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { selectUntriagedMonitors, TRIAGE_HEADING_RE } from "./monitors-untriaged.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -21,7 +21,7 @@ function extractTriageHeadingLiteral(source: string): string {
 
 describe("selectUntriagedMonitors", () => {
   it("never picks a triaged monitor when untriaged exist", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-monitors-"));
+    const root = await makeTempDir("ak-monitors-");
     const mem = path.join(root, ".cursor", "memory");
     await mkdir(mem, { recursive: true });
     await writeFile(
@@ -62,7 +62,7 @@ describe("selectUntriagedMonitors", () => {
   });
 
   it("keeps monitors with triage-* tick headings in the untriaged set", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-monitors-tick-"));
+    const root = await makeTempDir("ak-monitors-tick-");
     const mem = path.join(root, ".cursor", "memory");
     await mkdir(mem, { recursive: true });
     await writeFile(

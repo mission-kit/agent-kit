@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PERIODIC_REFRESH_MS } from "../../../../dashboard/lib/live-refresh.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 import {
   dataScriptTimeoutMs,
   PERIODIC_REFRESH_MS as exportedInterval,
@@ -12,7 +12,7 @@ import {
 } from "./snapshot.js";
 
 function fakeCliPackage(): { moduleUrl: string; dataScript: string } {
-  const pkg = mkdtempSync(join(tmpdir(), "ak-tui-pkg-"));
+  const pkg = makeTempDirSync("ak-tui-pkg-");
   const distIndex = join(pkg, "dist", "index.js");
   mkdirSync(join(pkg, "dist"), { recursive: true });
   mkdirSync(join(pkg, "dashboard"), { recursive: true });
@@ -29,7 +29,7 @@ function fakeCliPackage(): { moduleUrl: string; dataScript: string } {
 describe("findDashboardDataScript", () => {
   it("resolves Path C bundled dashboard-data.mjs via injected moduleUrl", async () => {
     const { moduleUrl, dataScript } = fakeCliPackage();
-    const consumer = mkdtempSync(join(tmpdir(), "ak-tui-consumer-"));
+    const consumer = makeTempDirSync("ak-tui-consumer-");
     const found = await findDashboardDataScript(consumer, {}, { moduleUrl });
     expect(found).toBe(dataScript);
   });
@@ -38,7 +38,7 @@ describe("findDashboardDataScript", () => {
 describe("loadDashboardSnapshot", () => {
   it("parses JSON from the data script without starting an HTTP server", async () => {
     const { dataScript } = fakeCliPackage();
-    const root = mkdtempSync(join(tmpdir(), "ak-tui-root-"));
+    const root = makeTempDirSync("ak-tui-root-");
     const loaded = await loadDashboardSnapshot({ dataScript, snapshotRoot: root });
     expect(loaded.ok).toBe(true);
     if (loaded.ok) {
@@ -49,7 +49,7 @@ describe("loadDashboardSnapshot", () => {
   it("returns an error on invalid JSON", async () => {
     const loaded = await loadDashboardSnapshot({
       dataScript: "/unused.mjs",
-      snapshotRoot: mkdtempSync(join(tmpdir(), "ak-tui-bad-")),
+      snapshotRoot: makeTempDirSync("ak-tui-bad-"),
       execFileFn: (_file, _args, _opts, cb) => {
         cb(null, "not-json", "");
       },

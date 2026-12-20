@@ -4,7 +4,8 @@
  * 2026-11-21_community-presence-discord-and-release-mirror, amendment 2026-12-05).
  * Factory-only, local, never CI. It validates the release thread the agent wrote
  * (docs/comms-templates/release.md) and prints the compose links the operator clicks.
- * It holds no token, performs no HTTP request and drives no browser: the operator publishes.
+ * It holds no token, performs no HTTP request and drives no browser: the operator publishes,
+ * or a session publishes through a connector and records the result with --via.
  *
  *   node .cursor/scripts/release-mirror.mjs --version 6.22.1 --thread <thread.json>
  *   node .cursor/scripts/release-mirror.mjs --version 6.22.1 --thread <thread.json> \
@@ -57,6 +58,13 @@ export const NETWORKS = [
   },
 ];
 
+/**
+ * Connectors a session may publish a release post through (ADR 2026-11-21 community presence,
+ * amendment 2026-12-20). This script still performs no request: the session calls the
+ * connector and records the result here with --via.
+ */
+export const CONNECTORS = ["typefully"];
+
 /** Discord gets the release from GitHub repository webhooks, not from this script. */
 export const WEBHOOK_ROWS = [
   {
@@ -74,6 +82,8 @@ export function parseArgs(argv) {
     posted: null,
     skip: false,
     account: null,
+    via: null,
+    scheduled: null,
     help: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -91,6 +101,8 @@ export function parseArgs(argv) {
     else if (flag === "--network") out.network = value();
     else if (flag === "--posted") out.posted = value();
     else if (flag === "--account") out.account = value();
+    else if (flag === "--via") out.via = value();
+    else if (flag === "--scheduled") out.scheduled = value();
   }
   return out;
 }
@@ -313,6 +325,8 @@ export function releasePosts({
   posted,
   skip = false,
   account,
+  via,
+  scheduled,
   networks = NETWORKS,
   now = () => new Date(),
 }) {
@@ -320,6 +334,13 @@ export function releasePosts({
   if (!threadPath) throw new Error("--thread <file.json> is required (the written release thread)");
   if (posted && !only) throw new Error("--posted needs --network <key>");
   if (posted && skip) throw new Error("--posted and --skip do not go together");
+  if (via && !CONNECTORS.includes(via)) throw new Error(`unknown connector ${via}`);
+  if (scheduled && (!only || !via))
+    throw new Error("--scheduled needs --network <key> and --via <connector>");
+  if (scheduled && (posted || skip))
+    throw new Error("--scheduled does not go with --posted or --skip");
+  if (via && !scheduled && !posted)
+    throw new Error("--via needs --scheduled <draft id> or --posted <url>");
   if (only && !networks.some((n) => n.key === only)) throw new Error(`unknown network ${only}`);
   const changelogFile = changelogPath ?? join(repoRoot, CHANGELOG_PATH);
   if (!existsSync(changelogFile)) throw new Error(`no changelog at ${changelogFile}`);
@@ -357,7 +378,8 @@ export function releasePosts({
       const parsed = n.key === "x" ? parseXStatusUrl(posted) : parseBlueskyPostUrl(posted);
       const who = parsed?.handle ?? parsed?.actor;
       const url = parsed?.url;
-      const limit = n.shape === "thread" ? total : 1;
+      // A connector publishes the whole thread in one call, so one URL completes the network.
+      const limit = n.shape === "thread" && !via ? total : 1;
       let reason = null;
       if (!parsed) reason = `not a ${n.key} post URL: ${posted}`;
       else if (!who.startsWith("did:") && !sameAccount(who, expected))
@@ -372,10 +394,23 @@ export function releasePosts({
       if (!entry.posts.includes(url)) {
         entry.posts.push(url);
         entry.status = entry.posts.length >= limit ? "posted" : "in_progress";
+        if (via) entry.via = via;
         entry.at = now().toISOString();
         ledger.networks[n.key] = entry;
         dirty = true;
       }
+    } else if (scheduled) {
+      if (entry.status === "posted") {
+        failed += 1;
+        lines.push(`${tag} failed: already posted; nothing to schedule`);
+        continue;
+      }
+      entry.status = "scheduled";
+      entry.via = via;
+      entry.draft = String(scheduled);
+      entry.at = now().toISOString();
+      ledger.networks[n.key] = entry;
+      dirty = true;
     } else if (skip && entry.status !== "posted") {
       entry.status = "skipped";
       entry.at = now().toISOString();
@@ -391,7 +426,14 @@ export function releasePosts({
     } else {
       next = `post 1/1 (${graphemeLength(condensed)}/${BLUESKY_LIMIT}) ${blueskyIntentUrl(condensed)}`;
     }
-    if (entry.status === "posted") lines.push(`${tag} posted ${done}/${done} ${entry.posts[0]}`);
+    if (entry.status === "posted" && entry.via)
+      lines.push(`${tag} posted via ${entry.via} ${entry.posts[0]}`);
+    else if (entry.status === "posted")
+      lines.push(`${tag} posted ${done}/${done} ${entry.posts[0]}`);
+    else if (entry.status === "scheduled")
+      lines.push(
+        `${tag} scheduled via ${entry.via} draft ${entry.draft}; record the public URL with --via ${entry.via} --posted <url>`,
+      );
     else if (entry.status === "skipped")
       lines.push(`${tag} skipped (follow-up line in HANDOFF); to resume: ${next}`);
     else lines.push(`${tag} ${next}`);
@@ -413,6 +455,9 @@ const HELP = `release-mirror: compose links for the posts of an already-public r
                        the next link (on X each post replies to the previous one)
   --skip               record the release, or --network, as skipped
   --account <handle>   accept a post from this account instead of the brand account
+  --via <connector>    the post went out through a connector (typefully), not a compose link;
+                       with --scheduled <draft id> it records the scheduled draft, with
+                       --posted <url> it records the published thread as complete
 
 It prints links and keeps a ledger under .cursor/comms-drafts/mirror/. It never posts.
 `;
@@ -434,6 +479,8 @@ export function main(argv, repoRoot, cwd = process.cwd()) {
       posted: opts.posted,
       skip: opts.skip,
       account: opts.account,
+      via: opts.via ?? undefined,
+      scheduled: opts.scheduled ?? undefined,
     });
     process.stdout.write(`${lines.join("\n")}\n`);
     return failed ? 1 : 0;

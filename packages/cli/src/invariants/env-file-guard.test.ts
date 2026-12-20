@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { assessEnvFile } from "./env-file-guard.js";
 
 async function repo(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-env-guard-"));
+  const root = await makeTempDir("agent-kit-env-guard-");
   execFileSync("git", ["init", "-q"], { cwd: root });
   return root;
 }
@@ -55,7 +55,7 @@ describe("assessEnvFile", () => {
   });
 
   it("does not flag .env outside a git repository", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-env-guard-nogit-"));
+    const root = await makeTempDir("agent-kit-env-guard-nogit-");
     await writeFile(path.join(root, ".env"), "TOKEN=x\n");
     expect((await assessEnvFile(root)).status).toBe("ok");
   });

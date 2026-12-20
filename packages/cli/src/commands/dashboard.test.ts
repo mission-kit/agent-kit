@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,10 +12,11 @@ import {
   resolveDashboardSnapshotRoot,
 } from "../commands/dashboard.js";
 import { findDashboardBroadcastStart } from "../commands/dashboard-broadcast.js";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 /** Build a fake published package layout under tmpdir for Path C hermetic tests. */
 function fakeCliPackage(withDashboard: boolean): { moduleUrl: string; dashboardStart: string } {
-  const pkg = mkdtempSync(join(tmpdir(), "ak-pkg-"));
+  const pkg = makeTempDirSync("ak-pkg-");
   const distIndex = join(pkg, "dist", "index.js");
   mkdirSync(join(pkg, "dist"), { recursive: true });
   writeFileSync(distIndex, "");
@@ -30,7 +31,7 @@ function fakeCliPackage(withDashboard: boolean): { moduleUrl: string; dashboardS
 
 describe("findDashboardStart", () => {
   it("finds dashboard/start.mjs walking up from a nested cwd", async () => {
-    const root = mkdtempSync(join(tmpdir(), "ak-dash-"));
+    const root = makeTempDirSync("ak-dash-");
     mkdirSync(join(root, "dashboard"));
     writeFileSync(join(root, "dashboard", "start.mjs"), "// stub\n");
     const nested = join(root, "packages", "cli", "src");
@@ -40,17 +41,17 @@ describe("findDashboardStart", () => {
   });
 
   it("finds start.mjs via AGENT_KIT_HOME when cwd has no dashboard", async () => {
-    const kit = mkdtempSync(join(tmpdir(), "ak-kit-home-"));
+    const kit = makeTempDirSync("ak-kit-home-");
     mkdirSync(join(kit, "dashboard"));
     writeFileSync(join(kit, "dashboard", "start.mjs"), "// stub\n");
-    const consumer = mkdtempSync(join(tmpdir(), "ak-consumer-"));
+    const consumer = makeTempDirSync("ak-consumer-");
     await expect(findDashboardStart(consumer, { AGENT_KIT_HOME: kit })).resolves.toBe(
       join(kit, "dashboard", "start.mjs"),
     );
   });
 
   it("finds sibling ../agent-kit/dashboard/start.mjs", async () => {
-    const parent = mkdtempSync(join(tmpdir(), "ak-sib-"));
+    const parent = makeTempDirSync("ak-sib-");
     const kit = join(parent, "agent-kit");
     const consumer = join(parent, "consumer-app");
     mkdirSync(join(kit, "dashboard"), { recursive: true });
@@ -62,7 +63,7 @@ describe("findDashboardStart", () => {
   });
 
   it("lists Path C bundled candidates relative to a package dist module", () => {
-    const pkg = mkdtempSync(join(tmpdir(), "ak-pkg-"));
+    const pkg = makeTempDirSync("ak-pkg-");
     const distIndex = join(pkg, "dist", "index.js");
     mkdirSync(join(pkg, "dist"), { recursive: true });
     mkdirSync(join(pkg, "dashboard"), { recursive: true });
@@ -74,26 +75,26 @@ describe("findDashboardStart", () => {
 
   it("resolves Path C bundled dashboard via injected moduleUrl (hermetic)", async () => {
     const { moduleUrl, dashboardStart } = fakeCliPackage(true);
-    const consumer = mkdtempSync(join(tmpdir(), "ak-bundled-"));
+    const consumer = makeTempDirSync("ak-bundled-");
     const found = await findDashboardStart(consumer, {}, { moduleUrl });
     expect(found).toBe(dashboardStart);
   });
 
   it("returns null when no dashboard starter exists (hermetic)", async () => {
     const { moduleUrl } = fakeCliPackage(false);
-    const consumer = mkdtempSync(join(tmpdir(), "ak-none-"));
+    const consumer = makeTempDirSync("ak-none-");
     await expect(findDashboardStart(consumer, {}, { moduleUrl })).resolves.toBeNull();
   });
 });
 
 describe("resolveDashboardSnapshotRoot", () => {
   it("returns the absolute cwd when git is unavailable", () => {
-    const root = mkdtempSync(join(tmpdir(), "ak-snap-"));
+    const root = makeTempDirSync("ak-snap-");
     expect(resolveDashboardSnapshotRoot(root)).toBe(root);
   });
 
   it("resolves a non-git cwd without printing git fatal on stderr", () => {
-    const root = mkdtempSync(join(tmpdir(), "ak-snap-nogit-"));
+    const root = makeTempDirSync("ak-snap-nogit-");
     const chunks: string[] = [];
     const orig = process.stderr.write.bind(process.stderr);
     process.stderr.write = ((chunk: unknown, ...rest: unknown[]) => {
@@ -109,7 +110,7 @@ describe("resolveDashboardSnapshotRoot", () => {
   });
 
   it("prefers the nearest Agent Kit install over a parent git toplevel", () => {
-    const mono = mkdtempSync(join(tmpdir(), "ak-mono-"));
+    const mono = makeTempDirSync("ak-mono-");
     // Create a parent git tree so rev-parse would climb above the package.
     execFileSync("git", ["init"], { cwd: mono });
     const pkg = join(mono, "pkg");
@@ -121,7 +122,7 @@ describe("resolveDashboardSnapshotRoot", () => {
 
 describe("findDashboardBroadcastStart", () => {
   it("finds dashboard/start-broadcast.mjs walking up from a nested cwd", async () => {
-    const root = mkdtempSync(join(tmpdir(), "ak-dash-bc-"));
+    const root = makeTempDirSync("ak-dash-bc-");
     mkdirSync(join(root, "dashboard"));
     writeFileSync(join(root, "dashboard", "start-broadcast.mjs"), "// stub\n");
     const nested = join(root, "packages", "cli", "src");
@@ -133,10 +134,10 @@ describe("findDashboardBroadcastStart", () => {
   });
 
   it("finds broadcast starter via AGENT_KIT_HOME", async () => {
-    const kit = mkdtempSync(join(tmpdir(), "ak-kit-bc-"));
+    const kit = makeTempDirSync("ak-kit-bc-");
     mkdirSync(join(kit, "dashboard"));
     writeFileSync(join(kit, "dashboard", "start-broadcast.mjs"), "// stub\n");
-    const consumer = mkdtempSync(join(tmpdir(), "ak-consumer-bc-"));
+    const consumer = makeTempDirSync("ak-consumer-bc-");
     await expect(findDashboardBroadcastStart(consumer, { AGENT_KIT_HOME: kit })).resolves.toBe(
       join(kit, "dashboard", "start-broadcast.mjs"),
     );
@@ -145,14 +146,14 @@ describe("findDashboardBroadcastStart", () => {
   it("resolves Path C bundled broadcast via injected moduleUrl (hermetic)", async () => {
     const { moduleUrl, dashboardStart } = fakeCliPackage(true);
     const dashboardBroadcastStart = join(dirname(dashboardStart), "start-broadcast.mjs");
-    const consumer = mkdtempSync(join(tmpdir(), "ak-bc-bundled-"));
+    const consumer = makeTempDirSync("ak-bc-bundled-");
     const found = await findDashboardBroadcastStart(consumer, {}, { moduleUrl });
     expect(found).toBe(dashboardBroadcastStart);
   });
 
   it("returns null when broadcast starter is missing (hermetic)", async () => {
     const { moduleUrl } = fakeCliPackage(false);
-    const consumer = mkdtempSync(join(tmpdir(), "ak-bc-none-"));
+    const consumer = makeTempDirSync("ak-bc-none-");
     await expect(findDashboardBroadcastStart(consumer, {}, { moduleUrl })).resolves.toBeNull();
   });
 });

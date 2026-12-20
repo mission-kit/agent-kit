@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { INTERACTIVE_DENY_RULES } from "../generator/claude-permissions.js";
 import { mergeSessionStartHookIntoSettings } from "../generator/claude-session-start-hook.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { updateCommand } from "./update.js";
 
 vi.mock("../lifecycle/sync.js", () => ({
@@ -21,7 +21,7 @@ vi.mock("../lifecycle/sync.js", () => ({
 }));
 
 async function fixture(protectedGlobs: string[] = []): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-update-claude-drift-"));
+  const root = await makeTempDir("ak-update-claude-drift-");
   await mkdir(path.join(root, ".cursor"), { recursive: true });
   await writeFile(
     path.join(root, ".cursor", "agent-kit.json"),

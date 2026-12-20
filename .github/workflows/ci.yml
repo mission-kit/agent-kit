@@ -62,6 +62,8 @@ jobs:
           # close-bigfix-pty-monitor-residuals; see plan-monitor-close-public-ci-skip
           # for the allowlist pin work it unblocks.
           fetch-depth: 0
+          # No step in this job talks to the remote; keep the token out of .git/config.
+          persist-credentials: false
 
       - name: Guard public tree (no tracked local-only Cursor paths)
         run: |
@@ -308,8 +310,9 @@ jobs:
   # (no secrets, ubuntu-latest, id-token: write).
   # Public-origin slugs: agent-kit-startup/agent-kit (pre-transfer), mission-kit/agent-kit
   # (transferred 2026-12-13) and mission-kit/cli (planned rename), so the Trusted Publisher
-  # re-point cannot skip this job. Exactly three public-origin guard sites, three slugs each:
-  # publish-npm, publish-oligarchy-engine and publish-missionkit (the test pins the count).
+  # re-point cannot skip this job. Exactly four public-origin guard sites, three slugs each:
+  # publish-npm, publish-oligarchy-engine, publish-missionkit and publish-mcp-registry (the test
+  # pins the count).
   publish-npm:
     needs: build
     if: >-
@@ -595,6 +598,121 @@ jobs:
         working-directory: packages/missionkit
         run: npm publish --provenance --access public
 
+  # ── Republish the remote MCP server entry on the official MCP registry (public tag only) ──
+  # ADR 2026-12-19_remote-mcp-server-free-read-only (points 7 and 8). Public-origin only,
+  # like publish-npm: the fourth public-origin guard site (the count is pinned in
+  # packages/cli/src/dashboard/ci-private-origin-allowlist.test.ts). The registry namespace
+  # io.missionkit is proved by the DNS TXT record on missionkit.io; its Ed25519 private key is
+  # the repo secret MCP_PRIVATE_KEY of the public repo (hex seed) and the job fails when it is
+  # unset. Registry versions are immutable, so a version already listed is skipped. The entry
+  # is published only after mcp.missionkit.io serves the tag version (deploy-mcp runs on the
+  # private origin for the same tag), so the registry never lists a version that is not live.
+  publish-mcp-registry:
+    needs: build
+    if: >-
+      (github.repository == 'agent-kit-startup/agent-kit'
+        || github.repository == 'mission-kit/agent-kit'
+        || github.repository == 'mission-kit/cli')
+      && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.28
+      MCP_REGISTRY_DOMAIN: missionkit.io
+      MCP_ENDPOINT: https://mcp.missionkit.io/mcp
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version mcp/server.json)"
+          name="$(jq -r .name mcp/server.json)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::mcp/server.json is $version, the tag is $GITHUB_REF_NAME; the registry entry was not published."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          listed="$(curl --fail --silent --show-error --get \
+            --data-urlencode "search=$name" \
+            "https://registry.modelcontextprotocol.io/v0/servers" \
+            | jq -r --arg n "$name" --arg v "$version" \
+              '[.servers[] | select(.server.name == $n and .server.version == $v)] | length')"
+          if [ "$listed" != "0" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "$name $version is already on the registry; nothing to publish."
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Require the registry key
+        if: steps.version.outputs.skip != 'true'
+        env:
+          KEY_SET: ${{ secrets.MCP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$KEY_SET" != "true" ]; then
+            echo "::error::MCP_PRIVATE_KEY is not configured on this repo; the registry entry was not published."
+            exit 1
+          fi
+
+      - name: Wait for the live server to serve the tag version
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"publish-mcp-registry","version":"0"}}}'
+          for attempt in $(seq 1 60); do
+            served="$(curl --silent --max-time 15 \
+              -H 'content-type: application/json' \
+              -H 'accept: application/json, text/event-stream' \
+              -d "$body" "$MCP_ENDPOINT" | jq -r '.result.serverInfo.version // empty' || true)"
+            if [ "$served" = "$VERSION" ]; then
+              echo "$MCP_ENDPOINT serves $VERSION"
+              exit 0
+            fi
+            echo "attempt $attempt: live version is '${served:-unknown}', waiting for $VERSION"
+            sleep 30
+          done
+          echo "::error::$MCP_ENDPOINT did not serve $VERSION within 30 minutes; the registry entry was not published."
+          exit 1
+
+      - name: Install cosign
+        if: steps.version.outputs.skip != 'true'
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Authenticate to the MCP registry
+        if: steps.version.outputs.skip != 'true'
+        env:
+          MCP_PRIVATE_KEY: ${{ secrets.MCP_PRIVATE_KEY }}
+        run: ./mcp-publisher login dns --domain "$MCP_REGISTRY_DOMAIN"
+
+      - name: Publish the registry entry
+        if: steps.version.outputs.skip != 'true'
+        working-directory: mcp
+        run: ../mcp-publisher publish
+
   # ── Stamp + promote agent.missionkit.io from public GitHub Release Latest ──
   # The Agent Kit landing (site agent) carries the release stamp; the suite home at the
   # missionkit.io root (site missionkit) is rebuilt with the release as its Agent Kit
@@ -657,6 +775,52 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PUBLIC_LANDING_LATEST_ATTEMPTS: "24"
           PUBLIC_LANDING_LATEST_DELAY_MS: "15000"
+
+  # ── Deploy the remote MCP server to mcp.missionkit.io (tag only) ──
+  # ADR 2026-12-19_remote-mcp-server-free-read-only (points 5 to 7). scripts/deploy-mcp.mjs
+  # clones the public repo at this tag (the tree with skills/ and the public registry),
+  # generates the data file, tests, bundles, uploads the archive, starts the Hostinger
+  # Node.js build and checks that the live endpoint serves the tag version.
+  # Private-origin allowlist only (same SoT as sync-public): the Hostinger token stays on
+  # the private repo. Adding another allowlisted site (this job `if` counts) requires updating
+  # the exact-count pin in packages/cli/src/dashboard/ci-private-origin-allowlist.test.ts.
+  # Secret HOSTINGER_API_TOKEN: fail loud when unset. Runs after sync-public because the
+  # public tag is created there.
+  deploy-mcp:
+    needs: [build, sync-public]
+    if: >-
+      (github.repository == 'agent-kit-startup/agent-kit-dev'
+        || github.repository == 'mission-kit/agent-kit-dev')
+      && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
+    steps:
+      - name: Job temp dir in RUNNER_TEMP
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Deploy the MCP server built from the public tag
+        run: |
+          if [ -z "$HOSTINGER_API_TOKEN" ]; then
+            echo "::error::HOSTINGER_API_TOKEN is not configured. mcp.missionkit.io was not updated."
+            exit 1
+          fi
+          node scripts/deploy-mcp.mjs
+        env:
+          HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
+          PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/mission-kit/agent-kit.git' }}
 
   # ── Engine artifact on the public GitHub Release (tag only) ──
   # agent-kit-engine-<version>.tar.gz + engine.json + SHA256SUMS (scripts/build-engine-artifact.mjs),

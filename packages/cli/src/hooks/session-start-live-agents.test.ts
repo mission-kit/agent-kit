@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { LiveRoster, LiveRosterRow } from "../plan-loop/live-roster.js";
 import type { QueueLease } from "../plan-loop/queue-lease.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   buildSessionStartAdditionalContext,
   formatLiveAgentsSection,
@@ -171,7 +171,7 @@ describe("liveAgentsSection", () => {
   });
 
   it("is injected into the session-start context before the HANDOFF excerpt", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-session-live-"));
+    const root = await makeTempDir("ak-session-live-");
     await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
     await writeFile(
       path.join(root, ".cursor", "HANDOFF.md"),

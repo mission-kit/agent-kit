@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { loadManagedHashLedger } from "../lifecycle/overlay.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   CLAUDE_COMMANDS_DIR_REL,
   CURSOR_COMMANDS_DIR_REL,
@@ -179,12 +179,12 @@ describe("renderClaudeCommandAdapter", () => {
 
 describe("discoverInstalledCommands", () => {
   it("returns [] when .cursor/commands does not exist (not installed)", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-none-"));
+    const root = await makeTempDir("ak-claude-cmds-none-");
     expect(await discoverInstalledCommands(root)).toEqual([]);
   });
 
   it("excludes the reserved agent-kit name and skips unparseable sources", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-reserved-"));
+    const root = await makeTempDir("ak-claude-cmds-reserved-");
     await seedCursorCommand(root, "foo", "Foo command.");
     await seedCursorCommand(root, "agent-kit", "Should never be picked up here.");
     const dir = path.join(root, CURSOR_COMMANDS_DIR_REL);
@@ -197,7 +197,7 @@ describe("discoverInstalledCommands", () => {
 
 describe("generateClaudeCommandAdapters", () => {
   it("writes an adapter for exactly the installed command set (none for uninstalled commands)", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-gen-"));
+    const root = await makeTempDir("ak-claude-cmds-gen-");
     await seedCursorCommand(root, "foo", "Foo command.");
     await seedCursorCommand(root, "bar", "Bar command.");
 
@@ -214,7 +214,7 @@ describe("generateClaudeCommandAdapters", () => {
   });
 
   it("is idempotent: a second run with no source changes reports unchanged, no rewrite churn", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-idempotent-"));
+    const root = await makeTempDir("ak-claude-cmds-idempotent-");
     await seedCursorCommand(root, "foo", "Foo command.");
 
     await generateClaudeCommandAdapters(root);
@@ -223,7 +223,7 @@ describe("generateClaudeCommandAdapters", () => {
   });
 
   it("refreshes a stale-but-unedited adapter when the source description changes", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-refresh-"));
+    const root = await makeTempDir("ak-claude-cmds-refresh-");
     await seedCursorCommand(root, "foo", "Old description.");
     await generateClaudeCommandAdapters(root);
 
@@ -235,7 +235,7 @@ describe("generateClaudeCommandAdapters", () => {
   });
 
   it("preserves a hand-edited adapter instead of clobbering it", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-preserve-"));
+    const root = await makeTempDir("ak-claude-cmds-preserve-");
     await seedCursorCommand(root, "foo", "Old description.");
     await generateClaudeCommandAdapters(root);
 
@@ -252,7 +252,7 @@ describe("generateClaudeCommandAdapters", () => {
   });
 
   it("records generated adapters in the shared managed-hash ledger (overlay prefix)", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-ledger-"));
+    const root = await makeTempDir("ak-claude-cmds-ledger-");
     await seedCursorCommand(root, "foo", "Foo command.");
     await generateClaudeCommandAdapters(root);
 
@@ -261,8 +261,8 @@ describe("generateClaudeCommandAdapters", () => {
   });
 
   it("refuses a .claude/commands/x.md symlink outside the project; target unchanged, nothing else blocked", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-link-"));
-    const outside = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-outside-"));
+    const root = await makeTempDir("ak-claude-cmds-link-");
+    const outside = await makeTempDir("ak-claude-cmds-outside-");
     const target = path.join(outside, "x.md");
     await writeFile(target, "outside\n", "utf8");
     await mkdir(path.join(root, ".claude/commands"), { recursive: true });
@@ -279,8 +279,8 @@ describe("generateClaudeCommandAdapters", () => {
   });
 
   it("refuses when .claude/commands is a symlink to a directory outside the project", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-dirlink-"));
-    const outside = await mkdtemp(path.join(tmpdir(), "ak-claude-cmds-dirout-"));
+    const root = await makeTempDir("ak-claude-cmds-dirlink-");
+    const outside = await makeTempDir("ak-claude-cmds-dirout-");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     await symlink(outside, path.join(root, ".claude/commands"));
     await seedCursorCommand(root, "x", "X command.");

@@ -23,6 +23,8 @@ Repo root for the factory hook is `git rev-parse --show-toplevel`, so both insta
 
 ## Install
 
+From the repository root, `agent-kit doctor --install-git-hooks` (or `npx missionkit@latest doctor --install-git-hooks`) copies each missing or outdated hook from this folder into `.git/hooks/` and makes it executable. A plain `doctor` run in a terminal offers the same install and defaults to no; a non-interactive run (CI, `--json`, an agent shell without a TTY) never writes hooks without the flag. Agents pass the flag only after the operator's yes. Manual equivalent:
+
 ```sh
 for h in pre-commit pre-push prepare-commit-msg; do
   cp "git-hooks/$h" ".git/hooks/$h" && chmod +x ".git/hooks/$h"

@@ -52,7 +52,12 @@ import {
   reviewModelRelation,
 } from "./model-roles.js";
 import { createPersonaBannerPrinter, loadCliRunPlanPersona } from "./persona-banners.js";
-import { countPendingTodos, readPlan, resolveActivePlanPath } from "./plan-state.js";
+import {
+  countPendingTodos,
+  nextOpenTodoId,
+  readPlan,
+  resolveActivePlanPath,
+} from "./plan-state.js";
 import {
   acquirePlanWriterLease,
   forwardTermination,
@@ -86,6 +91,20 @@ import { detectUsageLimit, formatBackendUnavailable, type UsageLimitHit } from "
 
 export const TICK_PROMPT =
   '/run-plan - single tick from the headless runner (agent-kit run-plan). Read .cursor/HANDOFF.md and the active plan in .cursor/plans/. Mark the next to-do as in_progress in the frontmatter, execute ONLY that to-do, mark completed and update HANDOFF. If there is a commitable diff: run /git-staging without asking for confirmation. NEVER /git-prod. Do NOT re-arm an internal Loop skill - the external runner starts the next agent. End the response with exactly one line: "LOOP_TICK_RESULT: continue" if implementable to-dos remain, or "LOOP_TICK_RESULT: stop - <reason>" (plan exhausted, external blocker, or human decision needed).';
+
+const TICK_PROMPT_PLAN_SENTENCE = "Read .cursor/HANDOFF.md and the active plan in .cursor/plans/.";
+
+/**
+ * {@link TICK_PROMPT} naming the plan and next to-do this runner resolved
+ * (`resolveActivePlanFromHandoff`: an unfinished queue cursor wins over the
+ * HANDOFF Plan field), so the agent does not follow a stale Plan field (ADR
+ * 2026-12-19 worker inheritance point 5). `/run-plan` stays first and the
+ * LOOP_TICK_RESULT instruction last.
+ */
+export function tickPromptFor(planRel: string, todoId: string | null): string {
+  const named = `Read .cursor/HANDOFF.md and the plan this runner resolved: ${planRel}${todoId ? ` (next to-do: ${todoId})` : ""}. Work that plan even if the HANDOFF Plan field names another one.`;
+  return TICK_PROMPT.replace(TICK_PROMPT_PLAN_SENTENCE, named);
+}
 
 /** The backend's availability probe after a failed tick (null when it has none or cannot tell). */
 async function backendUnavailable(
@@ -368,6 +387,9 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
   }
 
   const pending = async () => countPendingTodos(await readPlan(planPath));
+  const planRel = path.relative(opts.root, planPath).split(path.sep).join("/");
+  const promptNow = async () =>
+    tickPromptFor(planRel, nextOpenTodoId(await readPlan(planPath).catch(() => "")));
   // Progress fingerprint of a `continue` tick (agent-kit-dev#1654).
   const handoffPath = path.join(opts.root, HANDOFF_REL);
   const fingerprint = async () =>
@@ -469,14 +491,15 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
     });
     say(`Active plan: ${path.basename(planPath)}`);
     say(`Pending to-dos: ${pendingAtStart} | max ticks: ${opts.maxTicks}`);
-    say(`Backend: ${opts.backend.id}`);
+    // The layer that chose it (flag, driver, plan, config, default): model roles point 7.
+    say(`Backend: ${opts.backend.id}${opts.roles ? ` (${opts.roles.backendSource})` : ""}`);
     if (persona) {
       say(`CLI persona: ${persona.displayName ?? persona.id}`);
     }
 
     if (opts.dryRun) {
       say("--dry-run: no agent will be started. Tick prompt:");
-      say(TICK_PROMPT);
+      say(await promptNow());
       return finishRun(0, "dry-run", pendingAtStart);
     }
 
@@ -675,6 +698,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
 
       // The plan and HANDOFF as they were before the agent started.
       const beforeFingerprint = await fingerprint();
+      const tickPrompt = await promptNow();
       const logPath = path.join(logDir, `tick-${stamp()}.log`);
       landLogPath = logPath;
       landBackend = backend.id;
@@ -690,7 +714,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         maxTicks: opts.maxTicks,
         pending: before,
         log: relLog,
-        prompt: TICK_PROMPT,
+        prompt: tickPrompt,
         backend: backend.id,
       });
 
@@ -752,7 +776,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         }
         const runOpts: Parameters<AgentBackend["run"]>[0] = {
           workspace: opts.root,
-          prompt: TICK_PROMPT,
+          prompt: tickPrompt,
           model: tickModel,
           logPath,
           hitl: { policy: opts.noHitl ? "off" : "prompt", checkIn },

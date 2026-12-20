@@ -1,5 +1,5 @@
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
-import { hostname, tmpdir } from "node:os";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { hostname } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listInstalls, resolveInstallsFile } from "../installs/index.js";
@@ -10,6 +10,7 @@ import {
   QUEUE_LEASE_SESSION_ENV,
 } from "../plan-loop/queue-lease.js";
 import { LEGACY_REGISTRY_URLS } from "../registry/resolve.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { updateCommand } from "./update.js";
 
 const mockSyncFromManifest = vi.hoisted(() =>
@@ -36,7 +37,7 @@ describe("updateCommand", () => {
     // An install from before the 2026-12-13 repo transfer: its recorded
     // registry URL is the old slug and must survive the update unchanged.
     const LEGACY_REGISTRY_URL = LEGACY_REGISTRY_URLS[0];
-    const root = await mkdtemp(path.join(tmpdir(), "ak-update-preserve-"));
+    const root = await makeTempDir("ak-update-preserve-");
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     const personalization = {
       contractVersion: 1,
@@ -99,7 +100,7 @@ describe("updateCommand", () => {
   }, 15_000);
 
   it("keeps unknown top-level fields a newer CLI wrote through the update save", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-update-extras-"));
+    const root = await makeTempDir("ak-update-extras-");
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     await writeFile(
       path.join(root, ".cursor", "agent-kit.json"),
@@ -139,7 +140,7 @@ describe("updateCommand", () => {
   }, 15_000);
 
   it("restamps personalization.generatorVersion with the applying CLI version", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-update-restamp-"));
+    const root = await makeTempDir("ak-update-restamp-");
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     await writeFile(
       path.join(root, ".cursor", "agent-kit.json"),
@@ -190,8 +191,8 @@ describe("updateCommand", () => {
   }, 15_000);
 
   it("passes --registry into update --check", async () => {
-    const consumer = await mkdtemp(path.join(tmpdir(), "ak-update-check-c-"));
-    const kit = await mkdtemp(path.join(tmpdir(), "ak-update-check-k-"));
+    const consumer = await makeTempDir("ak-update-check-c-");
+    const kit = await makeTempDir("ak-update-check-k-");
     await mkdir(path.join(consumer, ".cursor"), { recursive: true });
     await writeFile(
       path.join(consumer, ".cursor", "agent-kit.json"),
@@ -263,7 +264,7 @@ describe("updateCommand", () => {
     });
 
     async function makeConsumer(): Promise<string> {
-      const consumer = await mkdtemp(path.join(tmpdir(), "ak-update-stale-c-"));
+      const consumer = await makeTempDir("ak-update-stale-c-");
       await mkdir(path.join(consumer, ".cursor"), { recursive: true });
       await writeFile(
         path.join(consumer, ".cursor", "agent-kit.json"),
@@ -283,7 +284,7 @@ describe("updateCommand", () => {
 
     /** Local kit checkout resolvable by --registry, at an explicit version. */
     async function makeKit(version: string | null): Promise<string> {
-      const kit = await mkdtemp(path.join(tmpdir(), "ak-update-stale-k-"));
+      const kit = await makeTempDir("ak-update-stale-k-");
       await mkdir(path.join(kit, "registry"), { recursive: true });
       await writeFile(path.join(kit, "registry", "registry.json"), "{}\n", "utf8");
       await mkdir(path.join(kit, "packages", "cli"), { recursive: true });
@@ -458,7 +459,7 @@ describe("updateCommand", () => {
 
     /** Consumer whose queue lease is held by this live test process, under a foreign session. */
     async function makeLeasedConsumer(): Promise<string> {
-      const consumer = await mkdtemp(path.join(tmpdir(), "ak-update-lease-c-"));
+      const consumer = await makeTempDir("ak-update-lease-c-");
       await mkdir(path.join(consumer, ".cursor", "context"), { recursive: true });
       await writeFile(path.join(consumer, ".cursor", "agent-kit.json"), MANIFEST, "utf8");
       const now = new Date().toISOString();
@@ -479,7 +480,7 @@ describe("updateCommand", () => {
     }
 
     async function makeKit(): Promise<string> {
-      const kit = await mkdtemp(path.join(tmpdir(), "ak-update-lease-k-"));
+      const kit = await makeTempDir("ak-update-lease-k-");
       await mkdir(path.join(kit, "registry"), { recursive: true });
       await writeFile(path.join(kit, "registry", "registry.json"), "{}\n", "utf8");
       await mkdir(path.join(kit, "packages", "cli"), { recursive: true });

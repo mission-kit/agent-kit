@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   createPersonaBannerPrinter,
   DEFAULT_CLI_PERSONA_ID,
@@ -47,12 +47,12 @@ describe("persona-banners", () => {
   });
 
   it("defaults cli persona id to ghost-runner when config missing", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-persona-"));
+    const root = await makeTempDir("ak-persona-");
     expect(await resolveCliPersonaId(root)).toBe(DEFAULT_CLI_PERSONA_ID);
   });
 
   it("reads agentPersona.modes[cli-run-plan] from config", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-persona-"));
+    const root = await makeTempDir("ak-persona-");
     const cfgDir = path.join(root, ".cursor", "context");
     await mkdir(cfgDir, { recursive: true });
     await writeFile(
@@ -65,7 +65,7 @@ describe("persona-banners", () => {
   });
 
   it("falls back to legacy workspaceSkin when agentPersona is absent", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-persona-"));
+    const root = await makeTempDir("ak-persona-");
     const cfgDir = path.join(root, ".cursor", "context");
     await mkdir(cfgDir, { recursive: true });
     await writeFile(
@@ -78,7 +78,7 @@ describe("persona-banners", () => {
   });
 
   it("prefers agentPersona when both keys are present", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-persona-"));
+    const root = await makeTempDir("ak-persona-");
     const cfgDir = path.join(root, ".cursor", "context");
     await mkdir(cfgDir, { recursive: true });
     await writeFile(
@@ -92,13 +92,13 @@ describe("persona-banners", () => {
   });
 
   it("returns null when persona.json is missing (fail soft)", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-persona-"));
+    const root = await makeTempDir("ak-persona-");
     expect(await loadPersonaPack(root, "ghost-runner")).toBeNull();
     expect(await loadCliRunPlanPersona(root)).toBeNull();
   });
 
   it("loads persona pack and prints tick banners via kolorist prefixes", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-persona-"));
+    const root = await makeTempDir("ak-persona-");
     await writePersona(root, "ghost-runner", {
       id: "ghost-runner",
       displayName: "Ghost Runner",

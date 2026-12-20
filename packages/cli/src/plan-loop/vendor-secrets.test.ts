@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   claudeBackend,
   claudeRedactions,
@@ -85,7 +85,7 @@ describe("vendor secret redaction (seeded environment)", () => {
   });
 
   it("claude dispatch: no seeded secret reaches the run log or the terminal side", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-secrets-run-"));
+    const dir = await makeTempDir("agent-kit-secrets-run-");
     const logPath = path.join(dir, "run-1.log");
     for (const [key, value] of Object.entries(SEEDED)) vi.stubEnv(key, value);
     vi.stubEnv("FAKE_CLAUDE_MODE", "echo-env");
@@ -128,7 +128,7 @@ describe("vendor secret redaction (seeded environment)", () => {
     ["cursor-agent", cursorAgentBackend, "fake-cursor-agent.mjs", "FAKE_CURSOR_AGENT_MODE"],
   ] as const) {
     it(`${name}: no seeded secret reaches the tick log, the terminal render or driver events`, async () => {
-      const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-secrets-"));
+      const dir = await makeTempDir("agent-kit-secrets-");
       const logPath = path.join(dir, "tick.log");
       const rendered: string[] = [];
       const driver: string[] = [];

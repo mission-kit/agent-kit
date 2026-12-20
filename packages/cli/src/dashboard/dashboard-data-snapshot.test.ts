@@ -4,16 +4,16 @@
 // the script end-to-end so a regression in the git-status trim or the
 // kitManaged registry/fallback resolution actually fails the suite.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");
 const dashboardDataScript = resolve(repoRoot, "dashboard/dashboard-data.mjs");
 /** Isolated HOME so terminal / transcript collectors never scan the operator's ~/.cursor. */
-const fakeHome = mkdtempSync(join(tmpdir(), "ak-dashdata-home-"));
+const fakeHome = makeTempDirSync("ak-dashdata-home-");
 /** Real subprocess + scratch repo per test; slow on a loaded host. */
 const SUBPROCESS_TIMEOUT = { timeout: 20000 };
 
@@ -68,7 +68,7 @@ describe(
   SUBPROCESS_TIMEOUT,
   () => {
     it("reports an unstaged-only first row correctly instead of shifting it to staged", () => {
-      const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-git-"));
+      const repo = makeTempDirSync("ak-dashdata-git-");
       initGitRepo(repo);
       writeFileSync(join(repo, "unstaged-only.txt"), "v1\n");
       execFileSync("git", ["add", "unstaged-only.txt"], { cwd: repo });
@@ -105,7 +105,7 @@ describe(
     });
 
     it("keeps the first row's staged/unstaged read correct even with other rows following", () => {
-      const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-git-multi-"));
+      const repo = makeTempDirSync("ak-dashdata-git-multi-");
       initGitRepo(repo);
       writeFileSync(join(repo, "unstaged-only.txt"), "v1\n");
       writeFileSync(join(repo, "staged-only.txt"), "v1\n");
@@ -142,7 +142,7 @@ describe(
     }
 
     it("falls back to .cursor/agent-kit.managed-hashes.json when registry/registry.json is absent", () => {
-      const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-kitmanaged-"));
+      const repo = makeTempDirSync("ak-dashdata-kitmanaged-");
       initGitRepo(repo);
       writeCommand(repo, "run-plan.md");
       writeCommand(repo, "project-local.md");
@@ -166,7 +166,7 @@ describe(
     });
 
     it("also honors .cursor/agent-kit.json's protected[] exact-path entries as a fallback source", () => {
-      const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-kitmanaged-protected-"));
+      const repo = makeTempDirSync("ak-dashdata-kitmanaged-protected-");
       initGitRepo(repo);
       writeCommand(repo, "hotfix.md");
       writeCommand(repo, "project-local.md");
@@ -190,7 +190,7 @@ describe(
     });
 
     it("stays registry-driven (factory behavior) when registry/registry.json is present and populated", () => {
-      const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-kitmanaged-registry-"));
+      const repo = makeTempDirSync("ak-dashdata-kitmanaged-registry-");
       initGitRepo(repo);
       writeCommand(repo, "run-plan.md");
       writeCommand(repo, "project-local.md");
@@ -276,7 +276,7 @@ describe("dashboard-data.mjs: versioned snapshot contract", SUBPROCESS_TIMEOUT, 
   ) as SchemaNode & { version: string };
 
   it("the snapshot of a scratch repo with a headless tick log matches the schema of its version", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-contract-"));
+    const repo = makeTempDirSync("ak-dashdata-contract-");
     initGitRepo(repo);
     writeFileSync(join(repo, "README.md"), "x\n");
     execFileSync("git", ["add", "README.md"], { cwd: repo });
@@ -305,7 +305,7 @@ describe("dashboard-data.mjs: versioned snapshot contract", SUBPROCESS_TIMEOUT, 
   });
 
   it("a pending gate exit reaches gateExit and the Flight Log tickets lane (1.6.0)", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-gate-exit-"));
+    const repo = makeTempDirSync("ak-dashdata-gate-exit-");
     initGitRepo(repo);
     execFileSync("git", ["checkout", "-q", "-b", "staging"], { cwd: repo });
     writeFileSync(join(repo, "README.md"), "x\n");
@@ -367,7 +367,7 @@ describe("dashboard-data.mjs: versioned snapshot contract", SUBPROCESS_TIMEOUT, 
   });
 
   it("lists the workspace's saved chats in `chats` and matches the schema (1.7.0)", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-chats-"));
+    const repo = makeTempDirSync("ak-dashdata-chats-");
     initGitRepo(repo);
     const id = "33333333-3333-4333-8333-333333333333";
     seedChat(repo, id, "chat <b>title</b>");
@@ -397,7 +397,7 @@ describe("dashboard-data.mjs: versioned snapshot contract", SUBPROCESS_TIMEOUT, 
   });
 
   it("withholds chats when the snapshot is generated for a broadcast server", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-chats-bc-"));
+    const repo = makeTempDirSync("ak-dashdata-chats-bc-");
     initGitRepo(repo);
     const id = "44444444-4444-4444-8444-444444444444";
     const sentinel = "broadcast-sentinel-title-91c2";
@@ -415,7 +415,7 @@ describe("dashboard-data.mjs: versioned snapshot contract", SUBPROCESS_TIMEOUT, 
   });
 
   it("folds the outcome ledger from plans, tags and test results, idempotently (1.9.0)", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-outcome-"));
+    const repo = makeTempDirSync("ak-dashdata-outcome-");
     initGitRepo(repo);
     writeFileSync(join(repo, "README.md"), "x\n");
     execFileSync("git", ["add", "README.md"], { cwd: repo });
@@ -481,7 +481,7 @@ describe("dashboard-data.mjs: versioned snapshot contract", SUBPROCESS_TIMEOUT, 
   });
 
   it("lists rules and a decision index for a host's Workspace view and matches the schema (1.10.0)", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-workspace-docs-"));
+    const repo = makeTempDirSync("ak-dashdata-workspace-docs-");
     initGitRepo(repo);
     mkdirSync(join(repo, ".cursor", "rules"), { recursive: true });
     writeFileSync(
@@ -520,7 +520,7 @@ describe("dashboard-data.mjs: versioned snapshot contract", SUBPROCESS_TIMEOUT, 
   });
 
   it("ships to-do evidence refs, never the evidence prose (1.12.0)", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-evidence-"));
+    const repo = makeTempDirSync("ak-dashdata-evidence-");
     initGitRepo(repo);
     mkdirSync(join(repo, ".cursor", "plans"), { recursive: true });
     const prose = "evidence-prose-sentinel-7d1f";
@@ -555,7 +555,7 @@ describe("dashboard-data.mjs: versioned snapshot contract", SUBPROCESS_TIMEOUT, 
   });
 
   it("an operator verdict row takes the plan out of the cadence warning", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-verdict-"));
+    const repo = makeTempDirSync("ak-dashdata-verdict-");
     initGitRepo(repo);
     mkdirSync(join(repo, ".cursor", "plans"), { recursive: true });
     mkdirSync(join(repo, ".cursor", "context"), { recursive: true });
@@ -628,7 +628,7 @@ type HealthSnapshot = { health: { status: string; checks: HealthCheck[] } };
 
 /** Per-test HOME so a seeded plugin never leaks into other snapshot tests. */
 function scratchHome(): string {
-  return mkdtempSync(join(tmpdir(), "ak-dashdata-health-home-"));
+  return makeTempDirSync("ak-dashdata-health-home-");
 }
 
 /** A Mission Kit Cursor local plugin under `home` with two commands. */
@@ -650,7 +650,7 @@ function healthById(snap: HealthSnapshot): Record<string, HealthCheck> {
 
 describe("dashboard-data.mjs: Health first run (Amend 2026-11-19)", SUBPROCESS_TIMEOUT, () => {
   it("plugin-installed fresh workspace: Commands ok, Git warning, aggregate not-initialized, nothing degraded", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-health-fresh-"));
+    const repo = makeTempDirSync("ak-dashdata-health-fresh-");
     initGitRepo(repo);
     const home = scratchHome();
     seedCursorPlugin(home);
@@ -684,7 +684,7 @@ describe("dashboard-data.mjs: Health first run (Amend 2026-11-19)", SUBPROCESS_T
   });
 
   it("broadcast snapshot names the plugin source kind without paths", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-health-bcast-"));
+    const repo = makeTempDirSync("ak-dashdata-health-bcast-");
     initGitRepo(repo);
     const home = scratchHome();
     seedCursorPlugin(home);
@@ -701,7 +701,7 @@ describe("dashboard-data.mjs: Health first run (Amend 2026-11-19)", SUBPROCESS_T
   });
 
   it("empty repository with a kit install: Git warning 'no commits', not degraded", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-health-empty-"));
+    const repo = makeTempDirSync("ak-dashdata-health-empty-");
     initGitRepo(repo);
     mkdirSync(join(repo, ".cursor", "commands"), { recursive: true });
     writeFileSync(join(repo, ".cursor", "commands", "run-plan.md"), "# /run-plan\n");
@@ -722,7 +722,7 @@ describe("dashboard-data.mjs: Health first run (Amend 2026-11-19)", SUBPROCESS_T
   });
 
   it("fresh workspace with no kit and no plugin: Commands degraded, aggregate degraded", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-health-bare-"));
+    const repo = makeTempDirSync("ak-dashdata-health-bare-");
     initGitRepo(repo);
     const snap = runDashboardData(repo, { HOME: scratchHome() }) as unknown as HealthSnapshot;
     const by = healthById(snap);
@@ -732,7 +732,7 @@ describe("dashboard-data.mjs: Health first run (Amend 2026-11-19)", SUBPROCESS_T
   });
 
   it("config: unparseable config.json is degraded; agents without frontmatter are a warning", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-health-config-"));
+    const repo = makeTempDirSync("ak-dashdata-health-config-");
     initGitRepo(repo);
     mkdirSync(join(repo, ".cursor", "context"), { recursive: true });
     writeFileSync(join(repo, ".cursor", "context", "config.json"), "{ not json");
@@ -806,7 +806,7 @@ function seedInstallHealth(repo: string) {
 
 describe("dashboard-data.mjs: Health install group (c2)", SUBPROCESS_TIMEOUT, () => {
   it("absent install-health.json: install is null and the seven checks are unchanged", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-install-absent-"));
+    const repo = makeTempDirSync("ak-dashdata-install-absent-");
     initGitRepo(repo);
     const snap = runDashboardData(repo, { HOME: scratchHome() }) as unknown as InstallSnapshot;
     expect(snap.health.install).toBeNull();
@@ -814,7 +814,7 @@ describe("dashboard-data.mjs: Health install group (c2)", SUBPROCESS_TIMEOUT, ()
   });
 
   it("loopback: reads doctor's file, keeps it outside checks[] and status, command fixes only", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-install-loop-"));
+    const repo = makeTempDirSync("ak-dashdata-install-loop-");
     initGitRepo(repo);
     seedInstallHealth(repo);
     const snap = runDashboardData(repo, { HOME: scratchHome() }) as unknown as InstallSnapshot;
@@ -839,7 +839,7 @@ describe("dashboard-data.mjs: Health install group (c2)", SUBPROCESS_TIMEOUT, ()
   });
 
   it("broadcast: no paths and no fix leave the machine", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-install-bcast-"));
+    const repo = makeTempDirSync("ak-dashdata-install-bcast-");
     initGitRepo(repo);
     seedInstallHealth(repo);
     const snap = runDashboardData(repo, {
@@ -873,7 +873,7 @@ type UpdateNoticeSnapshot = {
 
 /** Seed the machine notice cache the sessionStart hook writes; returns the env that points at it. */
 function seedUpdateNotice(notice: Record<string, unknown> | null): Record<string, string> {
-  const dir = mkdtempSync(join(tmpdir(), "ak-dashdata-notice-"));
+  const dir = makeTempDirSync("ak-dashdata-notice-");
   writeFileSync(
     join(dir, "update-notice.json"),
     JSON.stringify({
@@ -904,7 +904,7 @@ const BEHIND_NOTICE = {
 
 describe("dashboard-data.mjs: update notice card (c4)", SUBPROCESS_TIMEOUT, () => {
   it("loopback: one card with the count, the oldest install and the CLI command first", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-notice-loop-"));
+    const repo = makeTempDirSync("ak-dashdata-notice-loop-");
     initGitRepo(repo);
     const snap = runDashboardData(repo, {
       HOME: scratchHome(),
@@ -927,7 +927,7 @@ describe("dashboard-data.mjs: update notice card (c4)", SUBPROCESS_TIMEOUT, () =
   });
 
   it("installs only: the fix is update --all", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-notice-inst-"));
+    const repo = makeTempDirSync("ak-dashdata-notice-inst-");
     initGitRepo(repo);
     const snap = runDashboardData(repo, {
       HOME: scratchHome(),
@@ -945,7 +945,7 @@ describe("dashboard-data.mjs: update notice card (c4)", SUBPROCESS_TIMEOUT, () =
   });
 
   it("broadcast: no path and no fix leave the machine", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-notice-bcast-"));
+    const repo = makeTempDirSync("ak-dashdata-notice-bcast-");
     initGitRepo(repo);
     const snap = runDashboardData(repo, {
       HOME: scratchHome(),
@@ -960,7 +960,7 @@ describe("dashboard-data.mjs: update notice card (c4)", SUBPROCESS_TIMEOUT, () =
   });
 
   it("null when current, absent, under CI, with the env opt-out or updateCheck.enabled false", () => {
-    const repo = mkdtempSync(join(tmpdir(), "ak-dashdata-notice-off-"));
+    const repo = makeTempDirSync("ak-dashdata-notice-off-");
     initGitRepo(repo);
     const home = scratchHome();
     const run = (env: Record<string, string>) =>

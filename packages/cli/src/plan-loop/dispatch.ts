@@ -28,6 +28,7 @@ import {
   runGrokHeadless,
   spawnLogged,
 } from "./backends.js";
+import { type CliPinOptions, pinAgentKitCli } from "./cli-pin.js";
 import { codexBackend } from "./codex.js";
 import { cursorAcpBackend } from "./cursor-acp.js";
 import { RESERVED_GATE_IDS } from "./hitl-relay.js";
@@ -212,7 +213,7 @@ export function claudeDispatchArgs(opts: { model?: string } & ClaudeRunCaps = {}
   return claudeHeadlessArgs(opts);
 }
 
-export async function runHeadlessDispatch(opts: {
+export type HeadlessDispatchOptions = {
   backendId: BackendId;
   bin: string;
   workspace: string;
@@ -246,7 +247,28 @@ export async function runHeadlessDispatch(opts: {
    * are refused (their read-only flags are not part of the kit's contract).
    */
   readOnly?: boolean;
-}): Promise<BackendRunResult> {
+  /** Test seam: CLI pin inputs (cli-pin.ts); `false` skips the pin. */
+  cliPin?: CliPinOptions | false;
+};
+
+/**
+ * One headless agent session for a slash. While it runs, `agent-kit` on the
+ * agent's PATH is this engine (cli-pin.ts, ADR 2026-12-19 worker inheritance
+ * point 2); a review-only session runs no agent-kit and is not pinned.
+ */
+export async function runHeadlessDispatch(
+  opts: HeadlessDispatchOptions,
+): Promise<BackendRunResult> {
+  const pin = opts.readOnly || opts.cliPin === false ? null : pinAgentKitCli(opts.cliPin);
+  if (pin?.note) (opts.log ?? ((line: string) => console.log(line)))(pin.note);
+  try {
+    return await dispatchSession(opts);
+  } finally {
+    pin?.release();
+  }
+}
+
+async function dispatchSession(opts: HeadlessDispatchOptions): Promise<BackendRunResult> {
   if (opts.readOnly && opts.backendId !== "claude" && opts.backendId !== "cursor-agent") {
     throw new Error(`${opts.backendId}: a review-only session runs on claude or cursor-agent only`);
   }

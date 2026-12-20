@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ import {
   shouldSkipOpen,
 } from "../../../../dashboard/lib/open-browser.mjs";
 import { applyDashboardOpenEnv, readPreferredBrowserFromWorkspace } from "../commands/dashboard.js";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 describe("normalizePreferredBrowser", () => {
   it("maps empty and sentinel tokens to OS default (null)", () => {
@@ -362,7 +363,7 @@ describe("openBrowser spawn", () => {
 
 describe("readPreferredBrowserFromConfig", () => {
   it("reads missionControl.preferredBrowser from JSON", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ak-pref-"));
+    const dir = makeTempDirSync("ak-pref-");
     const configPath = join(dir, "config.json");
     writeFileSync(configPath, JSON.stringify({ missionControl: { preferredBrowser: "Firefox" } }));
     expect(readPreferredBrowserFromConfig(configPath)).toBe("Firefox");
@@ -386,7 +387,7 @@ describe("applyDashboardOpenEnv / workspace reader", () => {
   });
 
   it("loads preferred browser from workspace config when flag absent", () => {
-    const root = mkdtempSync(join(tmpdir(), "ak-ws-pref-"));
+    const root = makeTempDirSync("ak-ws-pref-");
     mkdirSync(join(root, ".cursor", "context"), { recursive: true });
     writeFileSync(
       join(root, ".cursor", "context", "config.json"),
@@ -401,7 +402,7 @@ describe("applyDashboardOpenEnv / workspace reader", () => {
     expect(normalizePreferredBrowser("default")).toBeNull();
     expect(normalizePreferredBrowser("ask")).toBeNull();
     expect(OS_DEFAULT_TOKENS.has("os")).toBe(true);
-    const root = mkdtempSync(join(tmpdir(), "ak-ws-sentinel-"));
+    const root = makeTempDirSync("ak-ws-sentinel-");
     mkdirSync(join(root, ".cursor", "context"), { recursive: true });
     writeFileSync(
       join(root, ".cursor", "context", "config.json"),

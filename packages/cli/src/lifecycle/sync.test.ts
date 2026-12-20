@@ -1,10 +1,10 @@
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentKitManifest } from "../manifest/types.js";
 import { DEFAULT_PROTECTED_PATHS } from "../manifest/types.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { MANAGED_HASHES_REL } from "./overlay.js";
 import { syncFromManifest } from "./sync.js";
 
@@ -29,7 +29,7 @@ const kitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.
 
 describe("syncFromManifest managed-hash ledger I/O", () => {
   it("reads and writes the ledger once for L0 + 2 packs + 2 skills", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-sync-ledger-"));
+    const project = await makeTempDir("agent-kit-sync-ledger-");
     const manifest: AgentKitManifest = {
       schemaVersion: 1,
       version: "0.0.0-test",

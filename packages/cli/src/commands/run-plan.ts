@@ -7,7 +7,11 @@ import { DRIVER_EVENTS_FORMATS } from "../plan-loop/driver-events.js";
 import { LAND_ON_GATE_DESCRIPTION } from "../plan-loop/gate-exit.js";
 import { HITL_UNANSWERED_EXIT_CODE } from "../plan-loop/hitl-relay.js";
 import { parseLocalModelId } from "../plan-loop/local.js";
-import { loadRolesContext, resolveWorkerRole } from "../plan-loop/model-roles.js";
+import {
+  loadRolesContext,
+  readDriverWorkerEnv,
+  resolveWorkerRole,
+} from "../plan-loop/model-roles.js";
 import { runPlanLoop } from "../plan-loop/run-loop.js";
 import { logger } from "../utils/logger.js";
 import { negatedFlag } from "./negated-flag.js";
@@ -41,7 +45,7 @@ export const runPlanCommand = defineCommand({
     },
     backend: {
       type: "string",
-      description: `Agent backend (${listDetectBackendIds().join(" | ")}; default: plan worker_backend, then config roles.worker.backend, then cursor-agent)`,
+      description: `Agent backend (${listDetectBackendIds().join(" | ")}; default: AGENT_KIT_WORKER_BACKEND from a run-plan-all driver, then plan worker_backend, then config roles.worker.backend, then cursor-agent)`,
       default: "",
     },
     "dry-run": {
@@ -99,8 +103,10 @@ export const runPlanCommand = defineCommand({
       return;
     }
 
-    // CLI flag > plan frontmatter > config roles.worker > cursor-agent
-    // (ADR 2026-11-16 model roles). A malformed roles value stops here.
+    // CLI flag > driver env (AGENT_KIT_WORKER_BACKEND, set by a run-plan-all
+    // driver) > plan frontmatter > config roles.worker > cursor-agent (ADRs
+    // 2026-11-16 model roles, 2026-12-19 worker inheritance). A malformed
+    // roles or driver value stops here.
     const root = path.resolve(args.cwd);
     const rolesCtx = await loadRolesContext(root, true);
     if (!rolesCtx.ok) {
@@ -108,15 +114,22 @@ export const runPlanCommand = defineCommand({
       process.exitCode = 1;
       return;
     }
+    const driver = readDriverWorkerEnv();
+    if (!driver.ok) {
+      logger.error(driver.error);
+      process.exitCode = 1;
+      return;
+    }
     const worker = resolveWorkerRole({
       flagBackend: String(args.backend ?? ""),
       flagModel: String(args.model ?? ""),
+      ...(driver.driver ? { driver: driver.driver } : {}),
       plan: rolesCtx.plan,
       roles: rolesCtx.roles,
       defaultBackend: "cursor-agent",
     });
     // Driver mode owns stdout (NDJSON only): roles notes go to stderr there.
-    for (const warning of worker.warnings) {
+    for (const warning of [...driver.warnings, ...worker.warnings]) {
       if (events) process.stderr.write(`roles: ${warning}\n`);
       else logger.warn(`roles: ${warning}`);
     }

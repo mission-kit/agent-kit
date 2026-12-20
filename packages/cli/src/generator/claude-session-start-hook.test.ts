@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   HEADLESS_ONLY_DENY_RULES,
   INTERACTIVE_ALLOW_RULES,
@@ -50,7 +50,7 @@ describe("buildSessionStartHookCommand", () => {
       path.join(repoRoot, ".cursor/hooks/agent/resolve-agent-kit.sh"),
       "utf8",
     );
-    const project = await mkdtemp(path.join(tmpdir(), "ak-claude-hook-nonode-"));
+    const project = await makeTempDir("ak-claude-hook-nonode-");
     await mkdir(path.join(project, ".cursor/hooks/agent"), { recursive: true });
     await writeFile(path.join(project, ".cursor/hooks/agent/resolve-agent-kit.sh"), resolver);
     await mkdir(path.join(project, "packages/cli/dist"), { recursive: true });
@@ -92,7 +92,7 @@ describe("buildSessionStartHookCommand", () => {
       path.join(repoRoot, ".cursor/hooks/agent/resolve-agent-kit.sh"),
       "utf8",
     );
-    const project = await mkdtemp(path.join(tmpdir(), "ak-claude-hook-broken-"));
+    const project = await makeTempDir("ak-claude-hook-broken-");
     await mkdir(path.join(project, ".cursor/hooks/agent"), { recursive: true });
     await writeFile(path.join(project, ".cursor/hooks/agent/resolve-agent-kit.sh"), resolver);
     const bin = path.join(project, "shims");
@@ -147,7 +147,7 @@ describe("buildSessionStartHookCommand", () => {
     expect(oldResolver).not.toContain("run_agent_kit()");
 
     const setup = async (resolver: string) => {
-      const project = path.join(await mkdtemp(path.join(tmpdir(), "ak-claude-hook-")), "my repo");
+      const project = path.join(await makeTempDir("ak-claude-hook-"), "my repo");
       await mkdir(path.join(project, ".cursor/hooks/agent"), { recursive: true });
       await writeFile(path.join(project, ".cursor/hooks/agent/resolve-agent-kit.sh"), resolver);
       const bin = path.join(project, "tools bin");
@@ -188,7 +188,7 @@ describe("buildSessionStartHookCommand", () => {
       path.join(repoRoot, ".cursor/hooks/agent/resolve-agent-kit.sh"),
       "utf8",
     );
-    const project = await mkdtemp(path.join(tmpdir(), "ak-claude-hook-root-"));
+    const project = await makeTempDir("ak-claude-hook-root-");
     await mkdir(path.join(project, ".cursor/hooks/agent"), { recursive: true });
     await writeFile(path.join(project, ".cursor/hooks/agent/resolve-agent-kit.sh"), resolver);
     const bin = path.join(project, "node_modules/.bin");
@@ -418,7 +418,7 @@ describe("upsertMarkedGroup", () => {
 
 describe("writeClaudeSessionStartHook", () => {
   it("writes .claude/settings.json when absent", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-"));
+    const root = await makeTempDir("ak-claude-settings-");
     const result = await writeClaudeSessionStartHook(root);
     expect(result.status).toBe("applied");
     const body = await readFile(path.join(root, CLAUDE_SETTINGS_REL), "utf8");
@@ -426,7 +426,7 @@ describe("writeClaudeSessionStartHook", () => {
   });
 
   it("is idempotent across two full install-style runs (fresh install / re-run)", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-idempotent-"));
+    const root = await makeTempDir("ak-claude-settings-idempotent-");
     const first = await writeClaudeSessionStartHook(root);
     const second = await writeClaudeSessionStartHook(root);
     expect(first.status).toBe("applied");
@@ -436,7 +436,7 @@ describe("writeClaudeSessionStartHook", () => {
   });
 
   it("preserves an existing settings.json's unrelated content (existing settings scenario)", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-existing-"));
+    const root = await makeTempDir("ak-claude-settings-existing-");
     const dir = path.join(root, ".claude");
     await mkdir(dir, { recursive: true });
     await writeFile(
@@ -455,7 +455,7 @@ describe("writeClaudeSessionStartHook", () => {
   });
 
   it("adds the kit deny rules to an existing hook-only settings.json and then stays unchanged", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-deny-"));
+    const root = await makeTempDir("ak-claude-settings-deny-");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     const settingsPath = path.join(root, CLAUDE_SETTINGS_REL);
     await writeFile(
@@ -470,7 +470,7 @@ describe("writeClaudeSessionStartHook", () => {
   });
 
   it("never writes and surfaces instructions when existing settings.json is unparseable", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-broken-"));
+    const root = await makeTempDir("ak-claude-settings-broken-");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     const settingsPath = path.join(root, CLAUDE_SETTINGS_REL);
     await writeFile(settingsPath, "{ not valid json at all", "utf8");
@@ -482,7 +482,7 @@ describe("writeClaudeSessionStartHook", () => {
   });
 
   it("reports the rows it added, and none on a second run", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-changes-"));
+    const root = await makeTempDir("ak-claude-settings-changes-");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     const settingsPath = path.join(root, CLAUDE_SETTINGS_REL);
     await writeFile(
@@ -504,7 +504,7 @@ describe("writeClaudeSessionStartHook", () => {
   });
 
   it("flags merge allow rows it adds when the ledger records the guard hook as deleted", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-noguard-"));
+    const root = await makeTempDir("ak-claude-settings-noguard-");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     await writeFile(
@@ -612,7 +612,7 @@ describe("buildGuardShellHookCommand end-to-end (sh -c, PreToolUse stdin)", () =
 
   // The older resolver's fallback `exec $AGENT_KIT_RESOLVED` is unquoted, so it needs a space-free path.
   const setup = async (resolver: string, dirName = "my repo") => {
-    const project = path.join(await mkdtemp(path.join(tmpdir(), "ak-claude-guard-")), dirName);
+    const project = path.join(await makeTempDir("ak-claude-guard-"), dirName);
     await mkdir(path.join(project, ".cursor/hooks/agent"), { recursive: true });
     await writeFile(path.join(project, ".cursor/hooks/agent/resolve-agent-kit.sh"), resolver);
     const bin = path.join(project, "node_modules/.bin");
@@ -701,8 +701,8 @@ describe("buildGuardShellHookCommand end-to-end (sh -c, PreToolUse stdin)", () =
 
 describe("writeClaudeSessionStartHook symlink containment", () => {
   it("refuses a settings.json symlink pointing outside the project and leaves the target unchanged", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-link-"));
-    const outside = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-outside-"));
+    const root = await makeTempDir("ak-claude-settings-link-");
+    const outside = await makeTempDir("ak-claude-settings-outside-");
     const target = path.join(outside, "settings.json");
     await writeFile(target, '{"keep":true}\n', "utf8");
     await mkdir(path.join(root, ".claude"), { recursive: true });
@@ -714,8 +714,8 @@ describe("writeClaudeSessionStartHook symlink containment", () => {
   });
 
   it("refuses a dangling settings.json symlink without creating the target", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-dangling-"));
-    const outside = await mkdtemp(path.join(tmpdir(), "ak-claude-settings-outside-"));
+    const root = await makeTempDir("ak-claude-settings-dangling-");
+    const outside = await makeTempDir("ak-claude-settings-outside-");
     const target = path.join(outside, "missing.json");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     await symlink(target, path.join(root, CLAUDE_SETTINGS_REL));
@@ -725,8 +725,8 @@ describe("writeClaudeSessionStartHook symlink containment", () => {
   });
 
   it("refuses when .claude/ itself is a symlink to a directory outside the project", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-claude-dir-link-"));
-    const outside = await mkdtemp(path.join(tmpdir(), "ak-claude-dir-outside-"));
+    const root = await makeTempDir("ak-claude-dir-link-");
+    const outside = await makeTempDir("ak-claude-dir-outside-");
     await symlink(outside, path.join(root, ".claude"));
 
     expect((await writeClaudeSessionStartHook(root)).status).toBe("skipped-symlink");
@@ -738,7 +738,7 @@ describe("ledger-aware settings merge", () => {
   const ledgerRel = ".cursor/agent-kit.claude-settings.json";
   const readJson = async (root: string, rel: string) =>
     JSON.parse(await readFile(path.join(root, rel), "utf8"));
-  const tmp = () => mkdtemp(path.join(tmpdir(), "ak-claude-ledger-"));
+  const tmp = () => makeTempDir("ak-claude-ledger-");
 
   it("fresh install writes everything and saves the ledger; second install is unchanged", async () => {
     const root = await tmp();

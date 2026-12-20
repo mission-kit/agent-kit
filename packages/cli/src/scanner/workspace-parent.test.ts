@@ -1,7 +1,7 @@
-import { chmod, mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   detectWorkspaceParent,
   workspaceParentAdvisoryLines,
@@ -9,7 +9,7 @@ import {
 } from "./workspace-parent.js";
 
 async function tmp(): Promise<string> {
-  return mkdtemp(path.join(os.tmpdir(), "agent-kit-ws-parent-"));
+  return makeTempDir("agent-kit-ws-parent-");
 }
 
 async function makeKit(dir: string): Promise<void> {

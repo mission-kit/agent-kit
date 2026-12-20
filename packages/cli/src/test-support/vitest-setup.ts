@@ -11,6 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll } from "vitest";
+import { removeTempDirs } from "./temp-dir.js";
 
 // Literal on purpose: importing installs/store.ts here would load
 // node:fs/promises into the module graph before a test file's vi.mock of it.
@@ -27,4 +28,6 @@ process.env.AGENT_KIT_NO_UPDATE_CHECK = "1";
 
 afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
+  // Every dir the file made through makeTempDir/makeTempDirSync.
+  removeTempDirs();
 });

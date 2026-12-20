@@ -1,15 +1,15 @@
-import { chmod, mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { findOnPath } from "./find-on-path.js";
 
 describe("findOnPath (replaces `which`)", () => {
   it.skipIf(process.platform === "win32")(
     "POSIX: first executable file on PATH; skips non-executables and directories",
     async () => {
-      const a = await mkdtemp(path.join(os.tmpdir(), "agent-kit-path-a-"));
-      const b = await mkdtemp(path.join(os.tmpdir(), "agent-kit-path-b-"));
+      const a = await makeTempDir("agent-kit-path-a-");
+      const b = await makeTempDir("agent-kit-path-b-");
       await writeFile(path.join(a, "tool"), "#!/bin/sh\n");
       await chmod(path.join(a, "tool"), 0o644);
       await mkdir(path.join(a, "dirtool"));

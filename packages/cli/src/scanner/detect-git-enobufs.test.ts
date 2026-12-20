@@ -1,7 +1,6 @@
-import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
-import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import type { ScanResult } from "../types.js";
 
 // Every git call fails the way an oversized `git ls-files` does past maxBuffer.
@@ -28,7 +27,7 @@ describe("listTrackedFiles on git failure (ENOBUFS)", () => {
   });
 
   it("detectSafety flags the unknown list and readiness reports safety.secrets as non-ready", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-enobufs-"));
+    const root = await makeTempDir("agent-kit-enobufs-");
     const safety = await detectSafety(root, await listTrackedFiles(root));
     expect(safety.trackedFilesUnknown).toBe(true);
     expect(safety.trackedSensitiveFiles).toEqual([]);

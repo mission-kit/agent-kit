@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { makeTempDir } from "../test-support/temp-dir.js";
 
 /** Git isolated from the host's global/system config (hooks, signing). */
 export const GIT_ENV: NodeJS.ProcessEnv = {
@@ -52,7 +52,7 @@ export async function commitFiles(
  * is binary on both sides. `conflictStyle` sets merge.conflictStyle.
  */
 export async function conflictedRepo(opts: { conflictStyle?: "merge" | "diff3" } = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-conflicts-test-"));
+  const dir = await makeTempDir("agent-kit-conflicts-test-");
   const root = path.join(dir, "repo");
   await mkdir(root);
   git(root, "init", "-q", "-b", "main");
@@ -104,7 +104,7 @@ export async function conflictedRepo(opts: { conflictStyle?: "merge" | "diff3" }
  * blank line, while `git merge-file --diff3` keeps two hunks.
  */
 export async function coalescedRepo() {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-conflicts-coalesced-"));
+  const dir = await makeTempDir("agent-kit-conflicts-coalesced-");
   const root = path.join(dir, "repo");
   await mkdir(root);
   git(root, "init", "-q", "-b", "main");

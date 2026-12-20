@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { detectInfra } from "./detect-infra.js";
 
 async function tmpRoot(prefix: string): Promise<string> {
-  return mkdtemp(path.join(os.tmpdir(), prefix));
+  return makeTempDir(prefix);
 }
 
 // dogfood/cursor_stack_detection_no_dart_flutter_subdir_override_2026_09_15.md, defect 5:

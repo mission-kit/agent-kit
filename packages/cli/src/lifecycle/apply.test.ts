@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_PROTECTED_PATHS } from "../manifest/types.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { buildManifest, copyRegistryFile, emptyStats, recordOutcome } from "./apply.js";
 import { migrateLegacyOnboardCommand } from "./onboard-migration.js";
 import { contentHash, loadManagedHashLedger, MANAGED_HASHES_REL } from "./overlay.js";
@@ -16,7 +16,7 @@ const kitRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.
 
 describe("lifecycle apply L3", () => {
   it("skips writing into protected L3 paths", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-l3-"));
+    const project = await makeTempDir("agent-kit-l3-");
     await mkdir(path.join(project, ".cursor"), { recursive: true });
     await writeFile(path.join(project, ".cursor", "HANDOFF.md"), "local handoff\n", "utf8");
 
@@ -34,7 +34,7 @@ describe("lifecycle apply L3", () => {
   });
 
   it("installL0 writes core rules from the kit registry", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-l0-"));
+    const project = await makeTempDir("agent-kit-l0-");
     const stats = await installL0(kitRoot, project, [...DEFAULT_PROTECTED_PATHS]);
     expect(stats.written.some((p) => p.includes(".cursor/rules/"))).toBe(true);
     expect(stats.written.some((p) => p.includes(".cursor/commands/"))).toBe(true);
@@ -45,7 +45,7 @@ describe("lifecycle apply L3", () => {
   });
 
   it("installL0 ships the signature gate script and the gate runs in a fresh consumer (#89)", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-l0-sig-"));
+    const project = await makeTempDir("agent-kit-l0-sig-");
     const stats = await installL0(kitRoot, project, [...DEFAULT_PROTECTED_PATHS]);
     expect(stats.written).toContain("git-hooks/prepare-commit-msg");
 
@@ -96,7 +96,7 @@ describe("lifecycle apply L3", () => {
   });
 
   it("installL0 re-adds the signature gate script to a consumer that lacks it (update path)", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-l0-sig-update-"));
+    const project = await makeTempDir("agent-kit-l0-sig-update-");
     await installL0(kitRoot, project, [...DEFAULT_PROTECTED_PATHS]);
     await rm(path.join(project, "git-hooks"), { recursive: true, force: true });
 
@@ -109,7 +109,7 @@ describe("lifecycle apply L3", () => {
   });
 
   it("removes a managed legacy onboard command after installing the namespaced command", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-onboard-managed-"));
+    const project = await makeTempDir("agent-kit-onboard-managed-");
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
     const legacyContent = "# Command: /onboard\n\nManaged legacy version.\n";
     await writeFile(path.join(project, ".cursor/commands/onboard.md"), legacyContent, "utf8");
@@ -132,7 +132,7 @@ describe("lifecycle apply L3", () => {
   });
 
   it("preserves a customized legacy onboard command and reports the slash collision", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-onboard-custom-"));
+    const project = await makeTempDir("agent-kit-onboard-custom-");
     await mkdir(path.join(project, ".cursor/commands"), { recursive: true });
     await writeFile(
       path.join(project, ".cursor/commands/onboard.md"),
@@ -149,7 +149,7 @@ describe("lifecycle apply L3", () => {
   });
 
   it("installL0 writes external-review templates (not L3-blocked)", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-l0-tpl-"));
+    const project = await makeTempDir("agent-kit-l0-tpl-");
     const stats = await installL0(kitRoot, project, [...DEFAULT_PROTECTED_PATHS]);
     expect(
       stats.written.some((p) => p === ".cursor/context/templates/plan-external-review-prompt.md"),
@@ -161,7 +161,7 @@ describe("lifecycle apply L3", () => {
   });
 
   it("copyRegistryFile reports unchanged when content matches", async () => {
-    const project = await mkdtemp(path.join(tmpdir(), "agent-kit-unchanged-"));
+    const project = await makeTempDir("agent-kit-unchanged-");
     const rel = ".cursor/rules/ux-tone.mdc";
     const outcome1 = await copyRegistryFile(kitRoot, project, rel, rel, []);
     expect(outcome1).toBe("written");
@@ -176,14 +176,14 @@ describe("lifecycle apply L3", () => {
     const LOCAL_WIDENED = '#!/usr/bin/env sh\ncase "$f" in *.json|*.js|*.ts|*.mjs|*.sh) ;; esac\n';
 
     async function makeRegistry(body: string): Promise<string> {
-      const registry = await mkdtemp(path.join(tmpdir(), "agent-kit-hook-registry-"));
+      const registry = await makeTempDir("agent-kit-hook-registry-");
       await mkdir(path.join(registry, path.dirname(HOOK)), { recursive: true });
       await writeFile(path.join(registry, HOOK), body, "utf8");
       return registry;
     }
 
     it("refreshes an unedited kit hook and records its hash in the ledger", async () => {
-      const project = await mkdtemp(path.join(tmpdir(), "agent-kit-hook-refresh-"));
+      const project = await makeTempDir("agent-kit-hook-refresh-");
       const v1 = await makeRegistry(KIT_V1);
       expect(await copyRegistryFile(v1, project, HOOK, HOOK, [])).toBe("written");
       expect((await loadManagedHashLedger(project)).hashes[HOOK]).toBe(contentHash(KIT_V1));
@@ -195,7 +195,7 @@ describe("lifecycle apply L3", () => {
     });
 
     it("preserves a locally widened hook instead of narrowing it back (ledger present)", async () => {
-      const project = await mkdtemp(path.join(tmpdir(), "agent-kit-hook-preserve-"));
+      const project = await makeTempDir("agent-kit-hook-preserve-");
       const v1 = await makeRegistry(KIT_V1);
       await copyRegistryFile(v1, project, HOOK, HOOK, []);
       await writeFile(path.join(project, HOOK), LOCAL_WIDENED, "utf8");
@@ -213,7 +213,7 @@ describe("lifecycle apply L3", () => {
     it("preserves a customized hook when the ledger is absent and seeds the kit hash", async () => {
       // The consumer state from the dogfood note: hook edited and committed,
       // ledger never held a hooks entry because hooks were outside the overlay.
-      const project = await mkdtemp(path.join(tmpdir(), "agent-kit-hook-noledger-"));
+      const project = await makeTempDir("agent-kit-hook-noledger-");
       await mkdir(path.join(project, path.dirname(HOOK)), { recursive: true });
       await writeFile(path.join(project, HOOK), LOCAL_WIDENED, "utf8");
       const registry = await makeRegistry(KIT_V2);
@@ -233,8 +233,8 @@ describe("lifecycle apply L3", () => {
 
     it("applies the same overlay to .cursor/scripts/", async () => {
       const SCRIPT = ".cursor/scripts/plan-external-review.sh";
-      const project = await mkdtemp(path.join(tmpdir(), "agent-kit-script-preserve-"));
-      const registry = await mkdtemp(path.join(tmpdir(), "agent-kit-script-registry-"));
+      const project = await makeTempDir("agent-kit-script-preserve-");
+      const registry = await makeTempDir("agent-kit-script-registry-");
       await mkdir(path.join(registry, path.dirname(SCRIPT)), { recursive: true });
       await writeFile(path.join(registry, SCRIPT), "kit\n", "utf8");
       expect(await copyRegistryFile(registry, project, SCRIPT, SCRIPT, [])).toBe("written");
@@ -246,7 +246,7 @@ describe("lifecycle apply L3", () => {
     });
 
     it("a single-path protected entry still wins over the overlay", async () => {
-      const project = await mkdtemp(path.join(tmpdir(), "agent-kit-hook-protected-"));
+      const project = await makeTempDir("agent-kit-hook-protected-");
       await mkdir(path.join(project, path.dirname(HOOK)), { recursive: true });
       await writeFile(path.join(project, HOOK), LOCAL_WIDENED, "utf8");
       const registry = await makeRegistry(KIT_V2);
@@ -283,9 +283,9 @@ describe("lifecycle apply L3", () => {
     async function makeTree(
       prefix: string,
     ): Promise<{ registry: string; project: string; outside: string }> {
-      const registry = await mkdtemp(path.join(tmpdir(), `${prefix}-registry-`));
-      const project = await mkdtemp(path.join(tmpdir(), `${prefix}-project-`));
-      const outside = await mkdtemp(path.join(tmpdir(), `${prefix}-outside-`));
+      const registry = await makeTempDir(`${prefix}-registry-`);
+      const project = await makeTempDir(`${prefix}-project-`);
+      const outside = await makeTempDir(`${prefix}-outside-`);
       await mkdir(path.join(registry, ".cursor/rules"), { recursive: true });
       await mkdir(path.join(project, ".cursor/rules"), { recursive: true });
       return { registry, project, outside };

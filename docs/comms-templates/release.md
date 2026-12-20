@@ -1,6 +1,8 @@
 # Template: release
 
-A release post announces a version that is already public: the `CHANGELOG.md` section is closed, the GitHub Release exists, and the version is live on npm and on the site. The agent writes the thread after the ship, the operator answers the Ask `release-post` (`Post` / `Edit` / `Skip`) and publishes each post from a compose link ([publish pipeline](../comms-publish-pipeline.md#release-posts-decided-2026-11-24-ask-then-compose-links-the-operator-clicks)). Nothing here is posted by the agent.
+A release post announces a version that is already public: the `CHANGELOG.md` section is closed, the GitHub Release exists, and the version is live on npm and on the site. The agent writes the thread after the ship, the operator answers the Ask `release-post` (`Post` / `Edit` / `Skip`) and publishes each post from a compose link ([publish pipeline](../comms-publish-pipeline.md#release-posts-decided-2026-11-24-ask-then-compose-links-the-operator-clicks)). Since 2026-12-20 a session with the Claude Typefully connector schedules the X thread itself, without the Ask (same pipeline section); without the connector nothing here is posted by the agent.
+
+Language: the X thread and the Bluesky post are in English. A Portuguese (pt-BR) version is written only for a network that takes Portuguese (LinkedIn, Threads) once it is connected in Typefully; none was on 2026-12-20.
 
 Format approved on 2026-11-24 (thread of gains, install and links last). Opening rule amended on 2026-11-28: the first line is the reader's gain and the version moves to the last post.
 

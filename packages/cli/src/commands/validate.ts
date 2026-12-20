@@ -5,6 +5,20 @@ import { readStdinJson } from "../hooks/read-stdin-json.js";
 import { checkHandoffGrowth } from "../invariants/handoff-prune.js";
 import { validateHandoffText } from "../invariants/handoff-schema.js";
 import { validatePlanFrontmatterText } from "../invariants/plan-schema.js";
+import { extractHandoffNamedPlans } from "../plan-index/plan-index.js";
+import {
+  findUnnamedInProgressPlans,
+  queueCursorWinsMessage,
+  unnamedInProgressMessage,
+} from "../plan-loop/plan-state.js";
+
+const DRIFT_CITE = "agent-kit validate handoff (see .cursor/context/templates/handoff.md)";
+
+/** Text-only Plan-field drift: an unfinished queue cursor wins over the Plan field. */
+function queueCursorWarnings(content: string) {
+  const message = queueCursorWinsMessage(content);
+  return message ? [{ code: "queue-cursor-wins-plan-field", message, cite: DRIFT_CITE }] : [];
+}
 
 async function resolveEditedPath(
   cwd: string,
@@ -72,11 +86,19 @@ export const validateCommand = defineCommand({
           console.log(JSON.stringify({ ok: true, warnings: [], note: "file missing" }));
           return;
         }
+        const active = extractHandoffNamedPlans(content).active;
+        const unnamed = await findUnnamedInProgressPlans(path.resolve(cwd), content);
         const warnings = [
           ...validateHandoffText(content),
           ...checkHandoffGrowth(content).map((w) => ({
             ...w,
             cite: "agent-kit handoff --prune (see .cursor/context/templates/handoff.md)",
+          })),
+          ...queueCursorWarnings(content),
+          ...unnamed.map((file) => ({
+            code: "in-progress-plan-not-named",
+            message: unnamedInProgressMessage(file, active),
+            cite: DRIFT_CITE,
           })),
         ];
         console.log(JSON.stringify({ ok: warnings.length === 0, warnings }));
@@ -129,6 +151,7 @@ export const validateCommand = defineCommand({
           const warnings = [
             ...validateHandoffText(content).map((w) => w.message),
             ...checkHandoffGrowth(content).map((w) => w.message),
+            ...queueCursorWarnings(content).map((w) => w.message),
           ];
           if (!warnings.length) {
             console.log(JSON.stringify({}));

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { defineCommand, runMain, showUsage } from "citty";
 import { maybePrintAliasDeprecation } from "./lifecycle/bin-alias.js";
+import { warnIfNodeBelowFloor } from "./lifecycle/node-floor.js";
 import { captureInvokedAs, invokedBinName } from "./lifecycle/npx-run.js";
 import { KIT_VERSION } from "./lifecycle/version.js";
 import { rewriteRootArgvToRun } from "./plan-loop/dispatch.js";
@@ -16,6 +17,9 @@ maybePrintAliasDeprecation(process.argv[1]);
 // The `missionkit` wrapper names itself in env; read it before anything spawns.
 captureInvokedAs();
 
+// engines.node >=22.12 is a warning in npm, not a stop: say it once, plainly.
+warnIfNodeBelowFloor();
+
 // Before anything starts a child: `agent-kit countdown` hands its job the
 // result-line nonce on stdin (plan-loop/result-nonce.ts).
 takeResultNonce();
@@ -28,7 +32,8 @@ const main = defineCommand({
   meta: {
     // Usage names the binary the user typed (`missionkit` or `agent-kit`).
     name: invokedBinName(),
-    description: "HITL framework for AI-assisted IDEs (Mission Kit family)",
+    description:
+      "Plan, build and ship with AI coding agents; you confirm every gate (Mission Kit family)",
     version: KIT_VERSION,
   },
   subCommands: {
@@ -90,7 +95,9 @@ const main = defineCommand({
 runMain(main, {
   showUsage: async (cmd, parent) => {
     if (!parent) {
-      process.stdout.write(`${await renderGroupedRootHelp(cmd)}\n`);
+      const { detectFactoryCheckout } = await import("./lifecycle/public-inbound-radar.js");
+      const factory = await detectFactoryCheckout(process.cwd()).catch(() => false);
+      process.stdout.write(`${await renderGroupedRootHelp(cmd, undefined, { factory })}\n`);
       return;
     }
     await showUsage(cmd, parent);

@@ -18,6 +18,8 @@ Agent Kit CLI is part of the [Mission Kit](https://missionkit.io) suite: [Colony
 
 Ships as **Agent Kit CLI** on npm (`@dadado/agent-kit-cli`). The `missionkit` package runs it at the same version.
 
+**Used to ship:** [Fish Thanks](https://fishthanks.app), an app for people who keep freshwater aquariums, reached production on the Android store 60 days after Mission Kit was installed in its repository, with one person operating between other projects. The first-person report by that operator, who also maintains Mission Kit, covers the cost, the stops, the cancelled to-dos and a corrected launch plan: https://doi.org/10.5281/zenodo.24801023
+
 ## Install
 
 From your project root:
@@ -25,6 +27,8 @@ From your project root:
 ```bash
 npx missionkit@latest install
 ```
+
+In a terminal, `install` first shows what it will write (kit files by area and the root files it creates or updates) and asks before writing; `--dry-run` shows the same preview and writes nothing.
 
 Node.js 22.12+. Git is recommended; the staging and prod routines depend on it. Use `@latest` so npx does not reuse a stale cached CLI. Pin `@x.y.z` when you need a reproducible install. Non-interactive: add `-y` and `--yes`.
 
@@ -56,13 +60,16 @@ Agent Kit CLI is Cursor-first. VS Code and Windsurf get partial config generator
 ## A normal day
 
 ```
-/start-project   describe a goal, approve the plan, approve the first unit
-/continue-plan   confirm the next to-do, ship one unit, stop
-/run-plan        run the active plan to the end or until blocked
-/backlog-add     queue a plan for later without activating it
-/git-staging     branch, PR, merge to staging
-/git-prod        staging to main, only after you say yes
+/agent-kit-onboard  first run: readiness, safe fixes, one decision at a time
+/start-project      describe a goal, approve the plan, approve the first unit
+/continue-plan      confirm the next to-do, ship one unit, stop
+/run-plan           run the active plan to the end or until blocked
+/backlog-add        queue a plan for later without activating it
+/git-staging        branch, PR, merge to staging
+/git-prod           staging to main, only after you say yes
 ```
+
+`install` ends with one `Next:` line naming the first command for your repository: `/agent-kit-onboard` while readiness has pending actions, otherwise `/start-project`. Type it in your agent chat: Cursor, or Claude Code once its commands are installed (`--claude`).
 
 Production promotion is never automatic. The kit asks; you answer.
 
@@ -92,7 +99,7 @@ A local dashboard over the same workspace state the CLI drives — current missi
 
 ## Usage
 
-1. **Prepare the repository:** `/agent-kit-onboard` - readiness, safe fixes, one decision at a time.
+1. **Prepare the repository:** `/agent-kit-onboard` - readiness, safe fixes, one decision at a time. Skip it when `install` names `/start-project` as the next step.
 2. **Start a plan:** `/start-project` - describe a goal; confirm the plan, then the first unit.
 3. **Work a phase:** the agent implements, saves resume state, and stops (manual mode).
 4. **Continue later:** `/continue-plan` in a fresh chat.

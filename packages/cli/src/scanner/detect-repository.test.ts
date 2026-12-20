@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { detectPurpose, detectSafety, isTrackedSecretFile } from "./detect-repository.js";
 import { detectStack } from "./detect-stack.js";
 import { createReadinessReport } from "./readiness.js";
@@ -37,7 +37,7 @@ describe("tracked secret matcher (derived from REQUIRED_SECRET_PATTERNS)", () =>
   });
 
   it("detectSafety reports only the real secrets from a tracked list", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-secret-matcher-"));
+    const root = await makeTempDir("agent-kit-secret-matcher-");
     const safety = await detectSafety(root, [
       ".env.example",
       "apps/web/.env.sample",
@@ -51,7 +51,7 @@ describe("tracked secret matcher (derived from REQUIRED_SECRET_PATTERNS)", () =>
 
 describe("detectPurpose", () => {
   it("falls back to directory heuristics when no profile is present", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-purpose-none-"));
+    const root = await makeTempDir("agent-kit-purpose-none-");
     await mkdir(path.join(root, "docs"));
     const stack = await detectStack(root);
 
@@ -61,7 +61,7 @@ describe("detectPurpose", () => {
   });
 
   it("falls back to directory heuristics when the profile's purpose is unknown", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-purpose-unknown-"));
+    const root = await makeTempDir("agent-kit-purpose-unknown-");
     await mkdir(path.join(root, "docs"));
     await writeProfile(root, { purpose: { value: "unknown" } });
     const stack = await detectStack(root);
@@ -72,7 +72,7 @@ describe("detectPurpose", () => {
   });
 
   it("honors an operator-confirmed purpose over a directory-name mismatch", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-purpose-confirmed-"));
+    const root = await makeTempDir("agent-kit-purpose-confirmed-");
     // Directory heuristics alone would classify this as "documentation".
     await mkdir(path.join(root, "docs"));
     await writeProfile(root, { purpose: { value: "operations", confirmed: true } });
@@ -85,7 +85,7 @@ describe("detectPurpose", () => {
   });
 
   it("ignores a malformed or unrecognized confirmed purpose value", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-purpose-malformed-"));
+    const root = await makeTempDir("agent-kit-purpose-malformed-");
     await mkdir(path.join(root, "docs"));
     await writeProfile(root, { purpose: { value: "not-a-real-purpose" } });
     const stack = await detectStack(root);
@@ -96,7 +96,7 @@ describe("detectPurpose", () => {
   });
 
   it("changes purpose.classification on the next scan once an operator confirms it", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-purpose-scan-"));
+    const root = await makeTempDir("agent-kit-purpose-scan-");
     const before = await runScanner(root);
     expect(before.purpose.value).toBe("unknown");
 
@@ -109,7 +109,7 @@ describe("detectPurpose", () => {
 
 describe("readiness stack.detected", () => {
   it("does not derive stack readiness from the purpose signal", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-stack-purpose-"));
+    const root = await makeTempDir("agent-kit-stack-purpose-");
     // Purpose is confirmed/known (non-unknown), but there is no real stack evidence.
     await mkdir(path.join(root, "docs"));
     await writeProfile(root, { purpose: { value: "documentation" } });
@@ -129,7 +129,7 @@ describe("readiness stack.detected", () => {
   });
 
   it("is ready when genuine stack facts exist even if purpose is unknown", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-stack-detected-"));
+    const root = await makeTempDir("agent-kit-stack-detected-");
     await writeFile(
       path.join(root, "package.json"),
       JSON.stringify({ private: true, scripts: { test: "vitest run" } }),

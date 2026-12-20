@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 
 const repoRoot = path.resolve(fileURLToPath(import.meta.url), "../../../../..");
 const HOOK = path.join(repoRoot, ".cursor/hooks/pre-commit/check-secrets.sh");
@@ -34,7 +34,7 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 async function repo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "agent-kit-check-secrets-"));
+  const dir = await makeTempDir("agent-kit-check-secrets-");
   rooms.push(dir);
   git(dir, "init", "-q");
   await writeFile(path.join(dir, "README.md"), "seed\n");

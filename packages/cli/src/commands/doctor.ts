@@ -1,8 +1,15 @@
 import path from "node:path";
+import { confirm, isCancel } from "@clack/prompts";
 import { defineCommand } from "citty";
 import { feedInstallsRegistry } from "../installs/index.js";
 import { assessEnvFile, type EnvFileReport } from "../invariants/env-file-guard.js";
-import { assessHooksHealth, type HooksHealthReport } from "../invariants/hooks-health.js";
+import {
+  assessHooksHealth,
+  gitHooksPathOverride,
+  type HooksHealthReport,
+  installGitHooks,
+  listGitHooksInstallDrift,
+} from "../invariants/hooks-health.js";
 import {
   CLI_NPM_PACKAGES,
   type CliNpmLatest,
@@ -39,6 +46,7 @@ import {
 import type { ReadinessReport, SafeReadinessChange } from "../types.js";
 import { readJson } from "../utils/fs.js";
 import { logger } from "../utils/logger.js";
+import { isNonInteractive } from "../utils/terminal.js";
 import { withCliProgress } from "../welcome/visual-kit.js";
 
 export interface DoctorResult {
@@ -322,7 +330,7 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
     }
   }
   if (result.hooks.advisories.length > 0) {
-    console.log("hooks advisories (soft; install via cp, see git-hooks/README.md):");
+    console.log("hooks advisories (soft; doctor --install-git-hooks installs the git hooks):");
     for (const tip of result.hooks.advisories.slice(0, 5)) {
       console.log(`  - ${tip}`);
     }
@@ -370,6 +378,55 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
   );
 }
 
+export interface GitHooksOfferOptions {
+  /** `--install-git-hooks`: the operator asked for the install. */
+  flag: boolean;
+  /** A TTY run that may ask (not --json, not CI, not AGENT_KIT_YES). */
+  interactive: boolean;
+  confirmImpl?: (message: string) => Promise<boolean>;
+  print?: (line: string) => void;
+}
+
+const defaultHooksConfirm = async (message: string): Promise<boolean> => {
+  const answer = await confirm({ message, initialValue: false });
+  return !isCancel(answer) && Boolean(answer);
+};
+
+/**
+ * Install drifted git hooks only on an explicit operator yes: the flag, or a
+ * TTY confirm that defaults to no. Non-interactive runs without the flag write
+ * nothing. Returns the hook names written.
+ */
+export async function offerGitHooksInstall(
+  rootDir: string,
+  options: GitHooksOfferOptions,
+): Promise<string[]> {
+  const print = options.print ?? ((line: string) => console.log(line));
+  const drift = await listGitHooksInstallDrift(rootDir);
+  if (drift.length === 0) return [];
+  const override = await gitHooksPathOverride(rootDir);
+  if (override) {
+    if (options.flag || options.interactive) {
+      print(
+        `git hooks not installed: core.hooksPath is \`${override}\`, so git runs hooks from there, not .git/hooks. Copy git-hooks/* there, or point core.hooksPath at git-hooks.`,
+      );
+    }
+    return [];
+  }
+  const names = drift
+    .map((d) => (d.kind === "missing" ? d.name : `${d.name} (replace; old copy kept as .bak)`))
+    .join(", ");
+  if (!options.flag) {
+    if (!options.interactive) return [];
+    const ask = options.confirmImpl ?? defaultHooksConfirm;
+    const yes = await ask(`Install the kit git hooks into .git/hooks now: ${names}?`);
+    if (!yes) return [];
+  }
+  const written = await installGitHooks(rootDir);
+  if (written.length > 0) print(`git hooks installed: ${written.join(", ")} (from git-hooks/)`);
+  return written;
+}
+
 export const doctorCommand = defineCommand({
   meta: {
     name: "doctor",
@@ -388,6 +445,12 @@ export const doctorCommand = defineCommand({
     "fix-safe": {
       type: "boolean",
       description: "Apply only local, reversible, merge-safe readiness fixes",
+      default: false,
+    },
+    "install-git-hooks": {
+      type: "boolean",
+      description:
+        "Copy missing or outdated git-hooks/* into .git/hooks (main-branch and agent-signature guards). Without it, an interactive run asks first",
       default: false,
     },
     "refresh-profile": {
@@ -411,6 +474,14 @@ export const doctorCommand = defineCommand({
       process.env,
       await loadContextConfig(path.resolve(args.cwd)).catch(() => null),
     );
+    // The flag installs before the diagnosis, so the report reads the installed hooks.
+    if (args["install-git-hooks"]) {
+      await offerGitHooksInstall(path.resolve(args.cwd), {
+        flag: true,
+        interactive: false,
+        print: args.json ? () => {} : (line) => logger.success(line),
+      });
+    }
     const run = () =>
       runDoctor(args.cwd, {
         fixSafe: args["fix-safe"],
@@ -425,5 +496,11 @@ export const doctorCommand = defineCommand({
       return;
     }
     printDoctorSummary(result, path.resolve(args.cwd));
+    if (!args["install-git-hooks"]) {
+      await offerGitHooksInstall(path.resolve(args.cwd), {
+        flag: false,
+        interactive: !isNonInteractive(),
+      });
+    }
   },
 });

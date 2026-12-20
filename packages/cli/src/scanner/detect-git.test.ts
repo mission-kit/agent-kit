@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { detectGit, inferWorkflow } from "./detect-git.js";
 
 const exec = promisify(execFile);
@@ -55,7 +55,7 @@ describe("inferWorkflow", () => {
 
 describe("detectGit workflow", () => {
   it("reports homolog-prod even when HEAD is on the default branch, not the staging branch", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-detect-git-local-staging-"));
+    const root = await makeTempDir("agent-kit-detect-git-local-staging-");
     await writeFile(path.join(root, "README.md"), "# Repository\n");
     await initializeGit(root);
     await git(root, "branch", "staging");
@@ -71,7 +71,7 @@ describe("detectGit workflow", () => {
   }, 15_000);
 
   it("reports homolog-prod from a remote-only staging branch", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-detect-git-remote-staging-"));
+    const root = await makeTempDir("agent-kit-detect-git-remote-staging-");
     await writeFile(path.join(root, "README.md"), "# Repository\n");
     await initializeGit(root);
     await git(root, "remote", "add", "origin", "git@git.example.test:team/repo.git");
@@ -85,7 +85,7 @@ describe("detectGit workflow", () => {
   }, 15_000);
 
   it("does not treat origin/feature/staging as a remote staging branch", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-detect-git-nested-staging-"));
+    const root = await makeTempDir("agent-kit-detect-git-nested-staging-");
     await writeFile(path.join(root, "README.md"), "# Repository\n");
     await initializeGit(root);
     await git(root, "remote", "add", "origin", "git@git.example.test:team/repo.git");
@@ -98,7 +98,7 @@ describe("detectGit workflow", () => {
   }, 15_000);
 
   it("reports feature-pr on main when there is no staging branch anywhere", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-detect-git-no-staging-"));
+    const root = await makeTempDir("agent-kit-detect-git-no-staging-");
     await writeFile(path.join(root, "README.md"), "# Repository\n");
     await initializeGit(root);
 

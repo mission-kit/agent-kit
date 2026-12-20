@@ -1,5 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -12,9 +11,10 @@ import {
   parseDecisionFile,
   parseRuleFile,
 } from "../../../../dashboard/lib/workspace-docs.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 function scratch(): string {
-  return mkdtempSync(join(tmpdir(), "ak-workspace-docs-"));
+  return makeTempDirSync("ak-workspace-docs-");
 }
 
 describe("parseRuleFile", () => {

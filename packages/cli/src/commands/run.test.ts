@@ -1,16 +1,17 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { displayPath, executeRun, runCommand, runPlanAllCommand } from "./run.js";
 
 const whichCursor: (bin: string) => Promise<string | null> = async (bin) =>
   bin === "cursor-agent" ? "/usr/local/bin/cursor-agent" : null;
 
 async function fixtureRoot(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-run-cmd-"));
+  const root = await makeTempDir("agent-kit-run-cmd-");
   const dir = path.join(root, ".cursor", "commands");
   await mkdir(dir, { recursive: true });
   await writeFile(
@@ -160,7 +161,7 @@ describe("executeRun", () => {
   });
 
   it("dry-run for run-plan-all dispatches the L0 file, not the tick loop", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-run-all-"));
+    const root = await makeTempDir("agent-kit-run-all-");
     const dir = path.join(root, ".cursor", "commands");
     await mkdir(dir, { recursive: true });
     await writeFile(
@@ -187,7 +188,7 @@ describe("executeRun", () => {
   });
 
   it("--note: run-plan-all appends the operator note after the L0 body; other slashes refuse it", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-run-all-note-"));
+    const root = await makeTempDir("agent-kit-run-all-note-");
     const dir = path.join(root, ".cursor", "commands");
     await mkdir(dir, { recursive: true });
     await writeFile(
@@ -246,13 +247,15 @@ describe("executeRun", () => {
     });
     expect(claude.exitCode).toBe(0);
     expect(claude.error).toBeUndefined();
-    expect(claude.stdout).toContain("alias agent-kit run-plan (backend claude at /usr/bin/claude)");
+    expect(claude.stdout).toContain(
+      "alias agent-kit run-plan (backend claude at /usr/bin/claude, from flag)",
+    );
   });
 });
 
 describe("executeRun: model roles", () => {
   async function rolesRoot(roles: unknown): Promise<string> {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-run-roles-"));
+    const root = await makeTempDir("agent-kit-run-roles-");
     const dir = path.join(root, ".cursor", "commands");
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, "run-plan-all.md"), "---\nname: run-plan-all\n---\n\nQueue.\n");
@@ -327,6 +330,114 @@ describe("executeRun: model roles", () => {
     );
     const r = await executeRun({ ...input, slash: "backlog-add", cwd: root, backend: "" });
     expect(r.stdout).toContain("Backend: cursor-agent (/usr/local/bin/cursor-agent)");
+  });
+});
+
+describe("executeRun: nested run-plan inherits the driver backend (ADR 2026-12-19)", () => {
+  const BACKEND_ENV = "AGENT_KIT_WORKER_BACKEND";
+  const MODEL_ENV = "AGENT_KIT_WORKER_MODEL";
+  async function queueRoot(roles?: unknown): Promise<string> {
+    const root = await makeTempDir("agent-kit-run-inherit-");
+    const dir = path.join(root, ".cursor", "commands");
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "run-plan-all.md"), "---\nname: run-plan-all\n---\n\nQueue.\n");
+    if (roles !== undefined) {
+      await mkdir(path.join(root, ".cursor", "context"), { recursive: true });
+      await writeFile(
+        path.join(root, ".cursor", "context", "config.json"),
+        JSON.stringify({ roles }),
+      );
+    }
+    return root;
+  }
+  const whichBoth = async (bin: string) =>
+    bin === "cursor-agent" || bin === "claude" ? `/usr/local/bin/${bin}` : null;
+  /** A cursor-agent child that records the worker env it inherited at spawn time. */
+  function recordingChild(seen: Array<Record<string, string | undefined>>) {
+    return vi.fn(() => {
+      seen.push({ backend: process.env[BACKEND_ENV], model: process.env[MODEL_ENV] });
+      const ee = new EventEmitter() as EventEmitter & {
+        stdout: EventEmitter;
+        stderr: EventEmitter;
+        kill: () => boolean;
+        pid: number;
+      };
+      ee.stdout = new EventEmitter();
+      ee.stderr = new EventEmitter();
+      ee.kill = () => true;
+      ee.pid = 4343;
+      queueMicrotask(() => ee.emit("close", 0));
+      return ee as unknown as ReturnType<typeof spawn>;
+    });
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete process.env[BACKEND_ENV];
+    delete process.env[MODEL_ENV];
+  });
+
+  async function runAll(root: string, backend: string, model?: string) {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const seen: Array<Record<string, string | undefined>> = [];
+    const spawnFn = recordingChild(seen);
+    const r = await executeRun({
+      slash: "run-plan-all",
+      cwd: root,
+      backend,
+      ...(model ? { model } : {}),
+      dryRun: false,
+      maxTicks: 10,
+      sleepSeconds: 5,
+      plain: true,
+      whichFn: whichBoth,
+      spawnFn: spawnFn as unknown as typeof spawn,
+    });
+    return { r, seen };
+  }
+
+  it("a driver --backend flag reaches the agent env on a non-claude backend, and is restored after", async () => {
+    const { r, seen } = await runAll(await queueRoot(), "cursor-agent", "gpt-5");
+    expect(r.exitCode).toBe(0);
+    expect(seen).toEqual([{ backend: "cursor-agent", model: "gpt-5" }]);
+    expect(process.env[BACKEND_ENV]).toBeUndefined();
+    expect(process.env[MODEL_ENV]).toBeUndefined();
+  });
+
+  it("a config-sourced or auto driver backend is not exported (auto only fills unset roles)", async () => {
+    const fromConfig = await runAll(await queueRoot({ worker: { backend: "cursor-agent" } }), "");
+    expect(fromConfig.seen).toEqual([{ backend: undefined, model: undefined }]);
+    const fromAuto = await runAll(await queueRoot(), "auto");
+    expect(fromAuto.seen).toEqual([{ backend: undefined, model: undefined }]);
+  });
+
+  const alias = (backend: string) =>
+    executeRun({
+      slash: "run-plan",
+      cwd: "/tmp",
+      backend,
+      dryRun: true,
+      maxTicks: 10,
+      sleepSeconds: 5,
+      whichFn: whichBoth,
+    });
+
+  it("a nested run-plan resolves the driver env before plan and config, and the flag before it", async () => {
+    process.env[BACKEND_ENV] = "claude";
+    const driven = await alias("");
+    expect(driven.stdout).toContain(
+      "alias agent-kit run-plan (backend claude at /usr/local/bin/claude, from driver)",
+    );
+    const flagged = await alias("cursor-agent");
+    expect(flagged.stdout).toContain(
+      "alias agent-kit run-plan (backend cursor-agent at /usr/local/bin/cursor-agent, from flag)",
+    );
+  });
+
+  it("a driver env naming an unknown backend stops the nested run", async () => {
+    process.env[BACKEND_ENV] = "gpt-cloud";
+    const r = await alias("");
+    expect(r.exitCode).toBe(1);
+    expect(r.error).toMatch(/AGENT_KIT_WORKER_BACKEND must be a kit backend id/);
   });
 });
 

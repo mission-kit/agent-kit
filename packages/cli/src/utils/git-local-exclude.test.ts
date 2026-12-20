@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { ensurePathIgnored, gitAt } from "./git-local-exclude.js";
 
 const GIT_ENV: NodeJS.ProcessEnv = {
@@ -18,7 +18,7 @@ const GIT_ENV: NodeJS.ProcessEnv = {
 const REL = ".cursor/context/state.json";
 
 async function repo(): Promise<{ root: string; git: (...args: string[]) => string }> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-local-exclude-"));
+  const root = await makeTempDir("ak-local-exclude-");
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: root, env: GIT_ENV, encoding: "utf8" }).trim();
   git("init", "-q");
@@ -59,7 +59,7 @@ describe("ensurePathIgnored", () => {
   });
 
   it("outside a repository: false, never throws", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "ak-local-exclude-norepo-"));
+    const root = await makeTempDir("ak-local-exclude-norepo-");
     expect(await ensurePathIgnored(gitAt(root), root, REL)).toBe(false);
   });
 });

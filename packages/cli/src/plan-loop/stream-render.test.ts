@@ -1,11 +1,11 @@
 import type { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { RedactingStreamBuffer, redactSecrets, spawnLogged } from "./backends.js";
 import {
   CONTEXT_CHECKPOINT_ASK_LABELS,
@@ -523,7 +523,7 @@ describe("recorded claude run (queue-drift Ask fixture)", () => {
   });
 
   it("spawnLogged never renders a result event that arrives on the backend's stderr; the log keeps it", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-stream-render-"));
+    const dir = await makeTempDir("agent-kit-stream-render-");
     const stdoutResult =
       '{"type":"result","subtype":"success","total_cost_usd":0.5,"num_turns":2}\n';
     const stderrResult =
@@ -561,7 +561,7 @@ describe("recorded claude run (queue-drift Ask fixture)", () => {
   });
 
   it("is what spawnLogged sends to the terminal while the log keeps the full NDJSON", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-stream-render-"));
+    const dir = await makeTempDir("agent-kit-stream-render-");
     const logPath = path.join(dir, "run.log");
     const spawnFn = (() => {
       const ee = new EventEmitter() as EventEmitter & {

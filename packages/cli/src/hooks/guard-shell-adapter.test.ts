@@ -1,16 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { chmod, copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, copyFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 
 const repoRoot = path.resolve(fileURLToPath(import.meta.url), "../../../../..");
 
 describe(".cursor/hooks/agent/guard-shell.sh", () => {
   it("fails open with an agent_message when the CLI cannot be resolved", async () => {
     // Isolated tree: no node_modules/.bin/agent-kit and no packages/cli/dist to walk up to.
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-"));
+    const root = await makeTempDir("agent-kit-guard-shell-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
@@ -36,7 +36,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("passes the CLI's answer through byte for byte with its exit status", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-bytes-"));
+    const root = await makeTempDir("agent-kit-guard-shell-bytes-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
@@ -62,14 +62,14 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("ignores an exported AGENT_KIT_ROOT (only the Claude hook's private root is honored)", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-envroot-"));
+    const root = await makeTempDir("agent-kit-guard-shell-envroot-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
       await copyFile(path.join(repoRoot, ".cursor/hooks/agent", name), path.join(hookDir, name));
     }
     // A different tree with a resolvable CLI that a stray AGENT_KIT_ROOT would point at.
-    const other = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-other-"));
+    const other = await makeTempDir("agent-kit-guard-shell-other-");
     const otherBin = path.join(other, "node_modules", ".bin");
     await mkdir(otherBin, { recursive: true });
     await writeFile(
@@ -94,7 +94,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("runs a packages/cli/dist CLI from a repo path that contains spaces", async () => {
-    const root = path.join(await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-")), "my repo");
+    const root = path.join(await makeTempDir("agent-kit-guard-shell-"), "my repo");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
@@ -130,7 +130,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("prefers the project's node_modules/.bin CLI over a global one on PATH", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-local-"));
+    const root = await makeTempDir("agent-kit-guard-shell-local-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
@@ -184,7 +184,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
       "}",
       "",
     ].join("\n");
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-old-"));
+    const root = await makeTempDir("agent-kit-guard-shell-old-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     await copyFile(
@@ -213,7 +213,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("fails open with a message when the resolved CLI is a node script and node is missing", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-nonode-"));
+    const root = await makeTempDir("agent-kit-guard-shell-nonode-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
@@ -240,7 +240,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("fails open when a node_modules/.bin node shim resolves but node is missing", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-shim-"));
+    const root = await makeTempDir("agent-kit-guard-shell-shim-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
@@ -268,7 +268,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("runs a shim with an absolute node interpreter even when node is not on PATH", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-abs-"));
+    const root = await makeTempDir("agent-kit-guard-shell-abs-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
@@ -296,7 +296,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("fails open for a pnpm-style sh shim that runs node from PATH when node is missing", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-pnpm-"));
+    const root = await makeTempDir("agent-kit-guard-shell-pnpm-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {
@@ -326,7 +326,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
   });
 
   it("runs a pnpm-style shim through its sibling node when node is not on PATH", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "agent-kit-guard-shell-basedir-"));
+    const root = await makeTempDir("agent-kit-guard-shell-basedir-");
     const hookDir = path.join(root, ".cursor", "hooks", "agent");
     await mkdir(hookDir, { recursive: true });
     for (const name of ["guard-shell.sh", "resolve-agent-kit.sh"]) {

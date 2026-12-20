@@ -29,9 +29,13 @@ import {
   hitlExitCode,
 } from "../plan-loop/hitl-relay.js";
 import {
+  applyProcessEnv,
   CLAUDE_SUBAGENT_MODEL_ENV,
   describeResolvedRoles,
+  describeWorkerExport,
+  driverWorkerExport,
   loadRolesContext,
+  readDriverWorkerEnv,
   resolveReviewJobRole,
   resolveSubworkerModel,
   resolveWorkerRole,
@@ -175,17 +179,26 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
   let runRoles: RunRolesOptions | undefined;
   let dispatchEnv: NodeJS.ProcessEnv | undefined;
   const rolesWarnings: string[] = [];
+  // Env a run-plan-all driver hands to its agent's nested run-plan (ADR
+  // 2026-12-19 worker inheritance point 1); empty unless --backend was given.
+  let workerExport: Record<string, string> = {};
   if (kind === "run-plan" || slash === DRIVER_DISPATCH_SLASH) {
     const ctx = await loadRolesContext(root, kind === "run-plan");
     if (!ctx.ok) return { exitCode: 1, error: ctx.error };
+    // Only a nested run-plan reads the driver layer; run-plan-all sets it.
+    const driver = readDriverWorkerEnv(kind === "run-plan" ? process.env : {});
+    if (!driver.ok) return { exitCode: 1, error: driver.error };
+    rolesWarnings.push(...driver.warnings);
     const worker = resolveWorkerRole({
       flagBackend: input.backend,
       flagModel: input.model,
+      ...(driver.driver ? { driver: driver.driver } : {}),
       plan: ctx.plan,
       roles: ctx.roles,
       defaultBackend: "auto",
     });
     rolesWarnings.push(...worker.warnings);
+    if (slash === DRIVER_DISPATCH_SLASH) workerExport = driverWorkerExport(worker);
     backendRequest = worker.backend;
     model = worker.model;
     runRoles = {
@@ -214,6 +227,8 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
   const rolesNote = (line: string) =>
     input.events ? process.stderr.write(`${line}\n`) : console.log(line);
   for (const warning of rolesWarnings) rolesNote(`roles: ${warning}`);
+  const inherited = describeWorkerExport(workerExport);
+  if (inherited) rolesNote(inherited);
 
   if (input.events) {
     if (slash !== DRIVER_DISPATCH_SLASH) {
@@ -224,6 +239,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
     }
     // Driver mode owns stdout from here: every outcome, setup errors
     // included, is an event (no `error` / `stdout` text for the caller).
+    const restoreEnv = applyProcessEnv(workerExport);
     const exitCode = await runDispatchDriver({
       root,
       slash: DRIVER_DISPATCH_SLASH,
@@ -242,7 +258,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
       ...(input.versionFn ? { versionFn: input.versionFn } : {}),
       ...(input.localBackend ? { localBackend: input.localBackend } : {}),
       ...(input.lease ? { lease: input.lease } : {}),
-    });
+    }).finally(restoreEnv);
     return { exitCode };
   }
 
@@ -279,7 +295,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
     }
     if (input.dryRun) {
       const preview = [
-        `--dry-run: alias agent-kit run-plan (backend ${detected.id} at ${displayPath(detected.bin)})`,
+        `--dry-run: alias agent-kit run-plan (backend ${detected.id} at ${displayPath(detected.bin)}${runRoles ? `, from ${runRoles.backendSource}` : ""})`,
         "No agent will be started. Tick prompt is the existing run-plan loop prompt.",
       ].join("\n");
       return { exitCode: 0, stdout: preview };
@@ -418,6 +434,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
   // `local` only: after a failed start or session, ask whether the model went away.
   const probe = dispatchUnavailableProbe(detected.id, model, input.localBackend);
   const stopProbe = probe ? { unavailable: probe } : {};
+  const restoreEnv = applyProcessEnv(workerExport);
   try {
     const dispatch = {
       backendId: detected.id,
@@ -502,6 +519,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
         : String(err),
     };
   } finally {
+    restoreEnv();
     offTermination();
     restoreQueue?.();
     lease?.release();
@@ -658,7 +676,7 @@ export const runCommand = defineCommand({
   meta: {
     name: "run",
     description:
-      "Start one headless session from an L0 slash file. Numbered-list HITL answered from the terminal (claude backend). Never git-prod.",
+      "Start one headless session from a kit slash command. Confirmation questions come as numbered lists you answer in the terminal (claude backend). Never git-prod.",
   },
   args: {
     slash: {
@@ -679,7 +697,7 @@ export const runPlanAllCommand = defineCommand({
   meta: {
     name: "run-plan-all",
     description:
-      "Headless /run-plan-all queue from the L0 file. Numbered-list HITL answered from the terminal (claude backend). Never git-prod.",
+      "Headless /run-plan-all queue from the kit command file. Confirmation questions come as numbered lists you answer in the terminal (claude backend). Never git-prod.",
   },
   args: {
     ...runDispatchArgs,

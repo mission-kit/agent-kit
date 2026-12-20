@@ -1,6 +1,30 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { defineCommand } from "citty";
-import { formatPlanIndexLines, writePlanIndex } from "../plan-index/plan-index.js";
+import {
+  extractHandoffNamedPlans,
+  formatPlanIndexLines,
+  HANDOFF_REL,
+  writePlanIndex,
+} from "../plan-index/plan-index.js";
+import {
+  findUnnamedInProgressPlans,
+  queueCursorWinsMessage,
+  unnamedInProgressMessage,
+} from "../plan-loop/plan-state.js";
+
+/** Plan-field drift (ADR 2026-12-19 worker inheritance point 5), one stderr line each. */
+export async function planFieldDriftWarnings(root: string): Promise<string[]> {
+  const handoff = await readFile(path.join(root, HANDOFF_REL), "utf8").catch(() => "");
+  if (!handoff) return [];
+  const active = extractHandoffNamedPlans(handoff).active;
+  const lines = (await findUnnamedInProgressPlans(root, handoff)).map((file) =>
+    unnamedInProgressMessage(file, active),
+  );
+  const cursorWins = queueCursorWinsMessage(handoff);
+  if (cursorWins) lines.push(cursorWins);
+  return lines.map((line) => `warning: ${line}`);
+}
 
 export const planIndexCommand = defineCommand({
   meta: {
@@ -21,6 +45,7 @@ export const planIndexCommand = defineCommand({
   async run({ args }) {
     const root = path.resolve(args.cwd);
     const index = await writePlanIndex(root);
+    for (const line of await planFieldDriftWarnings(root)) process.stderr.write(`${line}\n`);
     if (args.json) {
       console.log(JSON.stringify(index, null, 2));
       return;

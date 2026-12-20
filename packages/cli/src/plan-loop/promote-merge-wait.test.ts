@@ -26,6 +26,7 @@ const open: PromotePrState = {
   mergeStateStatus: "CLEAN",
   url: "https://github.com/o/r/pull/1386",
   headRefOid: null,
+  baseRefName: null,
 };
 const merged: PromotePrState = {
   state: "MERGED",
@@ -34,6 +35,7 @@ const merged: PromotePrState = {
   mergeStateStatus: "UNKNOWN",
   url: open.url,
   headRefOid: null,
+  baseRefName: null,
 };
 
 describe("promote merge wait: Ask and config contract", () => {

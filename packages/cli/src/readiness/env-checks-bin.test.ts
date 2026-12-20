@@ -1,7 +1,7 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { chmod, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { extractDistIndexFromBinScript, readBinVersion } from "./env-checks.js";
 
 const PNPM_SHIM = `#!/bin/sh
@@ -31,7 +31,7 @@ describe("readBinVersion", () => {
   });
 
   it("resolves version from a shim that points at dist/index.js", async () => {
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-binver-"));
+    tmpDir = await makeTempDir("agent-kit-binver-");
     const pkgDir = path.join(tmpDir, "packages", "cli");
     await mkdir(path.join(pkgDir, "dist"), { recursive: true });
     await writeFile(path.join(pkgDir, "package.json"), JSON.stringify({ version: "5.8.0" }));
@@ -59,7 +59,7 @@ describe("readBinVersion", () => {
   }
 
   it("follows a local node_modules/.bin symlink to the package without reading the bundle", async () => {
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-binver-"));
+    tmpDir = await makeTempDir("agent-kit-binver-");
     const nm = path.join(tmpDir, "node_modules");
     const pkgDir = path.join(nm, "@dadado", "agent-kit-cli");
     const { reads, readFileImpl } = await bundleLayout(pkgDir, "6.1.0");
@@ -72,7 +72,7 @@ describe("readBinVersion", () => {
   });
 
   it("follows a global-style bin symlink without reading the bundle", async () => {
-    tmpDir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-binver-"));
+    tmpDir = await makeTempDir("agent-kit-binver-");
     const pkgDir = path.join(tmpDir, "lib", "node_modules", "@dadado", "agent-kit-cli");
     const { reads, readFileImpl } = await bundleLayout(pkgDir, "6.2.0");
     await mkdir(path.join(tmpDir, "bin"), { recursive: true });

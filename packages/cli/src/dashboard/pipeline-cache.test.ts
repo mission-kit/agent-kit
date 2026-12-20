@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -10,6 +9,7 @@ import {
   pipelineCacheJsonFromSnapshot,
   readCachedPipeline,
 } from "../../../../dashboard/lib/pipeline-cache.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");
 const dashboardDataScript = resolve(repoRoot, "dashboard/dashboard-data.mjs");
@@ -52,7 +52,7 @@ describe("readCachedPipeline", () => {
 describe("dashboard-data.mjs: gh run list cache", { timeout: 40_000 }, () => {
   /** Runs the data script with a `gh` shim that records each call to a marker file. */
   function runWithShim(prevPipeline: string) {
-    const work = mkdtempSync(join(tmpdir(), "ak-pipeline-cache-"));
+    const work = makeTempDirSync("ak-pipeline-cache-");
     try {
       const bin = join(work, "bin");
       const repo = join(work, "repo");

@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { HANDOFF_REL } from "../utils/kit-paths.js";
 import { HandoffLockHeldError, withHandoffWriteLock } from "./handoff-lock.js";
 import { type ClaimOwner, claimPaths, readClaims } from "./path-claims.js";
@@ -17,7 +17,7 @@ let root: string;
 let handoff: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(os.tmpdir(), "ak-handoff-lock-"));
+  root = await makeTempDir("ak-handoff-lock-");
   handoff = path.join(root, HANDOFF_REL);
   await mkdir(path.dirname(handoff), { recursive: true });
   await writeFile(handoff, "# Handoff\n", "utf8");

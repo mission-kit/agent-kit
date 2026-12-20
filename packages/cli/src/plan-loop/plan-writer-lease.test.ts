@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   acquirePlanWriterLease,
   holdQueueStatus,
@@ -36,7 +36,7 @@ const aliveSet =
     pids.includes(p.pid);
 
 async function tempRoot(handoff?: string): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-plan-writer-"));
+  const root = await makeTempDir("agent-kit-plan-writer-");
   if (handoff !== undefined) {
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     await writeFile(path.join(root, ".cursor", "HANDOFF.md"), handoff);
@@ -141,6 +141,43 @@ describe("acquirePlanWriterLease", () => {
     expect(got.message).toContain("dispatcher pid 1001");
     expect(got.message).toContain("agent-kit run-plan did not start");
     expect(await readFile(path.join(root, QUEUE_LEASE_RELPATH), "utf8")).toBe(before);
+  });
+
+  it("a reparented background child of the holder's session is told not to detach, not 'another live session'", async () => {
+    const root = await tempRoot();
+    await writeLease(root, lease());
+    const before = await readFile(path.join(root, QUEUE_LEASE_RELPATH), "utf8");
+    // pid 4004 carries the holder's session but its parent is 1 (the
+    // subreaper): `nohup agent-kit run-plan &` from a shell that exited.
+    const got = acquirePlanWriterLease(
+      root,
+      "agent-kit run-plan",
+      env(aliveSet(1001, 1002), {
+        nested: { session: "s-holder", pid: 4004, canCheckAncestry: true, parentOf },
+      }),
+    );
+    expect(got.kind).toBe("refused");
+    if (got.kind !== "refused") return;
+    expect(got.message).toBe(
+      "Queue lease held: same session (s-holder), but this process is not under the dispatcher pid 1001 or its agent pid 1002: do not background-detach the worker; run the nested agent-kit run-plan in the foreground of the agent's shell and wait for it. agent-kit run-plan did not start.",
+    );
+    expect(got.message).not.toContain("another live session");
+    expect(await readFile(path.join(root, QUEUE_LEASE_RELPATH), "utf8")).toBe(before);
+  });
+
+  it("an orphaned holder keeps the orphan wording even for the same session", async () => {
+    const root = await tempRoot();
+    await writeLease(root, lease());
+    const got = acquirePlanWriterLease(
+      root,
+      "agent-kit run-plan",
+      env(aliveSet(1002), {
+        nested: { session: "s-holder", pid: 4004, canCheckAncestry: true, parentOf },
+      }),
+    );
+    expect(got.kind).toBe("refused");
+    if (got.kind !== "refused") return;
+    expect(got.message).toContain("orphaned agent pid 1002");
   });
 
   it("a subsession of the holder runs under its lease: no acquire, no refuse, file untouched", async () => {

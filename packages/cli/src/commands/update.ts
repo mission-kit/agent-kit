@@ -49,7 +49,7 @@ export const updateCommand = defineCommand({
   meta: {
     name: "update",
     description:
-      "Re-apply L0/packs/skills from the registry (never overwrites L3). --check = notify-only.",
+      "Re-apply the kit's core files, packs and skills from the registry (never overwrites files you protected). --check = notify-only.",
   },
   args: {
     cwd: {

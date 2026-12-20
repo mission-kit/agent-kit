@@ -8,10 +8,14 @@ import {
 } from "../../../../dashboard/lib/guards.mjs";
 import { listBackendIds } from "./backends.js";
 import {
+  applyProcessEnv,
   describeResolvedRoles,
+  describeWorkerExport,
+  driverWorkerExport,
   parseModelRoles,
   ROLE_CAPABILITIES,
   ROLE_MODEL_ID,
+  readDriverWorkerEnv,
   readPlanRoleOverrides,
   resolveReviewerRole,
   resolveReviewJobRole,
@@ -19,6 +23,8 @@ import {
   resolveWorkerRole,
   reviewModelFamily,
   reviewModelRelation,
+  WORKER_BACKEND_ENV,
+  WORKER_MODEL_ENV,
 } from "./model-roles.js";
 
 describe("ROLE_CAPABILITIES", () => {
@@ -424,5 +430,100 @@ describe("resolveReviewJobRole", () => {
     expect(
       resolveReviewJobRole({ roles: { reviewer: { model: "opus" } } }).refusal,
     ).toBeUndefined();
+  });
+});
+
+describe("driver layer (ADR 2026-12-19 worker inheritance)", () => {
+  const plan = { workerBackend: "codex", workerModel: "gpt-x" };
+  const roles = { worker: { backend: "claude", model: "opus" } };
+
+  it("flag > driver > plan > config, with source driver", () => {
+    const driver = { backend: "local", model: "omarchy:q" };
+    expect(
+      resolveWorkerRole({ driver, plan, roles, defaultBackend: "cursor-agent" }),
+    ).toMatchObject({
+      backend: "local",
+      backendSource: "driver",
+      model: "omarchy:q",
+      modelSource: "driver",
+    });
+    const flagged = resolveWorkerRole({
+      flagBackend: "claude",
+      driver,
+      plan,
+      roles,
+      defaultBackend: "cursor-agent",
+    });
+    expect(flagged).toMatchObject({ backend: "claude", backendSource: "flag" });
+    expect(flagged.model).toBeUndefined();
+    expect(flagged.warnings.join(" ")).toMatch(/driver model omarchy:q ignored/);
+  });
+
+  it("a nested --model flag alone applies on top of the driver backend", () => {
+    expect(
+      resolveWorkerRole({
+        flagModel: "omarchy:other",
+        driver: { backend: "local", model: "omarchy:q" },
+        defaultBackend: "cursor-agent",
+      }),
+    ).toMatchObject({ backend: "local", model: "omarchy:other", modelSource: "flag" });
+  });
+
+  it("reads the env: empty or auto is no layer, unknown or malformed stops, a lone model is ignored", () => {
+    expect(readDriverWorkerEnv({})).toEqual({ ok: true, warnings: [] });
+    expect(readDriverWorkerEnv({ [WORKER_BACKEND_ENV]: "auto" })).toEqual({
+      ok: true,
+      warnings: [],
+    });
+    expect(
+      readDriverWorkerEnv({ [WORKER_BACKEND_ENV]: " Local ", [WORKER_MODEL_ENV]: "omarchy:q" }),
+    ).toEqual({ ok: true, driver: { backend: "local", model: "omarchy:q" }, warnings: [] });
+    expect(readDriverWorkerEnv({ [WORKER_BACKEND_ENV]: "gpt-cloud" })).toMatchObject({
+      ok: false,
+    });
+    expect(
+      readDriverWorkerEnv({ [WORKER_BACKEND_ENV]: "claude", [WORKER_MODEL_ENV]: "a b" }),
+    ).toMatchObject({ ok: false });
+    const lone = readDriverWorkerEnv({ [WORKER_MODEL_ENV]: "opus" });
+    expect(lone).toMatchObject({ ok: true });
+    expect(lone.ok && lone.driver).toBeFalsy();
+    expect(lone.ok && lone.warnings.join(" ")).toMatch(/ignored/);
+  });
+
+  it("exports only a flag-sourced, non-auto driver backend, and the model only from its flag", () => {
+    const flag = resolveWorkerRole({
+      flagBackend: "local",
+      flagModel: "omarchy:q",
+      defaultBackend: "auto",
+    });
+    expect(driverWorkerExport(flag)).toEqual({
+      [WORKER_BACKEND_ENV]: "local",
+      [WORKER_MODEL_ENV]: "omarchy:q",
+    });
+    expect(describeWorkerExport(driverWorkerExport(flag))).toBe(
+      "roles: nested run-plan workers inherit backend local, model omarchy:q (driver flag; AGENT_KIT_WORKER_BACKEND)",
+    );
+    const auto = resolveWorkerRole({ flagBackend: "auto", defaultBackend: "auto" });
+    expect(driverWorkerExport(auto)).toEqual({});
+    const config = resolveWorkerRole({ flagModel: "sonnet", roles, defaultBackend: "auto" });
+    expect(driverWorkerExport(config)).toEqual({});
+    expect(describeWorkerExport({})).toBeNull();
+    const planModel = resolveWorkerRole({
+      flagBackend: "codex",
+      plan: { workerModel: "gpt-x" },
+      defaultBackend: "auto",
+    });
+    expect(driverWorkerExport(planModel)).toEqual({ [WORKER_BACKEND_ENV]: "codex" });
+  });
+
+  it("applyProcessEnv sets and restores, including keys that were unset", () => {
+    process.env[WORKER_MODEL_ENV] = "before";
+    const restore = applyProcessEnv({ [WORKER_BACKEND_ENV]: "local", [WORKER_MODEL_ENV]: "m" });
+    expect(process.env[WORKER_BACKEND_ENV]).toBe("local");
+    expect(process.env[WORKER_MODEL_ENV]).toBe("m");
+    restore();
+    expect(process.env[WORKER_BACKEND_ENV]).toBeUndefined();
+    expect(process.env[WORKER_MODEL_ENV]).toBe("before");
+    delete process.env[WORKER_MODEL_ENV];
   });
 });

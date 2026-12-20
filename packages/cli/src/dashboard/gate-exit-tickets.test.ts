@@ -3,8 +3,7 @@
 // gate-exit branches, same merged test, same hidden history. The dashboard copy
 // never fetches; the fixtures use a local bare origin, so the CLI's fetch is a no-op.
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,6 +19,7 @@ import {
 import { buildFlightLogTickets } from "../../../../dashboard/lib/semantic-model.mjs";
 import { groundControlStatus } from "../commands/ground-control.js";
 import * as gateExit from "../plan-loop/gate-exit.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 
 const GIT_ENV: NodeJS.ProcessEnv = {
   ...process.env,
@@ -40,7 +40,7 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 async function repo(opts: { origin?: boolean } = {}) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-kit-ticket-parity-"));
+  const dir = await makeTempDir("agent-kit-ticket-parity-");
   const root = path.join(dir, "root");
   const bare = path.join(dir, "origin.git");
   await mkdir(root);

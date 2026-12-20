@@ -42,6 +42,8 @@ jobs:
         with:
           # The PR range base..head needs full history.
           fetch-depth: 0
+          # The scan reads local history only; keep the token out of .git/config.
+          persist-credentials: false
 
       - name: Scan PR commits and body
         # PR fields go through env, never interpolated into the script.

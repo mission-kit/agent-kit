@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { readJson } from "../utils/fs.js";
 import { executeSafeReadinessFixes } from "./safe-fixes.js";
 
@@ -29,7 +29,7 @@ const REQUIRED_SECRET_PATTERNS = [
  * scan.stack.packageManagerEvidence ?? [])`, no fourth `actions` argument).
  */
 async function actionlessEssentialFixture(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-essential-defer-"));
+  const root = await makeTempDir("agent-kit-essential-defer-");
   await mkdir(path.join(root, ".cursor"), { recursive: true });
   await writeFile(path.join(root, ".cursor", "agent-kit.json"), JSON.stringify({ version: "1" }));
   await mkdir(path.join(root, "docs"));
@@ -111,7 +111,7 @@ describe("createOnboardingState — essential deferral (defect 4 amend)", () => 
     // needs_choice. Defer both; only the actionless one should count as
     // resolved. Pre-amendment code treated any essential-plus-deferral as
     // resolved, so this fixture would have flipped to "completed".
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-essential-defer-action-"));
+    const root = await makeTempDir("agent-kit-essential-defer-action-");
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     await writeFile(path.join(root, ".cursor", "agent-kit.json"), JSON.stringify({ version: "1" }));
     await writeFile(path.join(root, "README.md"), "# Sample\n");

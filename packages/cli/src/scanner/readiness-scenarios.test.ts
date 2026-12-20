@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
-import { access, cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { access, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { performInstall } from "../commands/install.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { fileExists } from "../utils/fs.js";
 import { createReadinessReport } from "./readiness.js";
 import { executeSafeReadinessFixes } from "./safe-fixes.js";
@@ -30,7 +30,7 @@ async function initializeGit(root: string): Promise<void> {
 
 describe("readiness integration scenarios", () => {
   it("classifies an empty directory as greenfield with unknown purpose", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-empty-"));
+    const root = await makeTempDir("agent-kit-empty-");
     const scan = await runScanner(root);
     const report = createReadinessReport(scan, {
       generatorVersion: "test",
@@ -45,7 +45,7 @@ describe("readiness integration scenarios", () => {
   });
 
   it("detects Node with lockfile package manager without inventing pnpm", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-node-lock-"));
+    const root = await makeTempDir("agent-kit-node-lock-");
     await writeFile(
       path.join(root, "package.json"),
       JSON.stringify({
@@ -65,7 +65,7 @@ describe("readiness integration scenarios", () => {
   });
 
   it("detects a monorepo from workspace configuration", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-monorepo-"));
+    const root = await makeTempDir("agent-kit-monorepo-");
     await writeFile(
       path.join(root, "package.json"),
       JSON.stringify({
@@ -90,7 +90,7 @@ describe("readiness integration scenarios", () => {
   });
 
   it("preserves customized artifacts while applying safe readiness fixes", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-customized-"));
+    const root = await makeTempDir("agent-kit-customized-");
     const handoff = "# Handoff - active work\n\n- Next: keep this file\n";
     const plan = "---\nname: active-delivery\n---\n# Active delivery\n";
     const customRule = "# Custom project rule\n";
@@ -120,7 +120,7 @@ describe("readiness integration scenarios", () => {
   });
 
   it("classifies docs/ops n8n+SQL repositories without inventing an app stack", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-docs-ops-"));
+    const root = await makeTempDir("agent-kit-docs-ops-");
     await Promise.all([
       mkdir(path.join(root, "docs")),
       mkdir(path.join(root, "n8n")),
@@ -150,7 +150,7 @@ describe("readiness integration scenarios", () => {
     ) {
       return; // dogfood fixture only in private repo
     }
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-dogfood-ops-"));
+    const root = await makeTempDir("agent-kit-dogfood-ops-");
     await cp(FIXTURE_ROOT, root, { recursive: true });
     await initializeGit(root);
     await git(root, "remote", "add", "origin", "git@git.example.test:ops/knowledge-base.git");

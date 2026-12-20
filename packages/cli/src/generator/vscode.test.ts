@@ -1,13 +1,13 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import type { ProjectProfile } from "../types.js";
 import { fileExists } from "../utils/fs.js";
 import { generateVSCodeArtifacts } from "./vscode.js";
 
 async function createTempDir(): Promise<string> {
-  return mkdtemp(path.join(tmpdir(), "ak-vscode-"));
+  return makeTempDir("ak-vscode-");
 }
 
 function minimalProfile(

@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   CLI_BIN_NAMES,
   checkForUpdates,
@@ -131,7 +131,7 @@ describe("checkForUpdates", () => {
   }
 
   it("skips factory/dev registry without network", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
+    const cwd = await makeTempDir("ak-check-");
     temps.push(cwd);
     await writeManifest(cwd, "4.7.2", {
       url: "https://github.com/agent-kit-startup/agent-kit-dev",
@@ -143,7 +143,7 @@ describe("checkForUpdates", () => {
   });
 
   it("names the binary upgrade when the CLI itself is behind the latest tag", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
+    const cwd = await makeTempDir("ak-check-");
     temps.push(cwd);
     await writeManifest(cwd, "4.7.0", {
       url: "https://github.com/mission-kit/agent-kit",
@@ -158,7 +158,7 @@ describe("checkForUpdates", () => {
   });
 
   it("keeps the plain apply hint when the CLI is current", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
+    const cwd = await makeTempDir("ak-check-");
     temps.push(cwd);
     await writeManifest(cwd, "0.1.0", {
       url: "https://github.com/mission-kit/agent-kit",
@@ -172,7 +172,7 @@ describe("checkForUpdates", () => {
   });
 
   it("reports update-available when latest is newer (notify-only)", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
+    const cwd = await makeTempDir("ak-check-");
     temps.push(cwd);
     await writeManifest(cwd, "4.7.0", {
       url: "https://github.com/mission-kit/agent-kit",
@@ -187,7 +187,7 @@ describe("checkForUpdates", () => {
   });
 
   it("reports up-to-date", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
+    const cwd = await makeTempDir("ak-check-");
     temps.push(cwd);
     await writeManifest(cwd, "4.7.2", {
       url: "https://github.com/mission-kit/agent-kit",
@@ -199,7 +199,7 @@ describe("checkForUpdates", () => {
   });
 
   it("respects opt-out (enabled false)", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
+    const cwd = await makeTempDir("ak-check-");
     temps.push(cwd);
     await writeManifest(cwd, "4.7.0", {
       url: "https://github.com/mission-kit/agent-kit",
@@ -214,7 +214,7 @@ describe("checkForUpdates", () => {
   });
 
   it("respects interval throttle", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
+    const cwd = await makeTempDir("ak-check-");
     temps.push(cwd);
     await writeManifest(cwd, "4.7.0", {
       url: "https://github.com/mission-kit/agent-kit",
@@ -236,15 +236,15 @@ describe("checkForUpdates", () => {
   });
 
   it("skips when no manifest", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-"));
+    const cwd = await makeTempDir("ak-check-");
     temps.push(cwd);
     const result = await checkForUpdates(cwd);
     expect(result.status).toBe("skipped-no-manifest");
   });
 
   it("compares --registry local checkout instead of public tags", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-consumer-"));
-    const kit = await mkdtemp(path.join(tmpdir(), "ak-check-kit-"));
+    const cwd = await makeTempDir("ak-check-consumer-");
+    const kit = await makeTempDir("ak-check-kit-");
     temps.push(cwd, kit);
     await writeManifest(cwd, "5.0.0", {
       url: "https://github.com/mission-kit/agent-kit",
@@ -270,8 +270,8 @@ describe("checkForUpdates", () => {
   });
 
   it("does not report public up-to-date when local --registry L0 drifted", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-check-drift-c-"));
-    const kit = await mkdtemp(path.join(tmpdir(), "ak-check-drift-k-"));
+    const cwd = await makeTempDir("ak-check-drift-c-");
+    const kit = await makeTempDir("ak-check-drift-k-");
     temps.push(cwd, kit);
     await writeManifest(cwd, "5.0.0", {
       url: "https://github.com/mission-kit/agent-kit",
@@ -318,7 +318,7 @@ describe("checkRunningCliVsNpmLatest", () => {
   }
 
   it("skips when updateCheck is disabled (no fetch)", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-cli-ver-"));
+    const cwd = await makeTempDir("ak-cli-ver-");
     temps.push(cwd);
     await writeConfig(cwd, { updateCheck: { enabled: false } });
     const fetchLatest = vi.fn(async () => "9.9.9");
@@ -328,7 +328,7 @@ describe("checkRunningCliVsNpmLatest", () => {
   });
 
   it("is on by default with no config, and off under CI or the env opt-out (no fetch)", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-cli-ver-"));
+    const cwd = await makeTempDir("ak-cli-ver-");
     temps.push(cwd);
     const fetchLatest = vi.fn(async () => "999.0.0");
     const on = await checkRunningCliVsNpmLatest(cwd, { respectPrefs: true, env: {}, fetchLatest });
@@ -352,7 +352,7 @@ describe("checkRunningCliVsNpmLatest", () => {
   });
 
   it("skips within interval (no fetch)", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-cli-ver-"));
+    const cwd = await makeTempDir("ak-cli-ver-");
     temps.push(cwd);
     await writeConfig(cwd, {
       updateCheck: {
@@ -372,7 +372,7 @@ describe("checkRunningCliVsNpmLatest", () => {
   });
 
   it("reports behind vs injected npm latest without a manifest", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-cli-ver-"));
+    const cwd = await makeTempDir("ak-cli-ver-");
     temps.push(cwd);
     const result = await checkRunningCliVsNpmLatest(cwd, { latestVersion: "999.0.0" });
     expect(result.status).toBe("behind");
@@ -383,21 +383,21 @@ describe("checkRunningCliVsNpmLatest", () => {
   });
 
   it("reports up-to-date when npm latest matches KIT_VERSION", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-cli-ver-"));
+    const cwd = await makeTempDir("ak-cli-ver-");
     temps.push(cwd);
     const result = await checkRunningCliVsNpmLatest(cwd, { latestVersion: KIT_VERSION });
     expect(result.status).toBe("up-to-date");
   });
 
   it("reports ahead when this binary is newer than npm latest", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-cli-ver-"));
+    const cwd = await makeTempDir("ak-cli-ver-");
     temps.push(cwd);
     const result = await checkRunningCliVsNpmLatest(cwd, { latestVersion: "0.0.1" });
     expect(result.status).toBe("ahead");
   });
 
   it("warnIfRunningCliBehindNpm prints only when behind", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-cli-ver-"));
+    const cwd = await makeTempDir("ak-cli-ver-");
     temps.push(cwd);
     const warnings: string[] = [];
     const behind = await warnIfRunningCliBehindNpm(cwd, {
@@ -527,7 +527,7 @@ describe("dual-name npm latest (@dadado/agent-kit-cli + @missionkit/agent-kit)",
 
 describe("stampLastCheckedAt", () => {
   it("never writes an enabled default (an explicit true turns on the legacy nudge)", async () => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "ak-stamp-"));
+    const cwd = await makeTempDir("ak-stamp-");
     try {
       await stampLastCheckedAt(cwd);
       const written = JSON.parse(

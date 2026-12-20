@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { RUN_CATALOG } from "../plan-loop/dispatch.js";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 import {
   buildCommandsCatalog,
   COMMAND_AUDIENCES,
@@ -61,7 +61,7 @@ function schemaErrors(node: SchemaNode, value: unknown, at = "$"): string[] {
 }
 
 function scratchWorkspace(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "ak-commands-catalog-"));
+  const dir = makeTempDirSync("ak-commands-catalog-");
   mkdirSync(join(dir, ".cursor", "commands"), { recursive: true });
   for (const [name, body] of Object.entries(files)) {
     writeFileSync(join(dir, ".cursor", "commands", name), body);
@@ -227,7 +227,7 @@ describe("commands catalog", () => {
   });
 
   it("returns an empty catalog when the workspace has no .cursor/commands/", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ak-commands-catalog-empty-"));
+    const dir = makeTempDirSync("ak-commands-catalog-empty-");
     try {
       const catalog = await buildCommandsCatalog(dir);
       expect(catalog.commands).toEqual([]);

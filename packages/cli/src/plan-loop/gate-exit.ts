@@ -41,7 +41,7 @@ export const GATE_EXIT_FINDINGS_MAX_CHARS = 32 * 1024;
 const SAFE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
 /** Fallback identity for a landing on a box with no git identity (timers, CI). */
-const FALLBACK_GIT_IDENTITY = [
+export const FALLBACK_GIT_IDENTITY = [
   "-c",
   "user.name=agent-kit",
   "-c",
@@ -673,7 +673,7 @@ export async function landGateExit(opts: LandGateExitOptions): Promise<LandGateE
   return result;
 }
 
-interface OpenReviewInput {
+export interface OpenReviewInput {
   branch: string;
   base: string;
   title: string;
@@ -721,7 +721,7 @@ export async function findAuthenticatedForge(input: {
 }
 
 /** PR (`gh`) or MR (`glab`) when the binary is on PATH and authenticated; else the manual command. */
-async function openReview(input: OpenReviewInput): Promise<string | null> {
+export async function openReview(input: OpenReviewInput): Promise<string | null> {
   const found = await findAuthenticatedForge(input);
   if (found) {
     const { forge, bin } = found;

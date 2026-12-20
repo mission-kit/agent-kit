@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderQueueLease } from "../commands/queue.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   acquireQueueLease,
   decideQueueLease,
@@ -106,7 +106,7 @@ describe("decideQueueLease (pure)", () => {
 });
 
 async function tempRoot(handoff?: string): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-queue-lease-"));
+  const root = await makeTempDir("agent-kit-queue-lease-");
   if (handoff !== undefined) {
     await mkdir(path.join(root, ".cursor"), { recursive: true });
     await writeFile(path.join(root, ".cursor", "HANDOFF.md"), handoff);

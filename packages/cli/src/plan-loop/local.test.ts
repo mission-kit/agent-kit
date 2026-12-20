@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { localRunProblem } from "../commands/run-plan.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { type BackendProgress, getBackend, type HitlRunOptions } from "./backends.js";
 import { detectAgentBackend, EXPLICIT_ONLY_BACKENDS, isBackendId } from "./detect.js";
 import type { RawAnswer } from "./hitl-relay.js";
@@ -76,7 +77,7 @@ function fakeSpawn(calls?: string[][]): SpawnFn {
 }
 
 async function workspace(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-local-ws-"));
+  const root = await makeTempDir("agent-kit-local-ws-");
   await mkdir(path.join(root, ".cursor", "commands"), { recursive: true });
   await writeFile(path.join(root, ".cursor", "commands", "run-plan.md"), "# /run-plan\n");
   return root;
@@ -308,7 +309,7 @@ describe("local provider setup (point 6)", () => {
   });
 
   it("ollama: a temporary provider extension in a kit-owned dir, placeholder key, removed by cleanup", async () => {
-    const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "agent-kit-local-tmproot-"));
+    const tmpRoot = await makeTempDir("agent-kit-local-tmproot-");
     const setup = await prepareLocalProvider(
       LLAMA,
       { source: "ollama", sourceId: "llama3.1:8b" },
@@ -638,7 +639,7 @@ describe("local backend with the fake pi (rpc relay)", () => {
   });
 
   it("the temp provider is removed when pi fails to start", async () => {
-    const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "agent-kit-local-tmproot-"));
+    const tmpRoot = await makeTempDir("agent-kit-local-tmproot-");
     const failing = (() => {
       throw new Error("spawn pi ENOENT");
     }) as unknown as SpawnFn;
@@ -658,7 +659,7 @@ describe("local backend with the fake pi (rpc relay)", () => {
   });
 
   it("a slash prompt without its SoT file fails closed before a model is prepared", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-local-empty-"));
+    const root = await makeTempDir("agent-kit-local-empty-");
     const { calls, execFn } = fakeExec({ "overlay pi qwen3.8-27b-gufo": [overlayOk] });
     await expect(
       createLocalBackend({ ...deps([QWEN]), execFn }).run({

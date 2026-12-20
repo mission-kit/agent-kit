@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KIT_CLI_PACKAGE_NAME } from "../lifecycle/cli-dist-stamp.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   createWorkerWorktree,
   defaultWorktreeParent,
@@ -23,7 +23,7 @@ function git(args: string[], cwd = root): string {
 }
 
 beforeEach(async () => {
-  tmp = await realpath(await mkdtemp(path.join(os.tmpdir(), "ak-wt-")));
+  tmp = await realpath(await makeTempDir("ak-wt-"));
   root = path.join(tmp, "repo");
   parent = path.join(tmp, "wts");
   await mkdir(root);

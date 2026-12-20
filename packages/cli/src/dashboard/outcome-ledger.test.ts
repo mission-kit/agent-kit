@@ -3,8 +3,7 @@
 // event identity, the never-rewarded signals, the flow signal and the
 // test-result collector. The snapshot wiring is covered in
 // dashboard-data-snapshot.test.ts.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -29,6 +28,7 @@ import {
   summarizeOutcomeLedger,
   TEST_RESULTS_REL,
 } from "../../../../dashboard/lib/outcome-ledger.mjs";
+import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
 
@@ -312,7 +312,7 @@ describe("outcome ledger fold", () => {
   });
 
   it("never overwrites an unreadable ledger or one of another version", () => {
-    const root = mkdtempSync(join(tmpdir(), "ak-outcome-ledger-v2-"));
+    const root = makeTempDirSync("ak-outcome-ledger-v2-");
     mkdirSync(join(root, ".cursor", "context"), { recursive: true });
     const path = join(root, OUTCOME_LEDGER_REL);
     writeFileSync(path, "{ not json");
@@ -456,7 +456,7 @@ describe("flow signal", () => {
 
 describe("ledger and test-result files", () => {
   function scratch() {
-    return mkdtempSync(join(tmpdir(), "ak-outcome-ledger-"));
+    return makeTempDirSync("ak-outcome-ledger-");
   }
 
   it("writes only on change and leaves no file for an empty ledger", () => {

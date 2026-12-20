@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { contentHash } from "./overlay.js";
 import { KNOWN_SHIPPED_OVERLAY_HASHES } from "./overlay-known-hashes.js";
 import {
@@ -20,7 +20,7 @@ const FILE: RetiredManagedFile = {
 };
 
 async function project(body?: string): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "ak-retired-"));
+  const root = await makeTempDir("ak-retired-");
   if (body !== undefined) {
     await mkdir(path.join(root, path.dirname(FILE.path)), { recursive: true });
     await writeFile(path.join(root, FILE.path), body, "utf8");

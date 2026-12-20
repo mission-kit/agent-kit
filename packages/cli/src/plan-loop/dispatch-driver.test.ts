@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeRun } from "../commands/run.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { type AgentBackend, claudeBackend, resetClaudeVersionCache } from "./backends.js";
 import {
   createQueueStateWatcher,
@@ -34,7 +35,7 @@ function parseNdjson(text: string): Ev[] {
 
 /** Temp kit workspace with the L0 `/run-plan-all` command file the dispatch reads. */
 async function queueWorkspace(): Promise<string> {
-  const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-queue-driver-"));
+  const root = await makeTempDir("agent-kit-queue-driver-");
   await mkdir(path.join(root, ".cursor", "commands"), { recursive: true });
   await writeFile(
     path.join(root, ".cursor", "commands", "run-plan-all.md"),
@@ -462,7 +463,7 @@ describe("run-plan-all driver mode (fake claude, scripted client, no TTY)", () =
   });
 
   it("a setup failure is a log event plus run_end exit 1 (no run_start)", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-queue-driver-empty-"));
+    const root = await makeTempDir("agent-kit-queue-driver-empty-");
     const client = scriptedClient(() => null);
     const code = await runDispatchDriver({
       root,
@@ -777,7 +778,7 @@ describe.skipIf(process.platform === "win32")(
   () => {
     it("a scripted client over pipes answers a background-task gate through the real CLI", async () => {
       const root = await queueWorkspace();
-      const bin = await mkdtemp(path.join(os.tmpdir(), "agent-kit-queue-driver-bin-"));
+      const bin = await makeTempDir("agent-kit-queue-driver-bin-");
       const shim = path.join(bin, "claude");
       await writeFile(
         shim,

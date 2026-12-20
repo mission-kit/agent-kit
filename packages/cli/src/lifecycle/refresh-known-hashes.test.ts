@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { contentHash } from "./overlay.js";
 import { KNOWN_SHIPPED_OVERLAY_HASHES } from "./overlay-known-hashes.js";
 import {
@@ -30,7 +30,7 @@ export const KNOWN_SHIPPED_OVERLAY_HASHES: ReadonlySet<string> = new Set([
 `;
 
 async function makeFixture(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "agent-kit-known-hashes-"));
+  const dir = await makeTempDir("agent-kit-known-hashes-");
   const file = path.join(dir, "overlay-known-hashes.ts");
   await writeFile(file, FIXTURE, "utf8");
   return file;

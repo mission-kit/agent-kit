@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import { createReadinessReport } from "./readiness.js";
 import { runScanner } from "./scan.js";
 import { serializeReadinessReport } from "./snapshot.js";
@@ -24,14 +24,14 @@ async function initializeGit(root: string): Promise<void> {
 
 describe("runScanner", () => {
   it("detects greenfield repo", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-greenfield-"));
+    const root = await makeTempDir("agent-kit-greenfield-");
     await writeFile(path.join(root, "README.md"), "# temp");
     const result = await runScanner(root);
     expect(result.isGreenfield).toBe(true);
   });
 
   it("detects existing node project", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-existing-"));
+    const root = await makeTempDir("agent-kit-existing-");
     await writeFile(
       path.join(root, "package.json"),
       JSON.stringify({
@@ -48,7 +48,7 @@ describe("runScanner", () => {
   });
 
   it("recognizes documentation, operations, automation, and knowledge evidence", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-ops-"));
+    const root = await makeTempDir("agent-kit-ops-");
     await Promise.all([
       mkdir(path.join(root, "docs")),
       mkdir(path.join(root, "runbooks")),
@@ -66,7 +66,7 @@ describe("runScanner", () => {
   });
 
   it("does not infer a provider from a custom hostname substring", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-custom-provider-"));
+    const root = await makeTempDir("agent-kit-custom-provider-");
     await writeFile(path.join(root, "README.md"), "# Repository");
     await initializeGit(root);
     await git(root, "remote", "add", "origin", "ssh://git@github.internal.example/team/repo.git");
@@ -88,7 +88,7 @@ describe("runScanner", () => {
   }, 15_000);
 
   it("uses GitLab CI as supporting evidence for self-hosted GitLab", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-gitlab-provider-"));
+    const root = await makeTempDir("agent-kit-gitlab-provider-");
     await writeFile(path.join(root, ".gitlab-ci.yml"), "test:\n  script: echo test\n");
     await initializeGit(root);
     await git(root, "remote", "add", "origin", "git@git.example.test:team/repo.git");
@@ -103,7 +103,7 @@ describe("runScanner", () => {
   }, 15_000);
 
   it("does not request provider confirmation for a local-only repository", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-local-only-"));
+    const root = await makeTempDir("agent-kit-local-only-");
     await writeFile(path.join(root, "README.md"), "# Local repository");
     await initializeGit(root);
     const scan = await runScanner(root);
@@ -122,7 +122,7 @@ describe("runScanner", () => {
   }, 15_000);
 
   it("builds a portable readiness snapshot with grouped checks and owned actions", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-readiness-"));
+    const root = await makeTempDir("agent-kit-readiness-");
     await mkdir(path.join(root, "docs"));
     await writeFile(path.join(root, "docs", "runbook.md"), "# Runbook");
     const scan = await runScanner(root);
@@ -149,7 +149,7 @@ describe("runScanner", () => {
     // no root manifest, packages one level down, only docs at the root — the
     // exact shape that used to land purpose on "documentation" and
     // stack.detected on essential needs_choice with no action.
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-dart-flutter-monorepo-"));
+    const root = await makeTempDir("agent-kit-dart-flutter-monorepo-");
     await mkdir(path.join(root, "core"));
     await mkdir(path.join(root, "app"));
     await mkdir(path.join(root, "docs"));
@@ -179,7 +179,7 @@ describe("runScanner", () => {
   });
 
   it("reads a CI run: step as validation evidence when the scanner found no stack commands (defect 5)", async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "agent-kit-ci-validation-evidence-"));
+    const root = await makeTempDir("agent-kit-ci-validation-evidence-");
     // pyproject.toml alone yields zero stack.testCommands / validationCommands
     // today (see detect-stack.ts's python branch), so without CI evidence
     // this repo's quality.validation would stay "manual" despite full CI.
