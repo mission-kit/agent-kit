@@ -10,6 +10,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.35.0] - 2026-12-20
+
+### Added
+
+- `docs/pi-kit-surface.md` has a section on reasoning effort and token budget for an Omarchy local model served by gufo: how the generated pi overlay maps thinking levels to the efforts the chat template accepts, `pi --thinking low` for mechanical turns, and gufo's `--reasoning-budget` server flag and `reasoning_budget_tokens` request field, which pi sends only when the model sets `compat.thinkingTokenBudgetField` and `thinkingBudgets`.
+
+### Changed
+
+- pi sessions get a smaller kit context in the system prompt, which pi sends with every turn: the HANDOFF excerpt is capped at 6 KB instead of 12 KB, the Backlog and Parked plan lists in it become one line that points to the Pending plans index, and that index names the active plan and 12 other open plans, then gives counts for the rest and for exhausted plans (`agent-kit plan-index` still lists them all). With a long backlog list, the run queue fields it used to push out of the excerpt now appear in it, with long values truncated. Claude Code and Cursor context is unchanged.
+- `install` and `update` detect Claude Code and write its slash commands, hooks and permission rows without a flag. Signals: a `claude` executable on PATH, or files of your own in `.claude/`; the command prints which one it found. `--no-claude` turns detection off for that run, `--claude` still forces the set, and a repository with no sign of Claude Code gets the same files as before. A detected run does not write through a symlink that leaves the project, and leaves a `.claude/settings.json` you protected yourself alone.
+- `update --all` applies the same detection per repository and includes the Claude Code files in each pull request; `--claude` and `--no-claude` now apply to it too.
+- The "Claude Code command adapters missing" line of `install` is part of the readiness summary instead of the last line of the log.
+- The `CLAUDE.md` that `install` writes no longer has the "Commit messages" section, which forbade Claude commit trailers in your repository. `update` removes the section from an existing `CLAUDE.md` when it is exactly the text the kit wrote; a changed section stays and is reported once.
+
+### Fixed
+
+- `doctor` says the `agent-kit` CLI was not found, with the command that installs it, when the Claude Code guard hook is installed and the CLI is not. It used to say the CLI was "too old or stale dist".
+- The registry skills `docs-repo`, `git-workflow`, `ide-guide`, `security-review` and `jira` now have descriptions that say what each one does and when to use it, in place of "<Name> skill.". These are the descriptions that MCP search, the marketplace listings and `agent-kit add` show. The installed `docs-repo` skill under `.cursor/skills/core/` carries the same description.
+
 ## [6.34.0] - 2026-12-20
 
 ### Added
@@ -32,6 +51,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ### Fixed
 
+- `agent-kit guard shell` checks the remotes of every directory a command moves into (`cd`, `pushd`, `git -C`) before allowing a `git push` by remote name. `cd <clone of the public repo> && git push origin <branch>` was allowed because the remote was read in the hook's working directory. A push by remote name, or a bare push, after a directory the guard cannot resolve (`$VAR`, backticks, a directory that does not exist yet) is now denied, and the denial names the form to use instead.
 - The `json-data-config` and `sql-postgres` community skills declare `category: data` (was `dados`, which is not in `categories.md`), so listings and filters by `data` include them. Both skills are now version 0.1.1.
 - IDE detection no longer reads the `.cursor/` folder that `install` creates as Cursor. A repository counts as Cursor when it has a Cursor-only file (`.cursorrules`, `.cursorignore`, `.cursorindexingignore`, `.cursor/mcp.json`, `.cursor/environment.json`), a `.cursor/` folder from before the kit was installed, or a rule or command in `.cursor/rules/` or `.cursor/commands/` the kit did not write; otherwise detection moves on to VS Code and Windsurf, or reports unknown. A repository with `.vscode/` and no Cursor signal now gets the VS Code files (`.github/copilot-instructions.md`, `.vscode/settings.json`, `.vscode/security-review.agent.md`, each only when missing), which the old detection skipped; the install preview lists them.
 - The CLI test suite removes the temp dirs it creates. A full run used to leave about 950 `agent-kit-*`/`ak-*` dirs in the system temp dir (measured on one Linux host), which on a `/tmp` tmpfs adds up to exhausted inodes over days of use. Test temp dirs now go through one helper that removes them when the test file ends, the run uses a private temp root and fails naming every entry a test left behind, and a test rule rejects a raw `mkdtemp` under the system temp dir in test sources.

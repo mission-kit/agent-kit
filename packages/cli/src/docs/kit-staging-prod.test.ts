@@ -114,7 +114,12 @@ describe("docs-contract: kit-staging / kit-prod wrap native git", () => {
       expect(body).toMatch(/Ask `release-post`: `Post` \/ `Edit` \/ `Skip`/);
       expect(body).toMatch(/Never type, click or schedule inside a network/);
       expect(body).toMatch(/\*\*Connector path \(no Ask\)\.\*\*/);
-      expect(body).toMatch(/--network x --via typefully --scheduled <draft id>/);
+      expect(body).toMatch(/--network <keys> --via typefully --scheduled <draft id>/);
+      expect(body).toMatch(/\*\*Quota out or draft failed \(no Ask\)\.\*\*/);
+      expect(body).toMatch(/--connected <keys> --open/);
+      expect(body).toMatch(/a patch release gets no post of its own/);
+      expect(body).toMatch(/Ask `release-post-networks`/);
+      expect(body).toMatch(/--operator-yes <keys>/);
       expect(body).toMatch(/never `publish_at: "now"`/);
       // 130 until §6 After Done (Store refresh, 2026-11-21: 129 -> 153 lines; Release mirror, 2026-11-22: -> 157;
       // Release posts replaced it in place, 2026-12-13; Sibling CLI pins, 2026-12-14: -> 160;

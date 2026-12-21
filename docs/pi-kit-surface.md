@@ -16,7 +16,7 @@ The CLI npm package is also a pi package. It ships one extension, `pi/agent-kit.
 |---------|--------|-------|
 | Slash commands | the kit command directory, as pi prompt templates | Read in place. Nothing is generated or copied into the repository. |
 | Skills | the kit skill directories (core, domain, community) | Read in place. Core skills set `disable-model-invocation: true`, so they appear as `/skill:<name>` and not in the model's skill list. |
-| Session context | `agent-kit hook session-start --format pi` | Added to the system prompt as a named `agent-kit` section. |
+| Session context | `agent-kit hook session-start --format pi` | Added to the system prompt as a named `agent-kit` section, which pi sends with every turn. It is kept smaller than the Claude Code and Cursor context: the HANDOFF excerpt is capped at 6 KB (12 KB there), the Backlog and Parked plan lists in it are left to the Pending plans index, and the index names the active plan and 12 other open plans, then counts the rest (`agent-kit plan-index` lists them all). |
 | Command arguments | the text after a kit slash command | pi drops arguments a template does not reference. The extension passes them to the model as an `ARGUMENTS: ...` message right after the command. |
 | `/agent-kit [path]` | the given folder (default: pi's working folder) | Re-points the bridge. pi has no `/cd`, and a `cd` in its bash tool does not change pi's folder. Run `/reload` afterwards to load that folder's commands. |
 
@@ -53,6 +53,14 @@ pi loads a user-level extension in every folder, including folders you have not 
 ## Harness detection
 
 A process runs inside pi when `PI_CODING_AGENT=true` (or `AI_AGENT=pi`) is in its environment. The kit never infers the harness from the model name: a local Qwen model running in pi is a pi session, not Qwen Code.
+
+## Local models: reasoning effort and budget
+
+Applies to an Omarchy local model served by gufo (provider `omarchy-local`). Checked on pi 1.10.0 and gufo v0.40.0 (flag and field names in its source; the budget values below come from gufo's current server docs).
+
+- **Effort.** pi sends its thinking level as a reasoning effort. omarchy-models generates the pi provider overlay and maps each pi level to the nearest effort the model's chat template accepts (the recipe's `reasoning_efforts`). For Qwen4 35B-A3B, which accepts `low`, `high` and `xhigh`, the generated map is `minimal`/`low` to `low`, `medium`/`high` to `high`, and `xhigh` to `xhigh`, so pi sends no effort the template rejects. The overlay is rewritten whenever the models change, so the kit does not edit it.
+- **Lower effort for mechanical turns.** Searches, file listings and benchmark runs rarely need long reasoning. Start pi with `pi --thinking low`, or pin the level on the model (`--model <id>:low`).
+- **Token budget.** gufo can also cap reasoning tokens. `--reasoning-budget N` sets the server default (`-1` is unlimited, `0` ends reasoning at once), and a Chat Completions request can send `reasoning_budget_tokens` or the older `thinking_budget_tokens`. The budget is not taken out of `max_tokens`, so leave room for the answer. The server flag is one of the model's server arguments and takes effect when the model starts. Per request, pi sends a budget only when the model's `compat.thinkingTokenBudgetField` is `thinking_budget_tokens` and `thinkingBudgets` sets the budget per level; the generated overlay sets neither, so by default the effort is the only control.
 
 ## Not in scope
 

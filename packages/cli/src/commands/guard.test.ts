@@ -158,6 +158,120 @@ describe("evaluateGuardShell git helper gating", () => {
   });
 });
 
+describe("evaluateGuardShell public-repo push from another directory", () => {
+  // Regression (2026-12-20): a worker ran `cd <fresh clone of the public repo> && git push
+  // origin <branch>`; remotes were read in the hook cwd (the private factory), so the push
+  // was allowed, and the fresh clone carried no pre-push hook.
+  const PRIVATE = "git@github.com:agent-kit-startup/agent-kit-dev.git";
+  const PUBLIC = "https://github.com/mission-kit/agent-kit.git";
+  function deps(dirs: Record<string, Record<string, string> | undefined>): GuardShellDeps {
+    return {
+      detectCurrentBranch: async () => "feat/x",
+      detectRemotes: async (cwd) => dirs[cwd],
+      resolvePrBase: async () => "staging",
+      isDirectory: (p) => p in dirs,
+    };
+  }
+  const dirs = {
+    "/repo": { origin: PRIVATE },
+    "/tmp/t6-public/agent-kit": { origin: PUBLIC },
+    "/tmp/t6-public": undefined,
+    "/repo/packages/cli": { origin: PRIVATE },
+  };
+
+  it("denies the incident command: cd into a public clone, then push origin", async () => {
+    const cmd =
+      "cd /tmp/t6-public/agent-kit && git commit -q -s -m 'fix' && git push -q -u origin fix/skill-category-data-153 2>&1 | grep -v remote";
+    const r = await evaluateGuardShell(cmd, "/repo", deps(dirs));
+    expect(r.permission).toBe("deny");
+    expect(r.rule).toBe("public-repo-direct-write");
+  });
+
+  it("denies relative cd, git -C and a bare push into the public clone", async () => {
+    for (const cmd of [
+      "cd /tmp/t6-public && cd agent-kit && git push origin x",
+      "git -C /tmp/t6-public/agent-kit push origin x",
+      'cd "/tmp/t6-public/agent-kit" && git push',
+      "bash -c 'cd /tmp/t6-public/agent-kit && git push origin x'",
+    ]) {
+      const r = await evaluateGuardShell(cmd, "/repo", deps(dirs));
+      expect(r.rule, cmd).toBe("public-repo-direct-write");
+    }
+  });
+
+  it("fails closed when the push follows a directory it cannot resolve", async () => {
+    for (const cmd of [
+      "git clone -q https://github.com/someone/fork.git /tmp/new && cd /tmp/new && git push origin x",
+      'cd "$WT" && git push origin x',
+      "cd $(mktemp -d) && git push origin x",
+    ]) {
+      const r = await evaluateGuardShell(cmd, "/repo", deps(dirs));
+      expect(r.rule, cmd).toBe("public-repo-direct-write");
+      expect(r.agent_message, cmd).toContain("literal path");
+    }
+  });
+
+  it("allows pushes whose directories resolve to the private factory", async () => {
+    for (const cmd of [
+      "git push -u origin HEAD",
+      "cd /repo/packages/cli && pnpm build && cd /repo && git push -u origin feat/x",
+      "git -C /repo push origin feat/x",
+      "cd /tmp/does-not-exist && ls",
+      "cd /tmp/t6-public/agent-kit && git log --oneline -1",
+    ]) {
+      const r = await evaluateGuardShell(cmd, "/repo", deps(dirs));
+      expect(r.permission, cmd).toBe("allow");
+    }
+  });
+
+  it("resolves quoted cd paths instead of failing closed on them", async () => {
+    for (const cmd of [
+      'cd "/repo" && git push -u origin feat/x',
+      "cd '/repo' && git push -u origin feat/x",
+      "cd \"/repo/packages/cli\" && cd '/repo' && git push",
+    ]) {
+      const r = await evaluateGuardShell(cmd, "/repo", deps(dirs));
+      expect(r.permission, cmd).toBe("allow");
+    }
+    const pub = await evaluateGuardShell(
+      'cd "/tmp/t6-public/agent-kit" && git push origin x',
+      "/repo",
+      deps(dirs),
+    );
+    expect(pub.rule).toBe("public-repo-direct-write");
+    expect(pub.agent_message).not.toContain("literal path");
+  });
+
+  it("reads --git-dir and --work-tree values as push directories", async () => {
+    for (const cmd of [
+      "git --git-dir=/tmp/t6-public/agent-kit push origin x",
+      "git --work-tree /tmp/t6-public/agent-kit push origin x",
+    ]) {
+      const r = await evaluateGuardShell(cmd, "/repo", deps(dirs));
+      expect(r.rule, cmd).toBe("public-repo-direct-write");
+    }
+  });
+
+  it("denies a push to a remote added in the same command for the public slug", async () => {
+    const cmd = "git remote add pub https://github.com/mission-kit/agent-kit.git && git push pub x";
+    expect((await evaluateGuardShell(cmd, "/repo", deps(dirs))).rule).toBe(
+      "public-repo-direct-write",
+    );
+  });
+
+  it("keeps a consumer repository out of the fail-closed path", async () => {
+    const consumer = deps({ "/app": { origin: "git@github.com:acme/app.git" } });
+    for (const cmd of ['cd "$WT" && git push origin x', "cd /tmp/new && git push -u origin x"]) {
+      expect((await evaluateGuardShell(cmd, "/app", consumer)).permission, cmd).toBe("allow");
+    }
+  });
+
+  it("allows an explicit non-public URL even after an unresolved cd", async () => {
+    const cmd = 'cd "$WT" && git push git@github.com:agent-kit-startup/agent-kit-dev.git feat/x';
+    expect((await evaluateGuardShell(cmd, "/repo", deps(dirs))).permission).toBe("allow");
+  });
+});
+
 describe("runGuardShellHook --format claude (PreToolUse)", () => {
   const featureBranchDeps = {
     detectCurrentBranch: async () => "feat/x",

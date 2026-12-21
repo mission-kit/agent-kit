@@ -1,11 +1,15 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { INTERACTIVE_DENY_RULES } from "../generator/claude-permissions.js";
 import { mergeSessionStartHookIntoSettings } from "../generator/claude-session-start-hook.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import { updateCommand } from "./update.js";
+
+/** Local registry: the default one is a git fetch, which can outlast the test timeout. */
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 vi.mock("../lifecycle/sync.js", () => ({
   syncFromManifest: vi.fn(async () => ({
@@ -36,7 +40,8 @@ async function fixture(protectedGlobs: string[] = []): Promise<string> {
   return root;
 }
 
-async function runUpdate(root: string): Promise<string> {
+/** `claude` undefined runs without a flag (detection decides). */
+async function runUpdate(root: string, claude?: boolean): Promise<string> {
   const out: string[] = [];
   const spy = vi.spyOn(console, "log").mockImplementation((...p: unknown[]) => {
     out.push(p.map(String).join(" "));
@@ -53,7 +58,8 @@ async function runUpdate(root: string): Promise<string> {
         "respect-prefs": false,
         stamp: false,
         "seed-overlay": false,
-        registry: undefined as unknown as string,
+        claude,
+        registry: REPO_ROOT,
         url: undefined as unknown as string,
         ref: undefined as unknown as string,
         refresh: false,
@@ -76,12 +82,12 @@ function settingsMissingRow(row: string): string {
   return `${JSON.stringify(parsed, null, 2)}\n`;
 }
 
-describe("update: Claude settings drift report (default, no write)", () => {
+describe("update: Claude settings drift report (--no-claude or protected, no write)", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("no settings file -> nothing printed, nothing created", async () => {
     const root = await fixture();
-    const out = await runUpdate(root);
+    const out = await runUpdate(root, false);
     expect(out).not.toContain("Claude settings drift");
     await expect(readdir(path.join(root, ".claude"))).rejects.toThrow();
   });
@@ -91,12 +97,12 @@ describe("update: Claude settings drift report (default, no write)", () => {
     await mkdir(path.join(root, ".claude"), { recursive: true });
     const body = `${JSON.stringify({ permissions: { deny: ["Bash(rm -rf *)"] } }, null, 2)}\n`;
     await writeFile(path.join(root, SETTINGS), body, "utf8");
-    const out = await runUpdate(root);
+    const out = await runUpdate(root, false);
     expect(out).not.toContain("Claude settings drift");
     expect(await readFile(path.join(root, SETTINGS), "utf8")).toBe(body);
   });
 
-  it("protected default: bytes identical, ambiguous snippet + opt-in command printed, manifest and ledger untouched", async () => {
+  it("no flag, settings protected without a ledger: bytes identical, ambiguous snippet + opt-in command printed, manifest and ledger untouched", async () => {
     const row = INTERACTIVE_DENY_RULES[0] as string;
     const root = await fixture([SETTINGS]);
     await mkdir(path.join(root, ".claude"), { recursive: true });
@@ -106,7 +112,7 @@ describe("update: Claude settings drift report (default, no write)", () => {
       await readFile(path.join(root, ".cursor", "agent-kit.json"), "utf8"),
     );
 
-    const out = await runUpdate(root);
+    const out = await runUpdate(root, undefined);
 
     expect(await readFile(path.join(root, SETTINGS), "utf8")).toBe(body);
     expect(out).toContain("protected (skipped)");
@@ -134,7 +140,7 @@ describe("update: Claude settings drift report (default, no write)", () => {
       }),
       "utf8",
     );
-    const out = await runUpdate(root);
+    const out = await runUpdate(root, false);
     expect(out).not.toContain("Claude settings drift");
   });
 
@@ -150,7 +156,7 @@ describe("update: Claude settings drift report (default, no write)", () => {
       hookEntriesWritten: [],
     });
     await writeFile(path.join(root, LEDGER), ledgerBody, "utf8");
-    const out = await runUpdate(root);
+    const out = await runUpdate(root, false);
     expect(out).toContain(JSON.stringify(row));
     expect(out).not.toContain("ambiguous");
     expect(await readFile(path.join(root, SETTINGS), "utf8")).toBe(body);

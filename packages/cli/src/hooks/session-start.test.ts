@@ -152,6 +152,56 @@ describe("buildSessionStartAdditionalContext", () => {
     expect(pi).toBe(`${HARD_RULES}\n\n${PI_HOST_HITL}${base.slice(HARD_RULES.length)}`);
   });
 
+  it("pi host trims the HANDOFF excerpt to 6 KiB and leaves plan lists to the index; hard rules, HITL and the claude output keep their text", async () => {
+    const root = await fixtureRoot();
+    const backlog = Array.from(
+      { length: 40 },
+      (_, i) => `  - \`plan-${i}.plan.md\` (added 2026-12-01, ${"note ".repeat(25)})`,
+    );
+    const prose = Array.from(
+      { length: 30 },
+      (_, i) => `- **Tick ${i}:** ${"lorem ipsum ".repeat(40)}`,
+    );
+    await writeFile(
+      path.join(root, ".cursor", "HANDOFF.md"),
+      [
+        "# Handoff",
+        "",
+        "- **Plan:** `p.plan.md`",
+        "- **Backlog plans:**",
+        ...backlog,
+        "- **Run queue:** `p.plan.md`",
+        "- **Queue cursor:** 0",
+        ...prose,
+      ].join("\n"),
+      "utf8",
+    );
+    const seams = {
+      liveRoster: async () => {
+        throw new Error("no roster in this test");
+      },
+      updateNotice: { env: { AGENT_KIT_NO_UPDATE_CHECK: "1" } },
+    };
+    const build = async (host?: "claude" | "pi") =>
+      (await buildSessionStartAdditionalContext(root, {}, { ...seams, host })).additional_context;
+    const claude = await build("claude");
+    const pi = await build("pi");
+
+    expect(claude).toContain("  - `plan-39.plan.md`");
+    expect(claude).toContain(`Excerpt capped at ${HANDOFF_EXCERPT_MAX_BYTES / 1024} KB`);
+    expect(pi.startsWith(`${HARD_RULES}\n\n${PI_HOST_HITL}\n\n`)).toBe(true);
+    expect(pi).not.toContain("`plan-0.plan.md` (added");
+    expect(pi).toContain("  - …[40 lines: see Pending plans (index) below");
+    expect(pi).toContain("- **Queue cursor:** 0");
+    expect(pi).toContain("Excerpt capped at 6 KB");
+    const excerpt = /## Current HANDOFF\.md \(excerpt\)\n\n([\s\S]*?)\n\n_Excerpt capped/.exec(
+      pi,
+    )?.[1];
+    expect(excerpt).toBeDefined();
+    expect(Buffer.byteLength(excerpt ?? "", "utf8")).toBeLessThanOrEqual(6 * 1024);
+    expect(pi.length).toBeLessThan(claude.length);
+  });
+
   it("the pi HITL section names the numbered-list fallback, stop on skip, and the /git-prod rule", () => {
     expect(PI_HOST_HITL).toContain(
       "print one line `HITL_GATE: <ask-id> | <label 1> | <label 2> | ...` immediately followed by the same labels as one numbered list",

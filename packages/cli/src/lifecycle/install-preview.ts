@@ -31,7 +31,7 @@ export interface BuildInstallPreviewInput {
   projectRoot: string;
   /** Project-relative (posix) targets of the kit files the apply will copy. */
   targets: readonly string[];
-  /** `--claude`: command adapters and `.claude/settings.json` hooks are written too. */
+  /** Claude Code detected or `--claude`: command adapters and `.claude/settings.json` hooks are written too. */
   claudeAdapters?: boolean;
   /** Detected IDE before the install: `vscode` adds the VS Code files personalization writes. */
   ide?: string;

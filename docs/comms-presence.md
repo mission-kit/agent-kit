@@ -106,16 +106,19 @@ Status words: **taken** (a profile answers at that URL), **free** (the URL answe
 
 ## Release post networks
 
-Since 2026-11-24 release posts are compose links the operator clicks after the Ask `release-post` ([pipeline](comms-publish-pipeline.md#release-posts-decided-2026-11-24-ask-then-compose-links-the-operator-clicks)); no network needs a posting API, token, spend or app approval for them. Since 2026-12-20 a session with the Claude Typefully connector schedules the X thread through it with no Ask (social set `MissionKitAgent`, X only, read 2026-12-20); the other rows keep their compose path. A row is active once its account exists:
+Since 2026-11-24 release posts are compose links the operator clicks after the Ask `release-post` ([pipeline](comms-publish-pipeline.md#release-posts-decided-2026-11-24-ask-then-compose-links-the-operator-clicks)); no network needs a posting API, token, spend or app approval for them. Since 2026-12-20 a session with the Claude Typefully connector schedules the post through it with no Ask on every network connected to the social set `MissionKitAgent`; when the free quota is out, `/kit-prod` opens the compose path below (ADR amendment 2026-12-20b). A row is active once its account exists:
 
 | Network | Compose path | Active after |
 |---------|--------------|--------------|
 | X | Web Intent `https://x.com/intent/tweet`, one link per post, chained with `in_reply_to` (web intents overview read 2026-12-13) | Live account @missionKitAgent |
 | Bluesky | Intent compose link `https://bsky.app/intent/compose`, one condensed post: the link takes `text` only, no reply parameter (intent links guide and app intent handler read 2026-12-13) | Live account missionkit.bsky.social (2026-12-06) |
+| LinkedIn page | Typefully; fallback: pt-BR text on the clipboard, then the company page admin (no compose link takes text) | Live page `linkedin.com/company/missionkit`, connected in Typefully 2026-12-20 |
+| Substack Notes | Typefully; fallback: text on the clipboard, then `https://substack.com/notes` | Live `substack.com/@missionkit`, connected in Typefully 2026-12-20 |
+| Threads | Typefully; fallback: intent `https://www.threads.com/intent/post?text=`, one condensed pt-BR post | The operator's personal `@dadado`, included in pt-BR by her decision of 2026-12-20; connected in Typefully 2026-12-20 |
 | Mastodon | Own GoToSocial instance; no integrated web client ([docs](https://docs.gotosocial.org/en/latest/), read 2026-12-05), so the condensed post is copied and pasted | Instance (to-do `c8b-mastodon-instance`, deferred 2026-12-05) |
 | Discord | GitHub repository webhooks into `#releases` ([automation](community/discord-server.md#automation-zero-hosting)), no Ask | Server (to-do `c3-discord-create`; Discord deferred 2026-12-05, the operator's account was suspended) |
 
-Not in release posts: Hacker News (never), Reddit (participation only), Threads, LinkedIn page, Telegram and Matrix (no release path after 2026-11-24; a future one needs its own decision), Substack (canonical cross-post by hand), Hashnode, Product Hunt, Instagram and TikTok.
+Not in release posts: Hacker News (never), Reddit (participation only), Telegram and Matrix (no release path after 2026-11-24; a future one needs its own decision), Hashnode, Product Hunt, Instagram and TikTok.
 
 ## Owed
 

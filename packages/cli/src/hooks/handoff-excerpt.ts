@@ -28,6 +28,70 @@ export const HANDOFF_EXCERPT_MAX_LINES = 60;
  */
 export const HANDOFF_EXCERPT_MAX_BYTES = 12 * 1024;
 
+/**
+ * 6 KiB for the pi host, where the session context is part of the system prompt
+ * of every turn. Applied after `collapseIndexedPlanLists`, so the plan lists the
+ * Pending plans index repeats do not count against it.
+ */
+export const PI_HANDOFF_EXCERPT_MAX_BYTES = 6 * 1024;
+
+/** HANDOFF list fields whose plans the Pending plans index section lists again. */
+export const INDEXED_PLAN_LIST_FIELDS: ReadonlySet<string> = new Set([
+  "Backlog plans",
+  "Backlog",
+  "Parked plans",
+]);
+
+/**
+ * Replace the indented continuation lines of the named `- **Field:**` bullets
+ * with one marker line. The bullet line itself (and any value on it) stays.
+ * Used by the pi host: the Pending plans index lists the same plans with their
+ * open to-do counts, so the per-plan notes are left to the file.
+ */
+export function collapseIndexedPlanLists(
+  content: string,
+  fields: ReadonlySet<string> = INDEXED_PLAN_LIST_FIELDS,
+): string {
+  const out: string[] = [];
+  let collapsing = false;
+  let hidden = 0;
+  const flush = () => {
+    if (hidden > 0) {
+      out.push(
+        `  - …[${hidden} ${hidden === 1 ? "line" : "lines"}: see Pending plans (index) below, or read .cursor/HANDOFF.md]`,
+      );
+    }
+    hidden = 0;
+  };
+  // Blank lines inside a list do not end it (same reading as `extractFieldBlock`).
+  let blanks: string[] = [];
+  for (const line of content.split(/\r?\n/)) {
+    if (collapsing && /^\s+\S/.test(line)) {
+      hidden += 1;
+      blanks = [];
+      continue;
+    }
+    if (collapsing && !line.trim()) {
+      blanks.push(line);
+      continue;
+    }
+    if (collapsing) {
+      flush();
+      out.push(...blanks);
+      blanks = [];
+      collapsing = false;
+    }
+    out.push(line);
+    const m = FIELD_BULLET.exec(line);
+    if (m?.[1] && fields.has(m[1].trim())) collapsing = true;
+  }
+  if (collapsing) {
+    flush();
+    out.push(...blanks);
+  }
+  return out.join("\n");
+}
+
 /** Smallest slice of a prose line worth keeping (label plus one clause). */
 export const HANDOFF_PROSE_LINE_MIN_BYTES = 160;
 

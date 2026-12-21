@@ -355,7 +355,7 @@ This section contains the detailed prompts that should be followed when commands
 | Command | Expect it to work? |
 |---|---|
 | Agent running `ALLOW_MAIN_PUSH=1 git push origin main` (step 9) | **No.** Permission classifier blocks the agent. Do not retry. Use the Ask in step 9. The operator may run the same command. |
-| `gh pr merge` | **Yes into `staging`** once `agent-kit update --claude` has written the kit's merge allow rows to `.claude/settings.json` (the guard still denies a merge into `main`/`master`/`prod`). Without those rows it is sometimes refused; one refusal is enough to log, that merge is operator-owed, and the fix is `agent-kit update --claude`. |
+| `gh pr merge` | **Yes into `staging`** once `agent-kit install` or `update` (Claude Code detected, or `--claude`) has written the kit's merge allow rows to `.claude/settings.json` (the guard still denies a merge into `main`/`master`/`prod`). Without those rows it is sometimes refused; one refusal is enough to log, that merge is operator-owed, and the fix is `agent-kit update --claude`. |
 
 **Ruleset-blocked (repos with PR-only protection on `main` / `staging`):**
 

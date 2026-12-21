@@ -237,9 +237,50 @@ export function formatPlanIndexLines(index: PlanIndex): string[] {
   return lines;
 }
 
-export function formatPlanIndexSection(index: PlanIndex): string | null {
+export interface PlanIndexSectionOptions {
+  /**
+   * Compact form: list the active plans and at most this many other open plans,
+   * then one line with the rest by role; exhausted plans become a count. The
+   * full list stays in `agent-kit plan-index`. Unset: every plan is listed.
+   */
+  maxListed?: number;
+}
+
+function compactPlanIndexLines(index: PlanIndex, maxListed: number): string[] {
+  const open = index.plans.filter((p) => !p.exhausted);
+  const line = (p: PlanIndexEntry) => {
+    const count = p.openTodos ? ` (${p.pendingTodoIds.length} open)` : "";
+    return `- ${p.role}: \`${p.file}\`${count}`;
+  };
+  const lines = open.filter((p) => p.role === "active").map(line);
+  const others = open.filter((p) => p.role !== "active");
+  lines.push(...others.slice(0, maxListed).map(line));
+  const rest = others.slice(maxListed);
+  if (rest.length > 0) {
+    const byRole = new Map<string, number>();
+    for (const p of rest) byRole.set(p.role, (byRole.get(p.role) ?? 0) + 1);
+    const parts = [...byRole].map(([role, n]) => `${n} ${role}`).join(", ");
+    lines.push(`- …and ${rest.length} more (${parts}): \`agent-kit plan-index\` lists them all`);
+  }
+  const exhausted = index.plans.filter((p) => p.exhausted).length;
+  if (exhausted > 0) {
+    lines.push(
+      `- exhausted (retire): ${exhausted} ${exhausted === 1 ? "plan" : "plans"} (\`agent-kit plan-index\` names them)`,
+    );
+  }
+  return lines;
+}
+
+export function formatPlanIndexSection(
+  index: PlanIndex,
+  options: PlanIndexSectionOptions = {},
+): string | null {
   if (index.plans.length === 0) return null;
-  return `## Pending plans (index)\n\n${formatPlanIndexLines(index).join("\n")}`;
+  const lines =
+    options.maxListed === undefined
+      ? formatPlanIndexLines(index)
+      : compactPlanIndexLines(index, options.maxListed);
+  return `## Pending plans (index)\n\n${lines.join("\n")}`;
 }
 
 async function readNamedPlanFile(

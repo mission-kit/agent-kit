@@ -155,7 +155,8 @@ function fleetOptions(fleet: Fleet, extra: Partial<UpdateAllOptions> = {}): Upda
     // Fixture repos live under the temp dir; classify them as plain repos.
     inspect: { tmpRoots: [], home: path.join(fleet.base, "home") },
     home: path.join(fleet.base, "home"),
-    applyOptions: { registry: fleet.kit },
+    // Detection off: a `claude` on the PATH of the machine running the tests must not count.
+    applyOptions: { registry: fleet.kit, claude: false },
     out: () => undefined,
     ...extra,
   };
@@ -347,6 +348,40 @@ describe("update --all over three fixture repos", () => {
     expect(behindRow?.skip).toMatch(/already exists/);
     expect(again.confirm).not.toHaveBeenCalled();
     expect(again.forge).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("commits the Claude Code files of a repo where it is detected", async () => {
+    const fleet = await makeFleet();
+    const behind = fleet.repos.behind;
+    await mkdir(path.join(behind, ".claude", "agents"), { recursive: true });
+    await writeFile(path.join(behind, ".claude", "agents", "mine.md"), "mine\n", "utf8");
+    await mkdir(path.join(behind, ".cursor", "commands"), { recursive: true });
+    await writeFile(
+      path.join(behind, ".cursor", "commands", "run-plan.md"),
+      "---\nname: run-plan\ndescription: run-plan command\n---\n",
+      "utf8",
+    );
+    git(behind, "add", "-A");
+    git(behind, "commit", "--quiet", "-m", "add claude agent");
+    git(behind, "push", "--quiet", "origin", "staging");
+
+    const result = await runUpdateAll(
+      fleetOptions(fleet, { applyOptions: { registry: fleet.kit } }),
+    );
+
+    expect(result.results.find((r) => r.row.path === behind)?.outcome).toMatchObject({
+      status: "opened",
+    });
+    const files = git(behind, "show", "--name-only", "--format=", `chore/kit-${KIT_VERSION}`);
+    expect(files.split("\n")).toEqual(
+      expect.arrayContaining([
+        ".claude/commands/run-plan.md",
+        ".claude/settings.json",
+        ".cursor/agent-kit.claude-settings.json",
+        KIT_FILE,
+      ]),
+    );
+    expect(git(behind, "status", "--porcelain")).toBe("");
   }, 60_000);
 
   it("keeps going past a repo whose push fails, cleans it up, and retries it on a rerun", async () => {

@@ -28,7 +28,7 @@ import {
   describeCliDistFreshness,
   type GitRunner,
 } from "../lifecycle/cli-dist-stamp.js";
-import { cliCommand, withoutNpxCachePath } from "../lifecycle/npx-run.js";
+import { cliCommand, NPX_CLI_PREFIX, withoutNpxCachePath } from "../lifecycle/npx-run.js";
 import { findOnPath } from "../utils/find-on-path.js";
 
 const CLAUDE_SETTINGS_LOCAL_REL = ".claude/settings.local.json";
@@ -352,7 +352,8 @@ export async function assessFactoryCliDist(
  * Capability probe for the Claude PreToolUse(Bash) guard. Silent when
  * `.claude/settings.json` is absent or unreadable. With the guard marker present, runs
  * the resolved CLI on a force-push to main and requires a `deny` decision; an older
- * or stale CLI would fail open at runtime, so this surfaces it. SessionStart marker
+ * or stale CLI would fail open at runtime, so this surfaces it. A CLI that is not
+ * installed gets its own message, with the install command. SessionStart marker
  * without the guard marker means the settings predate the guard hook.
  */
 export async function assessClaudeGuardProbe(rootDir: string): Promise<string[]> {
@@ -373,7 +374,11 @@ export async function assessClaudeGuardProbe(rootDir: string): Promise<string[]>
   const stale =
     "Claude guard hook active but resolved CLI is too old or stale dist; update the CLI / rebuild.";
   const argv = await resolveGuardProbeArgv(root);
-  if (!argv) return [`${stale} (agent-kit CLI not resolvable)`];
+  if (!argv) {
+    return [
+      `Claude guard hook is installed but no \`agent-kit\` CLI was found, so it does not check shell commands. Install the CLI: \`${NPX_CLI_PREFIX} setup-global\`.`,
+    ];
+  }
   const [bin, ...lead] = argv as [string, ...string[]];
   try {
     const { stdout } = await execFileAsync(

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   capHandoffExcerpt,
+  collapseIndexedPlanLists,
   HANDOFF_EXCERPT_MAX_BYTES,
   HANDOFF_EXCERPT_MAX_LINES,
   HANDOFF_PROSE_LINE_MIN_BYTES,
+  PI_HANDOFF_EXCERPT_MAX_BYTES,
 } from "./handoff-excerpt.js";
 
 const B = (s: string) => Buffer.byteLength(s, "utf8");
@@ -198,5 +200,69 @@ describe("capHandoffExcerpt", () => {
     const r = capHandoffExcerpt(`- **Mode:** run-plan\n${stale}\n`, { maxBytes: 400 });
     expect(r.text).toContain("- **Mode:** run-plan");
     expect(r.text).toMatch(/- \*\*Mode \(prior, stale\):\*\* x+ …\[truncated \d+ chars\]/);
+  });
+});
+
+describe("collapseIndexedPlanLists (pi host)", () => {
+  it("pi cap is 6 KiB", () => {
+    expect(PI_HANDOFF_EXCERPT_MAX_BYTES).toBe(6_144);
+  });
+
+  it("replaces Backlog and Parked plan continuations with one marker and keeps every other line", () => {
+    const source = [
+      "- **Plan:** `a.plan.md`",
+      "- **Backlog plans:** (history: moved)",
+      "  - `b.plan.md` (added 2026-12-01)",
+      "",
+      "  - `c.plan.md` (added 2026-12-02)",
+      "- **Parked plans:**",
+      "  - `d.plan.md`",
+      "",
+      "- **Run queue:** `a.plan.md`",
+      "- **Queue outcomes:**",
+      "  a.plan.md: completed",
+    ].join("\n");
+    expect(collapseIndexedPlanLists(source).split("\n")).toEqual([
+      "- **Plan:** `a.plan.md`",
+      "- **Backlog plans:** (history: moved)",
+      "  - …[2 lines: see Pending plans (index) below, or read .cursor/HANDOFF.md]",
+      "- **Parked plans:**",
+      "  - …[1 line: see Pending plans (index) below, or read .cursor/HANDOFF.md]",
+      "",
+      "- **Run queue:** `a.plan.md`",
+      "- **Queue outcomes:**",
+      "  a.plan.md: completed",
+    ]);
+  });
+
+  it("leaves a list field without continuations and a file without those fields unchanged", () => {
+    const source = "# Handoff\n\n- **Backlog plans:** none\n- **Mode:** run-plan\n";
+    expect(collapseIndexedPlanLists(source)).toBe(source);
+  });
+
+  it("keeps queue fields past a long backlog list inside the 6 KiB excerpt", () => {
+    const backlog = Array.from(
+      { length: 80 },
+      (_, i) => `  - \`plan-${i}.plan.md\` (added 2026-12-01, ${"note ".repeat(25)})`,
+    );
+    const source = [
+      "# Handoff",
+      "- **Plan:** `a.plan.md`",
+      "- **Backlog plans:**",
+      ...backlog,
+      "- **Run queue:** `a.plan.md`, `b.plan.md`",
+      "- **Queue cursor:** 1",
+      "- **Queue status:** running",
+    ].join("\n");
+    const plain = capHandoffExcerpt(source, { maxBytes: PI_HANDOFF_EXCERPT_MAX_BYTES });
+    expect(plain.text).not.toContain("- **Queue cursor:** 1");
+    const r = capHandoffExcerpt(collapseIndexedPlanLists(source), {
+      maxBytes: PI_HANDOFF_EXCERPT_MAX_BYTES,
+    });
+    expect(r.bytes).toBeLessThanOrEqual(PI_HANDOFF_EXCERPT_MAX_BYTES);
+    expect(r.machineTruncated).toBe(0);
+    expect(r.text).toContain("- **Run queue:** `a.plan.md`, `b.plan.md`");
+    expect(r.text).toContain("- **Queue cursor:** 1");
+    expect(r.text).toContain("- **Queue status:** running");
   });
 });

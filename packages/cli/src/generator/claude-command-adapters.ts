@@ -1,9 +1,9 @@
 /**
  * Claude Code command adapters: `.claude/commands/<name>.md` thin pointer
  * files, one per installed `.cursor/commands/<name>.md`, so Claude Code's
- * slash catalog mirrors whatever the consumer actually installed. Opt-in
- * (flag or pack) — see `applyPersonalization`'s `claudeAdapters` input
- * (wired to `install --claude`); this module has no gate of its own.
+ * slash catalog mirrors whatever the consumer actually installed. Written when
+ * Claude Code is detected or `--claude` is passed (`scanner/detect-claude.ts`);
+ * this module has no gate of its own.
  *
  * Thin adapters, single SoT (ADR 2026-08-13_claude-cli-kit-load-bootstrap.md,
  * amended 2026-08-21): each generated file is frontmatter + a one-line
@@ -180,7 +180,7 @@ export async function discoverInstalledCommands(rootDir: string): Promise<Source
  * Generate/refresh `.claude/commands/<name>.md` pointer adapters for every
  * installed `.cursor/commands/*.md`. No adapter is written for a command the
  * consumer did not install. Caller decides whether to invoke this at all
- * (opt-in gate lives in `applyPersonalization` / `install`, not here).
+ * (the gate lives in `install` / `update`, not here).
  */
 export async function generateClaudeCommandAdapters(
   rootDir: string,

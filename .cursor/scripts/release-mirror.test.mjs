@@ -9,12 +9,20 @@ import {
   blueskyIntentUrl,
   closedSection,
   graphemeLength,
+  LINKEDIN_PAGE_URL,
   ledgerPath,
+  main,
   NETWORKS,
   parseArgs,
   parseBlueskyPostUrl,
+  parseLinkedinPostUrl,
+  parseSubstackNoteUrl,
+  parseThreadsPostUrl,
   parseXStatusUrl,
   releasePosts,
+  SUBSTACK_NOTES_URL,
+  THREADS_INTENT_BASE,
+  threadsIntentUrl,
   validateThread,
   X_INTENT_BASE,
   xIntentUrl,
@@ -25,7 +33,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
 const TEMPLATE = readFileSync(join(repoRoot, "docs/comms-templates/release.md"), "utf8");
 
-/** The worked example of the release template: five thread posts, then the condensed post. */
+/**
+ * The worked example of the release template: five thread posts, the condensed post, then the
+ * pt-BR post (LinkedIn) and the pt-BR condensed post (Threads).
+ */
 function templateExample() {
   const example = TEMPLATE.slice(TEMPLATE.indexOf("## Example"));
   const blocks = [...example.matchAll(/```text\n([\s\S]*?)```/g)].map((m) => m[1].trimEnd());
@@ -37,6 +48,7 @@ function templateExample() {
     site: "https://agent.missionkit.io",
     posts: blocks.slice(0, 5),
     condensed: blocks[5],
+    ptBr: { post: blocks[6], condensed: blocks[7] },
   };
 }
 
@@ -53,18 +65,36 @@ function room(
 
 const xUrl = (n, handle = "missionKitAgent") => `https://x.com/${handle}/status/21296962032059${n}`;
 
-test("X and Bluesky are active, Mastodon is gated, Hacker News is never a row", () => {
+test("every Typefully network is a row, Mastodon is gated, Hacker News is never a row", () => {
   assert.deepEqual(
-    NETWORKS.map((n) => [n.key, n.shape, n.gate === null]),
+    NETWORKS.map((n) => [n.key, n.shape, n.lang, n.compose, n.gate === null]),
     [
-      ["x", "thread", true],
-      ["bluesky", "condensed", true],
-      ["mastodon", "condensed", false],
+      ["x", "thread", "en", "intent", true],
+      ["bluesky", "condensed", "en", "intent", true],
+      ["linkedin", "long", "pt-BR", "clipboard", true],
+      ["substack", "condensed", "en", "clipboard", true],
+      ["threads", "condensed", "pt-BR", "intent", true],
+      ["mastodon", "condensed", "en", "clipboard", false],
     ],
   );
 });
 
-test("the script holds no token, no HTTP client and no process spawn", () => {
+test("only X has a standing connector authorization; the rest need the operator's yes", () => {
+  assert.deepEqual(
+    NETWORKS.filter((n) => n.connectorAuth).map((n) => n.key),
+    ["x"],
+  );
+});
+
+test("the scripts never schedule or publish: no publish_at, no Typefully API host", () => {
+  for (const file of ["release-mirror.mjs", "release-compose-open.mjs"]) {
+    const source = readFileSync(join(here, file), "utf8");
+    for (const banned of ["publish_at", "api.typefully.com", "confirm_publish"])
+      assert.ok(!source.includes(banned), `${banned} must not appear in ${file}`);
+  }
+});
+
+test("the script holds no token, no HTTP client and no process spawn (the opener is apart)", () => {
   const source = readFileSync(join(here, "release-mirror.mjs"), "utf8");
   for (const banned of [
     "fetch(",
@@ -102,6 +132,43 @@ test("the template example is a valid thread within both limits", () => {
   assert.deepEqual(validateThread(thread, "6.22.1"), []);
   for (const post of thread.posts) assert.ok(xWeightedLength(post) <= 280);
   assert.ok(graphemeLength(thread.condensed) <= 300);
+  assert.ok([...thread.ptBr.post].length <= 3000);
+  assert.ok([...thread.ptBr.condensed].length <= 500);
+  for (const text of [thread.posts[0], thread.condensed, thread.ptBr.post, thread.ptBr.condensed])
+    assert.ok(text.startsWith("Mission Kit v6.22.1:"), text.slice(0, 40));
+});
+
+test("post 1, the condensed post and the pt-BR texts open with the product and the version", () => {
+  const base = templateExample();
+  const errors = (patch) => validateThread({ ...base, ...patch }, "6.22.1").join("\n");
+  const unversioned = base.posts[0].replace("Mission Kit v6.22.1: a", "A");
+  assert.match(
+    errors({ posts: [unversioned, ...base.posts.slice(1)] }),
+    /post 1 does not open with "Mission Kit v6\.22\.1"/,
+  );
+  assert.match(
+    errors({ condensed: base.condensed.replace("Mission Kit v6.22.1: ", "") }),
+    /condensed does not open with/,
+  );
+  assert.match(
+    errors({ ptBr: { ...base.ptBr, post: base.ptBr.post.replace("Mission Kit v6.22.1: ", "") } }),
+    /ptBr\.post does not open with/,
+  );
+  assert.match(errors({ ptBr: { post: base.ptBr.post } }), /ptBr\.condensed is missing/);
+  assert.match(
+    errors({ ptBr: { ...base.ptBr, condensed: `${base.ptBr.condensed} ${"a".repeat(500)}` } }),
+    /ptBr\.condensed is \d+ characters \(Threads limit 500\)/,
+  );
+  assert.match(
+    errors({ ptBr: { ...base.ptBr, post: `${base.ptBr.post} ${"a".repeat(3000)}` } }),
+    /ptBr\.post is \d+ characters \(LinkedIn limit 3000\)/,
+  );
+  assert.match(
+    errors({ ptBr: { ...base.ptBr, post: "Mission Kit v6.22.1: sem link" } }),
+    /ptBr\.post does not carry the release link/,
+  );
+  assert.match(errors({ ptBr: "texto" }), /ptBr is not an object/);
+  assert.deepEqual(validateThread({ ...base, ptBr: undefined }, "6.22.1"), []);
 });
 
 test("validateThread names every reason a thread is not ready", () => {
@@ -149,7 +216,7 @@ test("validateThread names every reason a thread is not ready", () => {
 
 test("a fixes-only release is one post, reused as the condensed post", () => {
   const base = templateExample();
-  const post = `Fixed: a thing.\n\nMission Kit 6.22.1\n${base.install}\n${base.releaseUrl}`;
+  const post = `Mission Kit v6.22.1: fixed a thing.\n\n${base.install}\n${base.releaseUrl}`;
   const single = { ...base, posts: [post], condensed: undefined };
   assert.deepEqual(validateThread(single, "6.22.1"), []);
   const { lines } = releasePosts(room(single));
@@ -195,7 +262,7 @@ test("pasted post URLs are parsed strictly and stored without tracking parameter
 test("refuses a version without a closed CHANGELOG section, and an invalid thread", () => {
   const r = room(templateExample(), "## [Unreleased]\n\n- x\n");
   assert.throws(() => releasePosts(r), /no closed section \[6\.22\.1\]/);
-  const bad = room({ ...templateExample(), posts: ["only a hook"] });
+  const bad = room({ ...templateExample(), posts: ["Mission Kit v6.22.1: only a hook"] });
   assert.throws(
     () => releasePosts(bad),
     /thread not ready:\n- the last post does not carry the install/,
@@ -203,12 +270,12 @@ test("refuses a version without a closed CHANGELOG section, and an invalid threa
   assert.throws(() => releasePosts({ ...room(), posted: xUrl(1) }), /--posted needs --network/);
 });
 
-test("first run prints post 1 for X, the condensed post for Bluesky, and writes nothing", () => {
+test("first run prints one line per network in order, and writes nothing", () => {
   const r = room();
   const thread = templateExample();
-  const { lines, failed } = releasePosts(r);
+  const { lines, failed, next } = releasePosts(r);
   assert.equal(failed, 0);
-  assert.equal(lines.length, 4);
+  assert.equal(lines.length, 7);
   const x = xWeightedLength(thread.posts[0]);
   const bsky = graphemeLength(thread.condensed);
   assert.equal(
@@ -219,8 +286,30 @@ test("first run prints post 1 for X, the condensed post for Bluesky, and writes 
     lines[1],
     `release-post v6.22.1 bluesky: post 1/1 (${bsky}/300) ${blueskyIntentUrl(thread.condensed)}`,
   );
-  assert.match(lines[2], /^release-post v6\.22\.1 mastodon: gated: /);
-  assert.match(lines[3], /^release-post v6\.22\.1 discord: /);
+  assert.equal(
+    lines[2],
+    `release-post v6.22.1 linkedin: post 1/1 (${[...thread.ptBr.post].length}/3000) copy the text, then open ${LINKEDIN_PAGE_URL}`,
+  );
+  assert.equal(
+    lines[3],
+    `release-post v6.22.1 substack: post 1/1 (${[...thread.condensed].length}/300) copy the text, then open ${SUBSTACK_NOTES_URL}`,
+  );
+  assert.equal(
+    lines[4],
+    `release-post v6.22.1 threads: post 1/1 (${[...thread.ptBr.condensed].length}/500) ${threadsIntentUrl(thread.ptBr.condensed)}`,
+  );
+  assert.match(lines[5], /^release-post v6\.22\.1 mastodon: gated: /);
+  assert.match(lines[6], /^release-post v6\.22\.1 discord: /);
+  assert.deepEqual(
+    next.map((n) => [n.key, n.clipboard === undefined ? null : n.clipboard.slice(0, 20)]),
+    [
+      ["x", null],
+      ["bluesky", null],
+      ["linkedin", thread.ptBr.post.slice(0, 20)],
+      ["substack", thread.condensed.slice(0, 20)],
+      ["threads", null],
+    ],
+  );
   assert.ok(!existsSync(ledgerPath(r.repoRoot, "Mission Kit", "6.22.1")));
 });
 
@@ -286,13 +375,18 @@ test("Bluesky records its one post; skip marks what was not posted", () => {
 });
 
 test("another product passes its own changelog", () => {
+  const base = templateExample();
+  const rename = (t) => t.replace("Mission Kit v6.22.1", "Desktop App v6.22.1");
   const thread = {
-    ...templateExample(),
+    ...base,
     product: "Desktop App",
     install: "Download 6.22.1 from the release page",
+    condensed: rename(base.condensed),
+    ptBr: { post: rename(base.ptBr.post), condensed: rename(base.ptBr.condensed) },
   };
   thread.posts = [
-    ...thread.posts.slice(0, 4),
+    rename(base.posts[0]),
+    ...base.posts.slice(1, 4),
     `${thread.install}\n${thread.releaseUrl}\n${thread.site}`,
   ];
   const r = room(thread, "## [Unreleased]\n");
@@ -360,6 +454,10 @@ test("parseArgs", () => {
       thread: "t.json",
       changelog: null,
       network: "x",
+      connected: null,
+      open: false,
+      draftError: null,
+      operatorYes: null,
       posted: "u",
       skip: true,
       account: null,
@@ -368,4 +466,210 @@ test("parseArgs", () => {
       help: false,
     },
   );
+});
+
+test("Threads, LinkedIn and Substack post URLs are parsed and normalized", () => {
+  assert.deepEqual(parseThreadsPostUrl("https://www.threads.net/@dadado/post/DRM8DF9AGUc?xmt=1"), {
+    handle: "dadado",
+    url: "https://www.threads.com/@dadado/post/DRM8DF9AGUc",
+  });
+  assert.equal(parseThreadsPostUrl("https://www.threads.com/@dadado"), null);
+  assert.deepEqual(
+    parseLinkedinPostUrl(
+      "https://www.linkedin.com/feed/update/urn:li:activity:7201234567890123456?utm=x",
+    ),
+    {
+      handle: null,
+      url: "https://www.linkedin.com/feed/update/urn:li:activity:7201234567890123456/",
+    },
+  );
+  assert.equal(
+    parseLinkedinPostUrl(
+      "https://www.linkedin.com/posts/missionkit_mission-kit-v6341-activity-7201234567890123456-AbCd?utm_source=share",
+    ).handle,
+    "missionkit",
+  );
+  assert.equal(parseLinkedinPostUrl("https://www.linkedin.com/company/missionkit/"), null);
+  assert.deepEqual(parseSubstackNoteUrl("https://substack.com/@missionkit/note/c-123456789?r=1"), {
+    handle: "missionkit",
+    url: "https://substack.com/@missionkit/note/c-123456789",
+  });
+  assert.equal(parseSubstackNoteUrl("https://substack.com/notes"), null);
+  const t = new URL(threadsIntentUrl("Mission Kit v1.0.0: a & b\n→ c"));
+  assert.equal(`${t.origin}${t.pathname}`, THREADS_INTENT_BASE);
+  assert.equal(t.searchParams.get("text"), "Mission Kit v1.0.0: a & b\n→ c");
+});
+
+test("one Typefully draft is recorded on several networks, then one URL each", () => {
+  const r = room();
+  const all = "x,bluesky,linkedin,substack,threads";
+  const refused = releasePosts({ ...r, only: all, via: "typefully", scheduled: "776" });
+  assert.equal(refused.failed, 4);
+  assert.match(refused.lines[0], /x: scheduled via typefully draft 776/);
+  assert.match(
+    refused.lines[1],
+    /bluesky: failed: no standing authorization for a connector post on bluesky; .*--operator-yes bluesky/,
+  );
+  const sched = releasePosts({
+    ...r,
+    only: all,
+    via: "typefully",
+    scheduled: "777",
+    operatorYes: "bluesky,linkedin,substack,threads",
+  });
+  assert.equal(sched.failed, 0);
+  assert.equal(sched.lines.length, 5);
+  for (const line of sched.lines) assert.match(line, /scheduled via typefully draft 777/);
+  const yes = JSON.parse(readFileSync(ledgerPath(r.repoRoot, "Mission Kit", "6.22.1"), "utf8"));
+  assert.equal(yes.networks.x.operatorYes, undefined);
+  assert.match(yes.networks.threads.operatorYes, /^\d{4}-/);
+  assert.throws(
+    () => releasePosts({ ...r, only: "x", operatorYes: "threads" }),
+    /goes with --scheduled/,
+  );
+  assert.deepEqual(sched.next, []);
+  const urls = {
+    x: xUrl(1),
+    bluesky: "https://bsky.app/profile/missionkit.bsky.social/post/3n3zswdzn422z",
+    linkedin: "https://www.linkedin.com/feed/update/urn:li:activity:7201234567890123456/",
+    substack: "https://substack.com/@missionkit/note/c-123456789",
+    threads: "https://www.threads.com/@dadado/post/DRM8DF9AGUc",
+  };
+  for (const [key, url] of Object.entries(urls)) {
+    const done = releasePosts({ ...r, only: key, via: "typefully", posted: url });
+    assert.equal(done.failed, 0, done.lines[0]);
+    assert.equal(done.lines[0], `release-post v6.22.1 ${key}: posted via typefully ${url}`);
+  }
+  const wrong = releasePosts({
+    ...r,
+    only: "threads",
+    posted: "https://www.threads.com/@someone/post/DRM8DF9AGUd",
+  });
+  assert.match(wrong.lines[0], /posted from someone, expected dadado/);
+  assert.throws(() => releasePosts({ ...r, only: "x,bluesky", posted: xUrl(1) }), /one --network/);
+});
+
+test("a failed draft puts its networks back to pending, with the error in the line", () => {
+  const r = room();
+  releasePosts({
+    ...r,
+    only: "x,linkedin",
+    via: "typefully",
+    scheduled: "778",
+    operatorYes: "linkedin",
+  });
+  const reset = releasePosts({
+    ...r,
+    only: "x,linkedin",
+    via: "typefully",
+    draftError: "quota exhausted",
+  });
+  assert.equal(reset.failed, 0);
+  assert.match(
+    reset.lines[0],
+    /^release-post v6\.22\.1 x: \(typefully draft 778: quota exhausted\) post 1\/5 /,
+  );
+  assert.match(reset.lines[1], /linkedin: \(typefully draft 778: quota exhausted\) post 1\/1 /);
+  assert.deepEqual(
+    reset.next.map((n) => n.key),
+    ["x", "linkedin"],
+  );
+  assert.throws(
+    () => releasePosts({ ...r, draftError: "x", via: "typefully" }),
+    /--draft-error needs/,
+  );
+});
+
+test("--connected keeps networks Typefully does not have out of the lines and the pages", () => {
+  const r = room();
+  const { lines, next } = releasePosts({ ...r, connected: "x,linkedin" });
+  assert.match(lines[1], /bluesky: not connected in Typefully; nothing opened/);
+  assert.match(lines[4], /threads: not connected in Typefully/);
+  assert.deepEqual(
+    next.map((n) => n.key),
+    ["x", "linkedin"],
+  );
+  assert.throws(() => releasePosts({ ...r, connected: "x,myspace" }), /unknown network myspace/);
+});
+
+test("a thread without pt-BR texts prints what is missing for LinkedIn and Threads", () => {
+  const r = room({ ...templateExample(), ptBr: undefined });
+  const { lines, failed, next } = releasePosts(r);
+  assert.equal(failed, 0);
+  assert.match(lines[2], /linkedin: no pt-BR text: add ptBr\.post to the thread file/);
+  assert.match(lines[4], /threads: no pt-BR text: add ptBr\.condensed to the thread file/);
+  assert.deepEqual(
+    next.map((n) => n.key),
+    ["x", "bluesky", "substack"],
+  );
+  assert.equal(releasePosts({ ...r, only: "linkedin" }).failed, 1);
+});
+
+test("--open hands the first pending page to the opener, once, and records nothing", async () => {
+  const r = room();
+  const calls = [];
+  const out = [];
+  const write = process.stdout.write;
+  process.stdout.write = (chunk) => {
+    out.push(String(chunk));
+    return true;
+  };
+  let code;
+  let codeDone;
+  try {
+    const argv = ["--version", "6.22.1", "--thread", r.threadPath, "--open"];
+    code = await main(argv, r.repoRoot, r.repoRoot, {
+      openCompose: (target) => {
+        calls.push(target);
+        return { ok: true, reason: null };
+      },
+    });
+    releasePosts({
+      ...r,
+      only: "x,bluesky",
+      via: "typefully",
+      scheduled: "1",
+      operatorYes: "bluesky",
+    });
+    codeDone = await main(
+      ["--version", "6.22.1", "--thread", r.threadPath, "--connected", "x,bluesky", "--open"],
+      r.repoRoot,
+      r.repoRoot,
+      { openCompose: () => assert.fail("nothing is pending") },
+    );
+  } finally {
+    process.stdout.write = write;
+  }
+  assert.equal(code, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].key, "x");
+  assert.equal(calls[0].url, xIntentUrl(templateExample().posts[0]));
+  assert.match(out.join(""), /open x: opened https:\/\/x\.com\/intent\/tweet\?text=/);
+  assert.equal(codeDone, 0);
+  assert.match(out.join(""), /open: nothing pending/);
+  const ledger = JSON.parse(readFileSync(ledgerPath(r.repoRoot, "Mission Kit", "6.22.1"), "utf8"));
+  assert.deepEqual(Object.keys(ledger.networks).sort(), ["bluesky", "x"]);
+});
+
+test("--open reports a refused opener and exits 1", async () => {
+  const r = room();
+  const out = [];
+  const write = process.stdout.write;
+  process.stdout.write = (chunk) => {
+    out.push(String(chunk));
+    return true;
+  };
+  let code;
+  try {
+    code = await main(
+      ["--version", "6.22.1", "--thread", r.threadPath, "--network", "linkedin", "--open"],
+      r.repoRoot,
+      r.repoRoot,
+      { openCompose: () => ({ ok: false, reason: "not opened (CI); the step is owed" }) },
+    );
+  } finally {
+    process.stdout.write = write;
+  }
+  assert.equal(code, 1);
+  assert.match(out.join(""), /open linkedin: not opened \(CI\); the step is owed/);
 });
