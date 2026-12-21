@@ -1,6 +1,6 @@
 {
   "name": "missionkit",
-  "version": "6.34.0",
+  "version": "6.35.0",
   "description": "Agent Kit CLI: plan, build, ship, and keep shipping with AI coding agents. Part of the Mission Kit suite (missionkit.io): Colony IDE, Agent Kit CLI, Mission Recipes and Oligarchy.",
   "keywords": [
     "agent-kit-cli",
@@ -25,6 +25,6 @@
     "node": ">=22.12"
   },
   "dependencies": {
-    "@dadado/agent-kit-cli": "6.34.0"
+    "@dadado/agent-kit-cli": "6.35.0"
   }
 }

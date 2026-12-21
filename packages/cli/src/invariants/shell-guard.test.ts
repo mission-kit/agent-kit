@@ -472,6 +472,16 @@ describe("evaluateShellCommand", () => {
     expect(r.rule).toBe("public-repo-direct-write");
   });
 
+  it("matches a push-only public URL joined after the fetch URL", () => {
+    const remotes = {
+      origin:
+        "git@github.com:agent-kit-startup/agent-kit-dev.git https://github.com/mission-kit/agent-kit.git",
+    };
+    expect(evaluateShellCommand("git push origin x", { remotes }).rule).toBe(
+      "public-repo-direct-write",
+    );
+  });
+
   it("resolves a named remote to the public repo via opts.remotes", () => {
     const remotes = { public: "https://github.com/agent-kit-startup/agent-kit.git" };
     const r = evaluateShellCommand("git push public HEAD:main", { remotes });

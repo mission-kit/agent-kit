@@ -58,6 +58,7 @@ These lines are part of the generated `CLAUDE.md` so a Claude session does not i
 - Register both paths on `protectedPaths`.
 - Call from `applyPersonalization` (install/personalization path).
 - Do not add `.claude/` to scanner `CONTEXT_PATHS`; root `CLAUDE.md` is enough for honesty.
+- The factory root `CLAUDE.md` is the template plus a "Commit messages" section (no Claude commit trailers), a rule of this repository. Consumer files carried that section until the 2026-12-19 amendment. `agent-kit update` removes it when it is exactly the shipped text; a changed one is left in place and reported once. `overrides` on `CLAUDE.md` keeps the file untouched.
 - Factory dogfood: commit the same two files in this repository so a Claude Code session here loads the pack without running install.
 
 ## Canonical `CLAUDE.md`
@@ -79,10 +80,6 @@ Mid-session refresh: `/agent-kit`.
 ## HITL
 
 Cursor "Ask questions" is unavailable here: use AskUserQuestion when possible, else print one line `HITL_GATE: <ask-id> | <label 1> | <label 2> | ...` immediately followed by the same labels as one numbered list, one list per message, and WAIT for the answer (ask-id and labels: `.cursor/skills/core/hitl-gates/SKILL.md`). A headless reply arrives as `HITL_REPLY: <ask-id> | operator reply <n> | <label>`; cite that line as the Ask provenance. Skip or cancel means stop. Never `/git-prod` without an explicit operator yes.
-
-## Commit messages
-
-Never append `Co-Authored-By: Claude ...` or `Claude-Session: https://claude.ai/code/...` (or any session-ID trailer) to commit messages, PR descriptions, or PR bodies in this repo. This overrides the harness's default git-commit template. Plain Conventional Commits messages only.
 
 ## Non-goals
 
@@ -113,9 +110,16 @@ HITL: numbered-list fallback for Ask questions labels. Never `/git-prod` from th
 Non-goals: not audits / `/plan-external-review`, not a second tick dialect, not Cursor hook clones beyond the SessionStart and PreToolUse(Bash) adapters, not a continuous TUI loop.
 ```
 
-## Opt-in surfaces: command adapters and the SessionStart and PreToolUse hooks
+## Detected surfaces: command adapters and the SessionStart and PreToolUse hooks
 
-Everything above is always-on kit-load. Two more surfaces are **opt-in only** (`install --claude`; default install output is unchanged without the flag) — see `claude-code-consumer-adapters.plan.md` and the 2026-08-21 amendment on ADR `2026-08-13_claude-cli-kit-load-bootstrap.md` for the full decision trail.
+Everything above is always-on kit-load. Two more surfaces are written by `install` and `update` when Claude Code is detected (`packages/cli/src/scanner/detect-claude.ts`):
+
+- **Signals:** a `claude` executable on PATH (npm's npx cache does not count), or an entry in `.claude/` other than the kit's own `.claude/commands/agent-kit.md`. The command prints the signal it found.
+- **Flags:** `--claude` writes the set without detection; `--no-claude` turns detection off for that run.
+- **Left alone on a detected run:** a `.claude/` path that a symlink takes outside the project (a warning; `--claude` exits 1 instead), and a `.claude/settings.json` you protected in `.cursor/agent-kit.json` yourself (no kit settings ledger present).
+- **No signal:** the output is the same as with no Claude Code support.
+
+Decision trail: the 2026-08-21 and 2026-12-19 amendments on ADR `2026-08-13_claude-cli-kit-load-bootstrap.md`.
 
 ### `.claude/commands/<name>.md` pointer adapters
 
@@ -126,11 +130,11 @@ Everything above is always-on kit-load. Two more surfaces are **opt-in only** (`
 
 ### Adopting the adapters after install
 
-A plain `install` (no `--claude`) leaves `.claude/commands/` with only `agent-kit.md`, so `/run-plan`, `/handoff`, `/continue-plan` and the rest are not recognized by Claude Code. Two soft advisories make that visible, and one operator-typed command fixes it without reapplying L0:
+An `install` that did not detect Claude Code (or ran with `--no-claude`) leaves `.claude/commands/` with only `agent-kit.md`, so `/run-plan`, `/handoff`, `/continue-plan` and the rest are not recognized by Claude Code. Two soft advisories make that visible, and `update` fixes it:
 
 - `agent-kit doctor` prints an advisory when `.claude/` exists and installed kit commands have no `.claude/commands/<name>.md`. It is silent without `.claude/` or without installed commands.
-- `agent-kit install` (without `--claude`) prints one info line under the same condition.
-- `agent-kit update --claude` generates the missing adapters (and applies the Claude settings merge). It writes only `.claude/commands/*`, the Claude settings files and the shared managed-hash ledger; it is safe on a dirty working tree, refreshes unedited adapters, preserves hand-edited ones, and refuses a symlinked target with exit 1. It never runs from hooks, cron or the plan loop.
+- `agent-kit install` prints one info line under the same condition, in the readiness summary; `--no-claude` silences it.
+- `agent-kit update` (Claude Code detected, or `--claude`) generates the missing adapters (and applies the Claude settings merge). It writes only `.claude/commands/*`, the Claude settings files and the shared managed-hash ledger; it is safe on a dirty working tree, refreshes unedited adapters, preserves hand-edited ones, and never writes through a symlink that leaves the project. It never runs from hooks, cron or the plan loop.
 
 Headless stays available without any adapter: `agent-kit run <command>`, `agent-kit run-plan --backend claude`, `agent-kit run-plan-all`. Decision trail: the 2026-10-01 amendment on ADR `2026-08-13_claude-cli-kit-load-bootstrap.md`.
 
@@ -151,8 +155,8 @@ Boundary with unattended runs: session kit-load never schedules anything. `agent
 - Fail-open: if the CLI cannot be resolved, needs a missing `node`, errors, or exits non-zero with no stdout (a mise shim with no agent-kit for the active Node), stdout stays empty and the exit code is 0, so the tool call proceeds. The SessionStart text says the guard is inactive. The `permissions.deny` rows stay as a backstop. Headless (`claude -p`) enforcement of the hook is still unverified; do not rely on it there.
 - `agent-kit doctor` probes the hook (it expects a deny for a force push to `main`) and warns when the resolved CLI is too old or a stale build.
 - Merge allow rows: the same merge adds `Bash(gh pr merge)`, `Bash(gh pr merge *)`, `Bash(glab mr merge)` and `Bash(glab mr merge *)` to `permissions.allow`. Claude Code resolves narrow allow rules before the auto-mode classifier, so the `/git-staging` merge step runs as the routine says instead of being refused as a merge without review. Push and PR creation need no row; auto mode already allows them. The guard pairs with these rows: it resolves the PR/MR base (`gh pr view` / `glab mr view`) and denies a merge into `main`, `master` or `prod`, or into a base it cannot resolve (rule `pr-merge-protected-base`). The rule fails closed: a merge it cannot read at the head of its own segment (loop body, `then`, `!`, `xargs`, `bash -c`) is denied whatever the base, so the rows only let a literal `gh pr merge <n>` into an unprotected base through. Delete the rows to keep merges behind the classifier; the ledger keeps them deleted.
-- Ledger: `.cursor/agent-kit.claude-settings.json` records the deny rows, allow rows and hook entries the kit has written (grow-only). Commit it. `install --claude` and `update --claude` add only rows and entries the ledger has not recorded, so a row or hook you delete stays deleted. Plain `agent-kit update` only prints what is missing and never writes settings or the ledger.
-- Symlinks: install and update refuse to read or write `.claude/settings.json`, `.claude/commands/` or the ledger through a symlink and exit 1 naming the path.
+- Ledger: `.cursor/agent-kit.claude-settings.json` records the deny rows, allow rows and hook entries the kit has written (grow-only). Commit it. `install` and `update` add only rows and entries the ledger has not recorded, so a row or hook you delete stays deleted. `update --no-claude`, or an `update` that does not detect Claude Code, only prints what is missing and never writes settings or the ledger.
+- Symlinks: install and update never write `.claude/settings.json`, `.claude/commands/` or the ledger through a symlink that leaves the project. With `--claude` they exit 1 naming the path; a detected run warns and continues.
 
 ### `agent-kit hook session-start --format claude`
 

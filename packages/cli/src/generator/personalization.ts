@@ -346,13 +346,12 @@ export async function applyPersonalization(input: {
   manifest: AgentKitManifest;
   generatorVersion: string;
   /**
-   * Opt-in only (default install behavior unchanged for Cursor-only
-   * consumers): generates both `.claude/commands/<name>.md` thin pointer
+   * Off for Cursor-only consumers: generates both `.claude/commands/<name>.md` thin pointer
    * adapters for every installed `.cursor/commands/*.md`, and a SessionStart
    * hook merged into `.claude/settings.json` (ADR
-   * 2026-08-13_claude-cli-kit-load-bootstrap.md, amended 2026-08-21). One
-   * flag for the whole Claude Code consumer surface, wired to `install
-   * --claude`.
+   * 2026-08-13_claude-cli-kit-load-bootstrap.md, amended 2026-08-21 and
+   * 2026-12-19). One switch for the whole Claude Code consumer surface; the
+   * install command sets it from detection, `--claude` or `--no-claude`.
    */
   claudeAdapters?: boolean;
 }): Promise<{

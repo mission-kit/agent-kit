@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 /**
  * Release posts: compose-link builder for a release that is already public (ADR
- * 2026-11-21_community-presence-discord-and-release-mirror, amendment 2026-12-05).
- * Factory-only, local, never CI. It validates the release thread the agent wrote
- * (docs/comms-templates/release.md) and prints the compose links the operator clicks.
- * It holds no token, performs no HTTP request and drives no browser: the operator publishes,
- * or a session publishes through a connector and records the result with --via.
+ * 2026-11-21_community-presence-discord-and-release-mirror, amendments 2026-12-05, 2026-12-20
+ * and 2026-12-20b). Factory-only, local, never CI. It validates the release thread the agent
+ * wrote (docs/comms-templates/release.md) and prints the compose links the operator clicks.
+ * It holds no token and performs no HTTP request: the operator publishes, or a session
+ * publishes through the Typefully connector and records the result with --via. With --open,
+ * in an attended desktop session, release-compose-open.mjs copies one text and opens one page.
  *
  *   node .cursor/scripts/release-mirror.mjs --version 6.22.1 --thread <thread.json>
  *   node .cursor/scripts/release-mirror.mjs --version 6.22.1 --thread <thread.json> \
  *     --network x --posted https://x.com/missionKitAgent/status/<id>
  *
  * X is a thread: one link at a time, post N replying to post N-1, whose id comes from the
- * URL the operator pastes back with --posted. Bluesky's compose link has no reply parameter,
- * so it gets the one condensed post. The ledger under .cursor/comms-drafts/mirror/
+ * URL the operator pastes back with --posted. Bluesky, Threads and Substack get the one
+ * condensed post (Threads in pt-BR); LinkedIn gets the one pt-BR post. LinkedIn and Substack
+ * have no compose link that takes text, so their text goes on the clipboard. The ledger under .cursor/comms-drafts/mirror/
  * (gitignored) records each posted URL, so a re-run prints the next link, never a repeat.
  *
- * Thread file: { product, version, install, releaseUrl, site?, posts: string[], condensed? }.
+ * Thread file: { product, version, install, releaseUrl, site?, posts: string[], condensed?,
+ * ptBr?: { post, condensed } }. Post 1 and every condensed post open with "<product> v<version>".
  * Another product (the desktop app, Oligarchy) passes its own --changelog.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -37,23 +40,93 @@ export const X_INTENT_BASE = "https://x.com/intent/tweet";
  * app's intent handler reads no reply parameter (`at-uri` there is a quote).
  */
 export const BLUESKY_INTENT_BASE = "https://bsky.app/intent/compose";
+/**
+ * Threads post intent. developers.facebook.com/documentation/threads/threads-web-intents (read
+ * 2026-12-20): `https://www.threads.com/intent/post` with `text`; the page lists no text limit
+ * and does not map a post URL to the `reply_post_shortcode` it takes, so no chain.
+ */
+export const THREADS_INTENT_BASE = "https://www.threads.com/intent/post";
+/**
+ * LinkedIn's documented share dialog takes a URL only and posts as a member. The company page
+ * composer lives on the page admin; this path is not documented by LinkedIn (2026-12-20).
+ */
+export const LINKEDIN_PAGE_URL =
+  "https://www.linkedin.com/company/missionkit/admin/page-posts/published/";
+/** Substack documents `substack.com/notes` and no text parameter (support pages, 2026-12-20). */
+export const SUBSTACK_NOTES_URL = "https://substack.com/notes";
 
 export const X_LIMIT = 280;
 export const BLUESKY_LIMIT = 300;
 export const MASTODON_LIMIT = 500;
+export const THREADS_LIMIT = 500;
+export const LINKEDIN_LIMIT = 3000;
 
 /**
  * One row per network that gets a release post (docs/comms-presence.md "Release post
- * networks"). `shape` thread = every post, chained; condensed = the one condensed post.
- * `gate` non-null means the account does not exist yet and nothing is printed for it.
+ * networks"). `shape` thread = every post, chained; condensed = the one condensed post; long =
+ * the one long post. `lang` picks the text (pt-BR comes from the thread's `ptBr`). `compose`
+ * intent = a link that carries the text; clipboard = the text is copied and `page` opens.
+ * `gate` non-null means nothing is printed for the row. `connectorAuth` names the standing
+ * operator authorization for scheduling the row through a connector; null means the first
+ * connector post there needs the operator's yes in that session (--operator-yes), while its
+ * compose page, where she posts herself, stays open (amendment 2026-12-20b).
  */
 export const NETWORKS = [
-  { key: "x", shape: "thread", account: "missionKitAgent", gate: null },
-  { key: "bluesky", shape: "condensed", account: "missionkit.bsky.social", gate: null },
+  {
+    key: "x",
+    shape: "thread",
+    lang: "en",
+    compose: "intent",
+    account: "missionKitAgent",
+    connectorAuth:
+      "operator 2026-12-20, AskUserQuestion answer Publica sozinho (amendment 2026-12-20)",
+    gate: null,
+  },
+  {
+    key: "bluesky",
+    shape: "condensed",
+    lang: "en",
+    compose: "intent",
+    account: "missionkit.bsky.social",
+    connectorAuth: null,
+    gate: null,
+  },
+  {
+    key: "linkedin",
+    shape: "long",
+    lang: "pt-BR",
+    compose: "clipboard",
+    page: LINKEDIN_PAGE_URL,
+    account: "missionkit",
+    connectorAuth: null,
+    gate: null,
+  },
+  {
+    key: "substack",
+    shape: "condensed",
+    lang: "en",
+    compose: "clipboard",
+    page: SUBSTACK_NOTES_URL,
+    account: "missionkit",
+    connectorAuth: null,
+    gate: null,
+  },
+  {
+    key: "threads",
+    shape: "condensed",
+    lang: "pt-BR",
+    compose: "intent",
+    account: "dadado",
+    connectorAuth: null,
+    gate: null,
+  },
   {
     key: "mastodon",
     shape: "condensed",
+    lang: "en",
+    compose: "clipboard",
     account: null,
+    connectorAuth: null,
     gate: "own instance (to-do c8b-mastodon-instance, deferred 2026-12-05); GoToSocial ships no web compose page, so copy-paste once it exists",
   },
 ];
@@ -79,6 +152,10 @@ export function parseArgs(argv) {
     thread: null,
     changelog: null,
     network: null,
+    connected: null,
+    open: false,
+    draftError: null,
+    operatorYes: null,
     posted: null,
     skip: false,
     account: null,
@@ -95,6 +172,10 @@ export function parseArgs(argv) {
     const value = () => (inline !== undefined ? inline : argv[++i]);
     if (flag === "--help" || flag === "-h") out.help = true;
     else if (flag === "--skip") out.skip = true;
+    else if (flag === "--open") out.open = true;
+    else if (flag === "--connected") out.connected = value();
+    else if (flag === "--draft-error") out.draftError = value();
+    else if (flag === "--operator-yes") out.operatorYes = value();
     else if (flag === "--version") out.version = value();
     else if (flag === "--thread") out.thread = value();
     else if (flag === "--changelog") out.changelog = value();
@@ -178,6 +259,11 @@ function namesVersion(text, version) {
   return new RegExp(`(^|[^0-9.])${escaped}($|[^0-9.]|\\.(?![0-9]))`).test(text);
 }
 
+/** What post 1 and every condensed post open with: "<product> v<version>". */
+export function versionLead(thread, version) {
+  return `${thread?.product ?? ""} v${version}`;
+}
+
 /** The condensed post of a thread: its own field, or the single post of a one-post thread. */
 export function condensedPost(thread) {
   if (typeof thread.condensed === "string") return thread.condensed;
@@ -218,6 +304,9 @@ export function validateThread(thread, version) {
     const g = graphemeLength(post);
     if (g > BLUESKY_LIMIT) errors.push(`${tag} is ${g} graphemes (Bluesky limit ${BLUESKY_LIMIT})`);
   });
+  const lead = versionLead(thread, version);
+  if (str(thread.product) && str(thread.posts[0]) && !thread.posts[0].startsWith(lead))
+    errors.push(`post 1 does not open with "${lead}"`);
   const last = thread.posts[thread.posts.length - 1];
   if (str(last)) {
     if (str(thread.install) && !last.includes(thread.install))
@@ -240,6 +329,31 @@ export function validateThread(thread, version) {
     if (str(thread.releaseUrl) && !condensed.includes(thread.releaseUrl))
       errors.push("condensed does not carry the release link");
     if (!namesVersion(condensed, version)) errors.push(`condensed does not name ${version}`);
+    if (str(thread.product) && !condensed.startsWith(lead))
+      errors.push(`condensed does not open with "${lead}"`);
+  }
+  if (thread.ptBr !== undefined) {
+    const pt = thread.ptBr;
+    if (!pt || typeof pt !== "object") errors.push("ptBr is not an object { post, condensed }");
+    else {
+      const rows = [
+        ["ptBr.post", pt.post, LINKEDIN_LIMIT, "LinkedIn"],
+        ["ptBr.condensed", pt.condensed, THREADS_LIMIT, "Threads"],
+      ];
+      for (const [tag, text, limit, network] of rows) {
+        if (!str(text)) {
+          errors.push(`${tag} is missing`);
+          continue;
+        }
+        if (/\{\{[^}]*\}\}/.test(text)) errors.push(`${tag} has an unresolved {{placeholder}}`);
+        const n = [...text].length;
+        if (n > limit) errors.push(`${tag} is ${n} characters (${network} limit ${limit})`);
+        if (str(thread.product) && !text.startsWith(lead))
+          errors.push(`${tag} does not open with "${lead}"`);
+        if (str(thread.releaseUrl) && !text.includes(thread.releaseUrl))
+          errors.push(`${tag} does not carry the release link`);
+      }
+    }
   }
   return errors;
 }
@@ -265,6 +379,10 @@ export function blueskyIntentUrl(text) {
   return `${BLUESKY_INTENT_BASE}?text=${encodeQueryValue(text)}`;
 }
 
+export function threadsIntentUrl(text) {
+  return `${THREADS_INTENT_BASE}?text=${encodeQueryValue(text)}`;
+}
+
 /** `{ handle, id, url }` from a post URL on x.com or twitter.com (url without tracking), or null. */
 export function parseXStatusUrl(url) {
   const m =
@@ -283,6 +401,75 @@ export function parseBlueskyPostUrl(url) {
   return m
     ? { actor: m[1], rkey: m[2], url: `https://bsky.app/profile/${m[1]}/post/${m[2]}` }
     : null;
+}
+
+/** `{ handle, url }` from a Threads post URL (threads.com or threads.net), or null. */
+export function parseThreadsPostUrl(url) {
+  const m =
+    /^https:\/\/(?:www\.)?threads\.(?:com|net)\/@([A-Za-z0-9._]{1,30})\/post\/([A-Za-z0-9_-]{5,20})(?:[/?#].*)?$/.exec(
+      String(url ?? "").trim(),
+    );
+  return m ? { handle: m[1], url: `https://www.threads.com/@${m[1]}/post/${m[2]}` } : null;
+}
+
+/**
+ * `{ handle, url }` from a LinkedIn post URL, or null. A feed/update URN names no account
+ * (handle null); a /posts/<slug>_... URL names the page or member slug.
+ */
+export function parseLinkedinPostUrl(url) {
+  const raw = String(url ?? "").trim();
+  const urn =
+    /^https:\/\/(?:www\.)?linkedin\.com\/feed\/update\/(urn:li:(?:activity|share|ugcPost):\d{5,25})\/?(?:[?#].*)?$/.exec(
+      raw,
+    );
+  if (urn) return { handle: null, url: `https://www.linkedin.com/feed/update/${urn[1]}/` };
+  const post =
+    /^https:\/\/(?:www\.)?linkedin\.com\/posts\/([A-Za-z0-9-]+)_([A-Za-z0-9_-]+?(?:activity|share|ugcPost)-\d{5,25}[A-Za-z0-9_-]*)\/?(?:[?#].*)?$/.exec(
+      raw,
+    );
+  return post
+    ? { handle: post[1], url: `https://www.linkedin.com/posts/${post[1]}_${post[2]}/` }
+    : null;
+}
+
+/** `{ handle, url }` from a Substack note URL (substack.com/@handle/note/c-<id>), or null. */
+export function parseSubstackNoteUrl(url) {
+  const m =
+    /^https:\/\/substack\.com\/@([A-Za-z0-9_-]{1,40})\/note\/(c-\d{3,20})(?:[/?#].*)?$/.exec(
+      String(url ?? "").trim(),
+    );
+  return m ? { handle: m[1], url: `https://substack.com/@${m[1]}/note/${m[2]}` } : null;
+}
+
+const URL_PARSERS = {
+  x: parseXStatusUrl,
+  bluesky: (u) => {
+    const p = parseBlueskyPostUrl(u);
+    return p ? { handle: p.actor, url: p.url } : null;
+  },
+  threads: parseThreadsPostUrl,
+  linkedin: parseLinkedinPostUrl,
+  substack: parseSubstackNoteUrl,
+};
+
+/** The text a network posts from `thread`, or null when the thread has none for it. */
+export function textFor(network, thread) {
+  if (network.lang === "pt-BR")
+    return (network.shape === "long" ? thread.ptBr?.post : thread.ptBr?.condensed) ?? null;
+  return condensedPost(thread);
+}
+
+/** `{ url, clipboard? }` for one pending post of a non-thread network. */
+export function composeFor(network, text) {
+  if (network.compose === "clipboard") return { url: network.page, clipboard: text };
+  if (network.key === "threads") return { url: threadsIntentUrl(text) };
+  return { url: blueskyIntentUrl(text) };
+}
+
+function limitFor(network) {
+  if (network.key === "threads") return THREADS_LIMIT;
+  if (network.key === "linkedin") return LINKEDIN_LIMIT;
+  return BLUESKY_LIMIT;
 }
 
 function slug(text) {
@@ -313,8 +500,10 @@ function sameAccount(a, b) {
 }
 
 /**
- * Validate the thread, record a pasted URL or a skip when asked, and return one line per
- * network in registry order: the next compose link, `posted`, `skipped` or `gated`.
+ * Validate the thread, record a pasted URL, a scheduled draft, a draft error or a skip when
+ * asked, and return one line per network in registry order: the next compose link, `posted`,
+ * `scheduled`, `skipped`, `gated` or `not connected`. `next` lists the pending compose pages
+ * in that order (what --open opens, one per run).
  */
 export function releasePosts({
   repoRoot,
@@ -322,26 +511,54 @@ export function releasePosts({
   threadPath,
   changelogPath,
   only,
+  connected,
   posted,
   skip = false,
   account,
   via,
   scheduled,
+  draftError,
+  operatorYes,
   networks = NETWORKS,
   now = () => new Date(),
 }) {
   if (!VERSION_RE.test(version ?? "")) throw new Error("--version X.Y.Z is required");
   if (!threadPath) throw new Error("--thread <file.json> is required (the written release thread)");
-  if (posted && !only) throw new Error("--posted needs --network <key>");
+  const onlyKeys = only
+    ? String(only)
+        .split(",")
+        .map((k) => k.trim())
+        .filter(Boolean)
+    : null;
+  const yesKeys = operatorYes
+    ? String(operatorYes)
+        .split(",")
+        .map((k) => k.trim())
+        .filter(Boolean)
+    : [];
+  if (yesKeys.length > 0 && !scheduled) throw new Error("--operator-yes goes with --scheduled");
+  const connectedKeys = connected
+    ? String(connected)
+        .split(",")
+        .map((k) => k.trim())
+        .filter(Boolean)
+    : null;
+  if (posted && !onlyKeys) throw new Error("--posted needs --network <key>");
+  if (posted && onlyKeys.length !== 1) throw new Error("--posted takes one --network");
   if (posted && skip) throw new Error("--posted and --skip do not go together");
   if (via && !CONNECTORS.includes(via)) throw new Error(`unknown connector ${via}`);
-  if (scheduled && (!only || !via))
-    throw new Error("--scheduled needs --network <key> and --via <connector>");
+  if (scheduled && (!onlyKeys || !via))
+    throw new Error("--scheduled needs --network <key[,key...]> and --via <connector>");
   if (scheduled && (posted || skip))
     throw new Error("--scheduled does not go with --posted or --skip");
-  if (via && !scheduled && !posted)
-    throw new Error("--via needs --scheduled <draft id> or --posted <url>");
-  if (only && !networks.some((n) => n.key === only)) throw new Error(`unknown network ${only}`);
+  if (draftError && (!onlyKeys || !via))
+    throw new Error("--draft-error needs --network <key[,key...]> and --via <connector>");
+  if (draftError && (posted || skip || scheduled))
+    throw new Error("--draft-error does not go with --posted, --skip or --scheduled");
+  if (via && !scheduled && !posted && !draftError)
+    throw new Error("--via needs --scheduled <draft id>, --posted <url> or --draft-error <reason>");
+  for (const k of [...(onlyKeys ?? []), ...(connectedKeys ?? []), ...yesKeys])
+    if (!networks.some((n) => n.key === k)) throw new Error(`unknown network ${k}`);
   const changelogFile = changelogPath ?? join(repoRoot, CHANGELOG_PATH);
   if (!existsSync(changelogFile)) throw new Error(`no changelog at ${changelogFile}`);
   if (!closedSection(readFileSync(changelogFile, "utf8"), version))
@@ -359,30 +576,43 @@ export function releasePosts({
   if (errors.length > 0) throw new Error(`thread not ready:\n- ${errors.join("\n- ")}`);
 
   const ledger = readLedger(repoRoot, thread.product, version);
-  const condensed = condensedPost(thread);
   const total = thread.posts.length;
   const lines = [];
+  const next = [];
   let failed = 0;
   let dirty = false;
+  const stamp = () => now().toISOString();
   for (const n of networks) {
-    if (only && n.key !== only) continue;
+    if (onlyKeys && !onlyKeys.includes(n.key)) continue;
     const tag = `release-post v${version} ${n.key}:`;
     if (n.gate) {
-      if (posted) failed += 1;
+      if (posted || scheduled || draftError) failed += 1;
       lines.push(`${tag} gated: ${n.gate}`);
+      continue;
+    }
+    if (connectedKeys && !connectedKeys.includes(n.key) && !onlyKeys) {
+      lines.push(`${tag} not connected in Typefully; nothing opened`);
+      continue;
+    }
+    const text = n.shape === "thread" ? null : textFor(n, thread);
+    if (n.shape !== "thread" && text === null) {
+      if (onlyKeys) failed += 1;
+      lines.push(
+        `${tag} no ${n.lang} text: add ptBr.${n.shape === "long" ? "post" : "condensed"} to the thread file`,
+      );
       continue;
     }
     const entry = ledger.networks[n.key] ?? { status: "pending", posts: [] };
     const expected = account ?? n.account;
     if (posted) {
-      const parsed = n.key === "x" ? parseXStatusUrl(posted) : parseBlueskyPostUrl(posted);
-      const who = parsed?.handle ?? parsed?.actor;
+      const parsed = URL_PARSERS[n.key]?.(posted) ?? null;
+      const who = parsed?.handle;
       const url = parsed?.url;
       // A connector publishes the whole thread in one call, so one URL completes the network.
       const limit = n.shape === "thread" && !via ? total : 1;
       let reason = null;
       if (!parsed) reason = `not a ${n.key} post URL: ${posted}`;
-      else if (!who.startsWith("did:") && !sameAccount(who, expected))
+      else if (who && !who.startsWith("did:") && !sameAccount(who, expected))
         reason = `posted from ${who}, expected ${expected} (repost from the brand account, or pass --account ${who} to record it as is)`;
       else if (!entry.posts.includes(url) && entry.posts.length >= limit)
         reason = `already complete (${limit}/${limit}); nothing left to record`;
@@ -395,7 +625,7 @@ export function releasePosts({
         entry.posts.push(url);
         entry.status = entry.posts.length >= limit ? "posted" : "in_progress";
         if (via) entry.via = via;
-        entry.at = now().toISOString();
+        entry.at = stamp();
         ledger.networks[n.key] = entry;
         dirty = true;
       }
@@ -405,27 +635,51 @@ export function releasePosts({
         lines.push(`${tag} failed: already posted; nothing to schedule`);
         continue;
       }
+      if (!n.connectorAuth && !yesKeys.includes(n.key)) {
+        failed += 1;
+        lines.push(
+          `${tag} failed: no standing authorization for a connector post on ${n.key}; leave it out of the draft and open its compose page, or ask the operator and pass --operator-yes ${n.key}`,
+        );
+        continue;
+      }
+      if (!n.connectorAuth) entry.operatorYes = stamp();
       entry.status = "scheduled";
       entry.via = via;
       entry.draft = String(scheduled);
-      entry.at = now().toISOString();
+      entry.at = stamp();
       ledger.networks[n.key] = entry;
       dirty = true;
+    } else if (draftError) {
+      if (entry.status === "scheduled") {
+        entry.status = entry.posts.length > 0 ? "in_progress" : "pending";
+        entry.error = `${via} draft ${entry.draft}: ${draftError}`;
+        delete entry.draft;
+        entry.at = stamp();
+        ledger.networks[n.key] = entry;
+        dirty = true;
+      }
     } else if (skip && entry.status !== "posted") {
       entry.status = "skipped";
-      entry.at = now().toISOString();
+      entry.at = stamp();
       ledger.networks[n.key] = entry;
       dirty = true;
     }
     const done = entry.posts.length;
-    let next;
+    let link;
+    let compose;
     if (n.shape === "thread") {
-      const text = thread.posts[done];
+      const post = thread.posts[done];
       const previous = done > 0 ? parseXStatusUrl(entry.posts[done - 1])?.id : undefined;
-      next = `post ${done + 1}/${total} (${xWeightedLength(text ?? "")}/${X_LIMIT}) ${xIntentUrl(text ?? "", previous)}`;
+      compose = { url: xIntentUrl(post ?? "", previous) };
+      link = `post ${done + 1}/${total} (${xWeightedLength(post ?? "")}/${X_LIMIT}) ${compose.url}`;
     } else {
-      next = `post 1/1 (${graphemeLength(condensed)}/${BLUESKY_LIMIT}) ${blueskyIntentUrl(condensed)}`;
+      compose = composeFor(n, text);
+      const size = n.key === "bluesky" ? graphemeLength(text) : [...text].length;
+      const how =
+        compose.clipboard !== undefined ? `copy the text, then open ${compose.url}` : compose.url;
+      link = `post 1/1 (${size}/${limitFor(n)}) ${how}`;
     }
+    const pending = entry.status === "pending" || entry.status === "in_progress";
     if (entry.status === "posted" && entry.via)
       lines.push(`${tag} posted via ${entry.via} ${entry.posts[0]}`);
     else if (entry.status === "posted")
@@ -435,34 +689,45 @@ export function releasePosts({
         `${tag} scheduled via ${entry.via} draft ${entry.draft}; record the public URL with --via ${entry.via} --posted <url>`,
       );
     else if (entry.status === "skipped")
-      lines.push(`${tag} skipped (follow-up line in HANDOFF); to resume: ${next}`);
-    else lines.push(`${tag} ${next}`);
+      lines.push(`${tag} skipped (follow-up line in HANDOFF); to resume: ${link}`);
+    else lines.push(`${tag} ${entry.error && done === 0 ? `(${entry.error}) ` : ""}${link}`);
+    if (pending) next.push({ key: n.key, ...compose });
   }
   if (dirty) writeLedger(repoRoot, ledger);
-  if (!only)
+  if (!onlyKeys)
     for (const w of WEBHOOK_ROWS) lines.push(`release-post v${version} ${w.key}: ${w.note}`);
-  return { lines, failed };
+  return { lines, failed, next };
 }
 
 const HELP = `release-mirror: compose links for the posts of an already-public release
 
-  --version X.Y.Z      closed CHANGELOG version, live on npm and the site
-  --thread <file>      the written thread: { product, version, install, releaseUrl, site?,
-                       posts: [...], condensed? } (docs/comms-templates/release.md)
-  --changelog <file>   another product's CHANGELOG.md (default: this repository's)
-  --network <key>      one network only (x, bluesky)
-  --posted <url>       record the post the operator just published on --network, then print
-                       the next link (on X each post replies to the previous one)
-  --skip               record the release, or --network, as skipped
-  --account <handle>   accept a post from this account instead of the brand account
-  --via <connector>    the post went out through a connector (typefully), not a compose link;
-                       with --scheduled <draft id> it records the scheduled draft, with
-                       --posted <url> it records the published thread as complete
+  --version X.Y.Z       closed CHANGELOG version, live on npm and the site
+  --thread <file>       the written thread: { product, version, install, releaseUrl, site?,
+                        posts: [...], condensed?, ptBr?: { post, condensed } }
+                        (docs/comms-templates/release.md)
+  --changelog <file>    another product's CHANGELOG.md (default: this repository's)
+  --network <key[,..]>  only these networks (x, bluesky, linkedin, substack, threads);
+                        --posted takes one
+  --connected <key,..>  the networks connected in Typefully, as the session read them; the
+                        others print "not connected" and are never opened
+  --posted <url>        record the post the operator just published on --network, then print
+                        the next link (on X each post replies to the previous one)
+  --skip                record the release, or --network, as skipped
+  --account <handle>    accept a post from this account instead of the brand account
+  --via <connector>     the post went out through a connector (typefully), not a compose link;
+                        with --scheduled <draft id> it records one draft on every --network,
+                        with --posted <url> it records the published post as complete,
+                        with --draft-error <reason> it puts a scheduled network back to pending
+  --operator-yes <key,..> with --scheduled: the operator said yes in this session to a
+                        connector post on these networks (rows without a standing authorization)
+  --open                attended desktop only: copy the text of the next pending network when
+                        its page takes no text, then open its compose page; one network per run.
+                        CI, a headless run or the run-plan-all ship lane open nothing.
 
 It prints links and keeps a ledger under .cursor/comms-drafts/mirror/. It never posts.
 `;
 
-export function main(argv, repoRoot, cwd = process.cwd()) {
+export async function main(argv, repoRoot, cwd = process.cwd(), deps = {}) {
   const opts = parseArgs(argv);
   if (opts.help) {
     process.stdout.write(HELP);
@@ -470,20 +735,38 @@ export function main(argv, repoRoot, cwd = process.cwd()) {
   }
   const abs = (p) => (p && !isAbsolute(p) ? resolve(cwd, p) : p);
   try {
-    const { lines, failed } = releasePosts({
+    const { lines, failed, next } = releasePosts({
       repoRoot,
       version: opts.version,
       threadPath: abs(opts.thread),
       changelogPath: abs(opts.changelog) ?? undefined,
       only: opts.network,
+      connected: opts.connected ?? undefined,
       posted: opts.posted,
       skip: opts.skip,
       account: opts.account,
       via: opts.via ?? undefined,
       scheduled: opts.scheduled ?? undefined,
+      draftError: opts.draftError ?? undefined,
+      operatorYes: opts.operatorYes ?? undefined,
     });
     process.stdout.write(`${lines.join("\n")}\n`);
-    return failed ? 1 : 0;
+    if (!opts.open) return failed ? 1 : 0;
+    if (next.length === 0) {
+      process.stdout.write(`release-post v${opts.version} open: nothing pending\n`);
+      return failed ? 1 : 0;
+    }
+    const openCompose =
+      deps.openCompose ?? (await import("./release-compose-open.mjs")).openCompose;
+    const target = next[0];
+    const result = openCompose(target);
+    const copied = target.clipboard !== undefined ? "text copied, " : "";
+    process.stdout.write(
+      result.ok
+        ? `release-post v${opts.version} open ${target.key}: ${copied}opened ${target.url}; publish, then --network ${target.key} --posted <url>\n`
+        : `release-post v${opts.version} open ${target.key}: ${result.reason}\n`,
+    );
+    return failed || !result.ok ? 1 : 0;
   } catch (err) {
     process.stderr.write(`${err?.message ?? err}\n`);
     return 1;
@@ -493,5 +776,5 @@ export function main(argv, repoRoot, cwd = process.cwd()) {
 const isDirect = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isDirect) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  process.exitCode = main(process.argv.slice(2), root);
+  process.exitCode = await main(process.argv.slice(2), root);
 }

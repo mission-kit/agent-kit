@@ -1,6 +1,8 @@
 import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderClaudeMd, SHIPPED_COMMIT_SECTION } from "../generator/claude-kit-load.js";
 import {
   INTERACTIVE_ALLOW_RULES,
   INTERACTIVE_DENY_RULES,
@@ -8,7 +10,11 @@ import {
 import { mergeSessionStartHookIntoSettings } from "../generator/claude-session-start-hook.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
+import { logger } from "../utils/logger.js";
 import { updateCommand } from "./update.js";
+
+/** Local registry: the default one is a git fetch, which can outlast the test timeout. */
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 vi.mock("../lifecycle/sync.js", () => ({
   syncFromManifest: vi.fn(async () => ({
@@ -39,7 +45,8 @@ async function fixture(protectedGlobs: string[] = []): Promise<string> {
   return root;
 }
 
-async function runUpdate(root: string, claude = false): Promise<string> {
+/** `"detect"` runs without --claude or --no-claude. */
+async function runUpdate(root: string, claude: boolean | "detect" = false): Promise<string> {
   const out: string[] = [];
   const spy = vi.spyOn(console, "log").mockImplementation((...p: unknown[]) => {
     out.push(p.map(String).join(" "));
@@ -56,8 +63,8 @@ async function runUpdate(root: string, claude = false): Promise<string> {
         "respect-prefs": false,
         stamp: false,
         "seed-overlay": false,
-        claude,
-        registry: undefined as unknown as string,
+        claude: claude === "detect" ? undefined : claude,
+        registry: REPO_ROOT,
         url: undefined as unknown as string,
         ref: undefined as unknown as string,
         refresh: false,
@@ -242,7 +249,7 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
       expect(await readFile(file, "utf8")).toBe("my own adapter\n");
     });
 
-    it("plain update never writes adapters", async () => {
+    it("--no-claude never writes adapters", async () => {
       const root = await fixture();
       await addSource(root, "run-plan");
       await runUpdate(root, false);
@@ -271,6 +278,69 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
     });
   });
 
+  describe("without a flag: Claude Code detection", () => {
+    async function kitRepo(): Promise<string> {
+      const root = await fixture();
+      await mkdir(path.join(root, ".cursor", "commands"), { recursive: true });
+      await writeFile(
+        path.join(root, ".cursor/commands/run-plan.md"),
+        "---\nname: run-plan\ndescription: run-plan command\n---\n",
+        "utf8",
+      );
+      return root;
+    }
+    const adapter = (root: string) =>
+      readFile(path.join(root, ".claude/commands/run-plan.md"), "utf8");
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("writes hooks and adapters when the project uses Claude Code", async () => {
+      vi.stubEnv("PATH", "");
+      const root = await kitRepo();
+      await mkdir(path.join(root, ".claude"), { recursive: true });
+      await writeFile(path.join(root, ".claude/settings.local.json"), "{}\n", "utf8");
+      const info = vi.spyOn(logger, "info");
+
+      const out = await runUpdate(root, "detect");
+
+      expect(info.mock.calls.flat().join("\n")).toContain("found .claude/settings.local.json");
+      expect(out).toContain("Claude command adapters: 1 written");
+      expect(await adapter(root)).toContain(".cursor/commands/run-plan.md");
+      expect(await readFile(path.join(root, SETTINGS), "utf8")).toContain("hook session-start");
+    });
+
+    it("leaves a Cursor-only project exactly as --no-claude does", async () => {
+      vi.stubEnv("PATH", "");
+      const root = await kitRepo();
+      const info = vi.spyOn(logger, "info");
+      const out = await runUpdate(root, "detect");
+      expect(info.mock.calls.flat().join("\n")).not.toContain("Claude");
+      expect(out).not.toContain("Claude");
+      await expect(readdir(path.join(root, ".claude"))).rejects.toThrow();
+    });
+
+    it("warns and still updates when .claude/ leaves the project", async () => {
+      vi.stubEnv("PATH", "");
+      const root = await kitRepo();
+      const outside = await makeTempDir("ak-update-claude-outside-");
+      await writeFile(path.join(outside, "settings.json"), "{}\n", "utf8");
+      await symlink(outside, path.join(root, ".claude"));
+      const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+      const before = process.exitCode;
+
+      await runUpdate(root, "detect");
+
+      expect(warn.mock.calls.flat().join("\n")).toContain(
+        "is a symlink or resolves outside the project",
+      );
+      expect(process.exitCode).toBe(before);
+      expect(await readdir(outside)).toEqual(["settings.json"]);
+      expect(await readFile(path.join(outside, "settings.json"), "utf8")).toBe("{}\n");
+    });
+  });
+
   it("plan-loop never invokes `update --claude`", async () => {
     const dir = path.resolve(import.meta.dirname, "../plan-loop");
     const files = (await readdir(dir, { recursive: true })).filter((f) => /\.[mc]?[jt]s$/.test(f));
@@ -278,5 +348,29 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
       const text = await readFile(path.join(dir, f), "utf8");
       expect(text, f).not.toMatch(/update\s+--claude/);
     }
+  });
+});
+
+describe("update: the Commit messages section of CLAUDE.md", () => {
+  const previous = renderClaudeMd().replace(
+    "## Non-goals",
+    `${SHIPPED_COMMIT_SECTION}\n\n## Non-goals`,
+  );
+
+  it("is removed with --no-claude too, although the kit lists CLAUDE.md as protected", async () => {
+    const root = await fixture(["CLAUDE.md"]);
+    await writeFile(path.join(root, "CLAUDE.md"), previous, "utf8");
+    await runUpdate(root, false);
+    expect(await readFile(path.join(root, "CLAUDE.md"), "utf8")).toBe(renderClaudeMd());
+  });
+
+  it("stays when the manifest overrides CLAUDE.md", async () => {
+    const root = await fixture();
+    const manifest = path.join(root, ".cursor", "agent-kit.json");
+    const body = JSON.parse(await readFile(manifest, "utf8"));
+    await writeFile(manifest, JSON.stringify({ ...body, overrides: [{ path: "CLAUDE.md" }] }));
+    await writeFile(path.join(root, "CLAUDE.md"), previous, "utf8");
+    await runUpdate(root, false);
+    expect(await readFile(path.join(root, "CLAUDE.md"), "utf8")).toBe(previous);
   });
 });

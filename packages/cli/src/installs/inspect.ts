@@ -174,6 +174,12 @@ async function readCliPackageName(dir: string): Promise<string | null> {
   }
 }
 
+/** True for the kit's own repository or a checkout of it (origin or CLI package). */
+export async function isFactoryCheckout(dir: string): Promise<boolean> {
+  const [origin, cliPackageName] = await Promise.all([readOrigin(dir), readCliPackageName(dir)]);
+  return isFactoryInstall({ origin, cliPackageName });
+}
+
 async function readManifestVersion(dir: string): Promise<string | null | undefined> {
   let raw: string;
   try {

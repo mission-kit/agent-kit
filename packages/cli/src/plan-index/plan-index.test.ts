@@ -159,6 +159,17 @@ describe("buildPlanIndex", () => {
     const lines = formatPlanIndexLines(index);
     expect(lines).toContain("- exhausted (retire): `backlog-exhausted.plan.md`");
     expect(lines.some((l) => l.startsWith("- backlog: `backlog-exhausted.plan.md`"))).toBe(false);
+
+    // Compact form (pi host): active always, then maxListed others, the rest and exhausted as counts.
+    expect(formatPlanIndexSection(index, { maxListed: 1 })?.split("\n")).toEqual([
+      "## Pending plans (index)",
+      "",
+      "- active: `active.plan.md` (1 open)",
+      "- backlog: `backlog-open.plan.md` (1 open)",
+      "- …and 2 more (1 parked, 1 pending): `agent-kit plan-index` lists them all",
+      "- exhausted (retire): 1 plan (`agent-kit plan-index` names them)",
+    ]);
+    expect(formatPlanIndexSection(index, { maxListed: 10 })).not.toContain("…and");
   });
 
   it("does not mark a zero-todo or missing named plan exhausted", async () => {

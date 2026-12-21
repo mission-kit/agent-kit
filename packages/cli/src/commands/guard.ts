@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { statSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve as resolvePath } from "node:path";
 import { promisify } from "node:util";
 import { defineCommand } from "citty";
 import {
@@ -9,7 +12,9 @@ import {
 import { readStdinJson } from "../hooks/read-stdin-json.js";
 import { scanTextForSecrets, secretsAdviseMessage } from "../invariants/secrets-scan.js";
 import {
+  commandDirectoryTargets,
   evaluateShellCommand,
+  hasGitPush,
   type PrMergeTarget,
   prMergeKey,
   prMergeTargets,
@@ -36,9 +41,13 @@ async function detectRemotes(cwd: string): Promise<Record<string, string> | unde
   try {
     const { stdout } = await execFileAsync("git", ["remote", "-v"], { encoding: "utf8", cwd });
     const remotes: Record<string, string> = {};
+    // Fetch and push URLs both count: a push-only URL (`remote set-url --push`) is where
+    // `git push` goes. Joined with a space; the guard regex tests the whole string.
     for (const line of stdout.split("\n")) {
-      const m = line.match(/^(\S+)\s+(\S+)\s+\(fetch\)$/);
-      if (m?.[1] && m[2]) remotes[m[1]] = m[2];
+      const m = line.match(/^(\S+)\s+(\S+)\s+\((?:fetch|push)\)$/);
+      if (!m?.[1] || !m[2]) continue;
+      const prev = remotes[m[1]];
+      remotes[m[1]] = prev && prev !== m[2] ? `${prev} ${m[2]}` : m[2];
     }
     return Object.keys(remotes).length > 0 ? remotes : undefined;
   } catch {
@@ -82,10 +91,56 @@ async function resolvePrBase(target: PrMergeTarget, cwd: string): Promise<string
 export interface GuardShellDeps {
   detectCurrentBranch: (cwd: string) => Promise<string | undefined>;
   detectRemotes: (cwd: string) => Promise<Record<string, string> | undefined>;
+  /** True when the path is an existing directory (default: `statSync`). */
+  isDirectory?: (path: string) => boolean;
   resolvePrBase: (target: PrMergeTarget, cwd: string) => Promise<string | null>;
 }
 
-const defaultGuardShellDeps: GuardShellDeps = { detectCurrentBranch, detectRemotes, resolvePrBase };
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+const defaultGuardShellDeps: GuardShellDeps = {
+  detectCurrentBranch,
+  detectRemotes,
+  resolvePrBase,
+  isDirectory,
+};
+
+/**
+ * Remotes of each directory a pushing command moves into (`cd`, `pushd`, `git -C`), resolved
+ * in order from the hook cwd. `null` = not resolvable (`$VAR`, backticks, `cd -`, or no such
+ * directory at hook time, e.g. a clone made earlier in the same command); `{}` = an existing
+ * directory that is not a git checkout.
+ */
+async function resolveDirRemotes(
+  command: string,
+  cwd: string,
+  deps: GuardShellDeps,
+): Promise<Array<Record<string, string> | null>> {
+  const isDir = deps.isDirectory ?? isDirectory;
+  const out: Array<Record<string, string> | null> = [];
+  let base = cwd;
+  for (const raw of commandDirectoryTargets(command)) {
+    if (/[$`*?]/.test(raw) || raw === "-" || raw === "") {
+      out.push(null);
+      continue;
+    }
+    const expanded = raw === "~" ? homedir() : raw.replace(/^~\//, `${homedir()}/`);
+    const dir = resolvePath(base, expanded);
+    if (!isDir(dir)) {
+      out.push(null);
+      continue;
+    }
+    base = dir;
+    out.push((await deps.detectRemotes(dir)) ?? {});
+  }
+  return out;
+}
 
 /** Every deny rule targets `git`, `gh` or `glab`; other commands skip the spawns. */
 const GIT_OR_FORGE_RE = /\b(git|gh|glab)\b/;
@@ -97,16 +152,17 @@ export async function evaluateGuardShell(
 ): Promise<ShellGuardResult> {
   if (!GIT_OR_FORGE_RE.test(command)) return evaluateShellCommand(command);
   const targets = prMergeTargets(command);
-  const [currentBranch, remotes, bases] = await Promise.all([
+  const [currentBranch, remotes, bases, dirRemotes] = await Promise.all([
     deps.detectCurrentBranch(cwd),
     deps.detectRemotes(cwd),
     Promise.all(targets.map((t) => deps.resolvePrBase(t, cwd))),
+    hasGitPush(command) ? resolveDirRemotes(command, cwd, deps) : Promise.resolve([]),
   ]);
   const prMergeBases =
     targets.length > 0
       ? Object.fromEntries(targets.map((t, i) => [prMergeKey(t), bases[i] ?? null]))
       : undefined;
-  return evaluateShellCommand(command, { currentBranch, remotes, prMergeBases });
+  return evaluateShellCommand(command, { currentBranch, remotes, prMergeBases, dirRemotes });
 }
 
 export interface RunGuardShellHookDeps extends Partial<GuardShellDeps> {
@@ -140,6 +196,7 @@ export async function runGuardShellHook(
       detectCurrentBranch: deps.detectCurrentBranch ?? defaultGuardShellDeps.detectCurrentBranch,
       detectRemotes: deps.detectRemotes ?? defaultGuardShellDeps.detectRemotes,
       resolvePrBase: deps.resolvePrBase ?? defaultGuardShellDeps.resolvePrBase,
+      isDirectory: deps.isDirectory ?? defaultGuardShellDeps.isDirectory,
     });
     return formatGuardShellOutput(result, format);
   };

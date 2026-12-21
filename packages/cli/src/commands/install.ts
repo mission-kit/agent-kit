@@ -39,6 +39,7 @@ import {
   legacyPackIdTarget,
   UnknownPackError,
 } from "../registry/pack-aliases.js";
+import { resolveClaudeSurface } from "../scanner/detect-claude.js";
 import { detectIde } from "../scanner/detect-ide.js";
 import { createReadinessReport } from "../scanner/readiness.js";
 import { executeSafeReadinessFixes } from "../scanner/safe-fixes.js";
@@ -76,8 +77,9 @@ interface InstallOptions {
   ref?: string;
   refresh?: boolean;
   /**
-   * Opt-in: generate .claude/commands/*.md thin pointer adapters and merge
-   * a SessionStart context hook into .claude/settings.json (default false).
+   * Generate .claude/commands/*.md thin pointer adapters and merge the
+   * Claude Code hooks into .claude/settings.json (default false). The command
+   * resolves it from --claude / --no-claude or detection (resolveClaudeSurface).
    */
   claudeAdapters?: boolean;
   /** Apply even when the registry is newer than this CLI (manifest stays capped at KIT_VERSION). */
@@ -104,10 +106,10 @@ export interface InstallResult {
   stats: ApplyStats;
   readiness: ReadinessReport;
   safeChanges: SafeReadinessChange[];
-  /** Set only when --claude was requested and .claude/settings.json could not be merged (see personalization.ts). */
+  /** Set only when the Claude Code set was written and .claude/settings.json could not be merged (see personalization.ts). */
   claudeSessionStartInstructions?: string;
   /**
-   * Set only for an install without --claude where `.claude/` exists (kit-load always
+   * Set only for an install without the Claude Code set where `.claude/` exists (kit-load always
    * emits `.claude/commands/agent-kit.md`) but kit command adapters are missing: one
    * advisory line pointing at `agent-kit update --claude`. Never written to disk.
    */
@@ -116,7 +118,7 @@ export interface InstallResult {
 
 export interface NextStepOptions {
   /**
-   * The kit slash commands are registered in Claude Code: `install --claude`,
+   * The kit slash commands are registered in Claude Code: this install wrote them,
    * or `.claude/commands/<first command>.md` already present.
    */
   claude?: boolean;
@@ -150,17 +152,17 @@ export function nextStepAfterInstall(
 }
 
 /**
- * Surface options for the next-step line: `--claude`, or the adapter for the
- * first command already on disk (an earlier `--claude` run); Cursor from the scan.
+ * Surface options for the next-step line: the Claude Code set was written, or the
+ * adapter for the first command is already on disk; Cursor from the scan.
  */
 export async function resolveNextStepOptions(
   result: Pick<InstallResult, "projectRoot" | "readiness">,
-  claudeFlag: boolean | undefined,
+  claudeAdapters: boolean | undefined,
   existsImpl: (p: string) => Promise<boolean> = defaultFileExists,
 ): Promise<NextStepOptions> {
   const command = firstCommandAfterInstall(result.readiness.pendingActions.length).slice(1);
   const adapter = path.join(result.projectRoot, ".claude", "commands", `${command}.md`);
-  const claude = Boolean(claudeFlag) || (await existsImpl(adapter).catch(() => false));
+  const claude = Boolean(claudeAdapters) || (await existsImpl(adapter).catch(() => false));
   return { claude, cursor: result.readiness.scan?.ide?.ide === "cursor" };
 }
 
@@ -305,6 +307,7 @@ async function printPostInstallSummary(
   options: NextStepOptions,
 ): Promise<void> {
   printReadinessNarrative(result, options);
+  if (result.claudeAdapterHint) logger.info(result.claudeAdapterHint);
   const env = await assessEnvironment();
   const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION, env });
   for (const line of sync.lines) console.log(line);
@@ -479,8 +482,8 @@ export const installCommand = defineCommand({
     claude: {
       type: "boolean",
       description:
-        "Opt-in: generate .claude/commands/*.md thin pointer adapters for the installed .cursor/commands set, and merge a SessionStart context hook into .claude/settings.json (default install behavior is unchanged without this flag)",
-      default: false,
+        "Write the Claude Code set without detection: .claude/commands/*.md pointer adapters for the installed commands, and the SessionStart and PreToolUse(Bash) hooks plus permission rows in .claude/settings.json. Default: written when Claude Code is detected (claude on PATH, or your own files in .claude/)",
+      negativeDescription: "Skip Claude Code detection and leave its commands and hooks out",
     },
     "dry-run": {
       type: "boolean",
@@ -543,6 +546,15 @@ export const installCommand = defineCommand({
     try {
       // A spinner would repaint over the preview prompt: only --yes / non-TTY runs get it.
       const showsPreview = Boolean(args["dry-run"]) || !nonInteractive;
+      const claude = await resolveClaudeSurface(projectRoot, args.claude, {
+        protectedGlobs: resolveProtectedGlobs(
+          await loadAgentKitManifest(projectRoot, { onWarning: () => {} }),
+        ),
+      });
+      if (claude.notice) {
+        if (claude.blocked) logger.warn(claude.notice);
+        else logger.info(claude.notice);
+      }
       const runInstall = () =>
         performInstall({
           cwd: projectRoot,
@@ -552,7 +564,7 @@ export const installCommand = defineCommand({
           url: args.url,
           ref: args.ref,
           refresh: args.refresh,
-          claudeAdapters: args.claude,
+          claudeAdapters: claude.enabled,
           allowStaleCli: args["allow-stale-cli"],
           confirmWrites: async (preview) => {
             const dryRun = Boolean(args["dry-run"]);
@@ -568,12 +580,13 @@ export const installCommand = defineCommand({
       logApplyStats(result.stats, { summary: !args.verbose });
       logger.success(`Manifest written: ${result.manifestPath}`);
       logger.success("Readiness snapshot written: .cursor/context/readiness.json");
-      await printPostInstallSummary(result, await resolveNextStepOptions(result, args.claude));
+      // --no-claude is an answer already: no advisory asking to add the adapters.
+      if (args.claude === false) result.claudeAdapterHint = undefined;
+      await printPostInstallSummary(result, await resolveNextStepOptions(result, claude.enabled));
       if (result.claudeSessionStartInstructions) {
         logger.warn("Could not merge the Claude Code SessionStart hook automatically:");
         console.log(`\n${result.claudeSessionStartInstructions}\n`);
       }
-      if (result.claudeAdapterHint) logger.info(result.claudeAdapterHint);
       await feedInstallsRegistry(result.projectRoot);
     } catch (err) {
       if (err instanceof InstallDeclinedError) {

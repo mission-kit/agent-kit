@@ -325,9 +325,12 @@ describe("assessClaudeGuardProbe", () => {
     expect(tips[0]).toContain("too old or stale dist");
   });
 
-  it("advises when the CLI cannot be resolved", async () => {
+  it("says the CLI is missing, not old, when it cannot be resolved", async () => {
     const tips = await assessClaudeGuardProbe(await setup(withGuard));
-    expect(tips[0]).toContain("too old or stale dist");
+    expect(tips).toHaveLength(1);
+    expect(tips[0]).toContain("no `agent-kit` CLI was found");
+    expect(tips[0]).toContain("npx missionkit@latest setup-global");
+    expect(tips[0]).not.toContain("too old or stale dist");
   });
 
   it("advises to run install --claude when only the SessionStart marker is present", async () => {

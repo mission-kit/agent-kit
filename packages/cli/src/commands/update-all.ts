@@ -609,6 +609,7 @@ export async function executeRow(row: PlanRow, options: ExecuteOptions = {}): Pr
     const candidates = new Set([
       ...result.stats.written,
       ...result.stats.removed,
+      ...result.claudeWritten,
       MANIFEST_RELATIVE_PATH,
       MANAGED_HASHES_REL,
     ]);

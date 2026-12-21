@@ -29,6 +29,14 @@ export interface ShellGuardOptions {
    */
   remotes?: Record<string, string> | null;
   /**
+   * Remotes of each directory the command moves into before a push (`cd`/`pushd` targets and
+   * `git -C` values, in order; see `commandDirectoryTargets`), resolved by the caller. `null` =
+   * the directory could not be resolved (does not exist at hook time, or is written with `$VAR`
+   * / backticks): a `git push` by remote name, or a bare one, then fails closed, because the
+   * remote it names may be the public repo (a fresh clone of it carries no pre-push hook).
+   */
+  dirRemotes?: ReadonlyArray<Record<string, string> | null> | null;
+  /**
    * Base branch of each PR/MR a `gh pr merge` / `glab mr merge` segment names, keyed by
    * `prMergeKey`, resolved by the caller (`gh pr view` / `glab mr view`); `null` = could not
    * resolve. When absent, the base check of `pr-merge-protected-base` does not run (pure
@@ -318,15 +326,111 @@ function segmentHasAllowPublicPushEnv(segment: string): boolean {
  * (from `git remote -v`). Generic remote names (e.g. a consumer's own `public`
  * remote) are never matched by name alone — only a resolved URL counts.
  */
-function pushTargetsPublicRepo(head: string, remotes?: Record<string, string> | null): boolean {
+/**
+ * Factory context: the hook cwd's remotes name the factory (`agent-kit-dev`) or the public
+ * mirror. Only there does an unresolvable push directory fail closed; a consumer repository
+ * keeps the old behavior (the rule targets the factory's public slug, nothing of theirs).
+ */
+const FACTORY_REPO_RE = /(?:agent-kit-startup|mission-kit)\/agent-kit-dev(?![\w-])/i;
+
+function isFactoryContext(opts?: ShellGuardOptions): boolean {
+  const urls = Object.values(opts?.remotes ?? {});
+  return urls.some((url) => FACTORY_REPO_RE.test(url) || PUBLIC_REPO_RE.test(url));
+}
+
+/**
+ * True when a `git push` head targets the public repo: by slug/URL on the command line, or by
+ * a remote name resolved via `opts.remotes` (hook cwd) and `opts.dirRemotes` (directories the
+ * command moves into). Generic remote names are never matched by name alone; only a resolved
+ * URL counts. `mentionsPublic` = the full command names the public slug somewhere (e.g.
+ * `git remote add p <public> && git push p`).
+ */
+function pushTargetsPublicRepo(
+  head: string,
+  opts?: ShellGuardOptions,
+  mentionsPublic = false,
+): boolean {
   if (!/^(?:[\w./-]+\/)?git\s+push\b/.test(head)) return false;
   if (PUBLIC_REPO_RE.test(head)) return true;
-  if (!remotes) return false;
   const after = head.replace(/^(?:[\w./-]+\/)?git\s+push\b/, "").trim();
   const remoteToken = after.split(/\s+/).find((t) => t && !t.startsWith("-"));
-  if (!remoteToken) return false;
-  const url = remotes[remoteToken];
-  return typeof url === "string" && PUBLIC_REPO_RE.test(url);
+  // An explicit URL / path that is not the public slug: the regex above already decided.
+  if (remoteToken && /[:/]/.test(remoteToken)) return false;
+  const dirRemotes = opts?.dirRemotes ?? [];
+  // A directory the command moves into could not be resolved: fail closed (factory only).
+  if (dirRemotes.some((m) => m === null) && (isFactoryContext(opts) || mentionsPublic)) {
+    return true;
+  }
+  const maps = [opts?.remotes, ...dirRemotes].filter(
+    (m): m is Record<string, string> => m !== null && m !== undefined,
+  );
+  // A remote name no resolved checkout knows, in a command that names the public slug.
+  if (mentionsPublic && remoteToken && !maps.some((m) => remoteToken in m)) return true;
+  return maps.some((m) => {
+    // Bare `git push` goes to the branch's remote: any public remote of that repo counts.
+    const urls = remoteToken ? [m[remoteToken]] : Object.values(m);
+    return urls.some((url) => typeof url === "string" && PUBLIC_REPO_RE.test(url));
+  });
+}
+
+/** Drop matching quotes (or one unbalanced edge quote) and trailing group closers. */
+function unquotePathToken(token: string): string {
+  const t = token.replace(/[)}]+$/, "");
+  const m = t.match(/^(['"])(.*)\1$/);
+  if (m) return m[2] as string;
+  return t.replace(/^['"]|['"]$/g, "");
+}
+
+/** Split on spaces, keeping a quoted path with spaces as one token. */
+function quoteAwareTokens(segment: string): string[] {
+  return segment.match(/(?:"[^"]*"|'[^']*'|\S)+/g) ?? [];
+}
+
+/** git global options whose value is a directory to read remotes from. */
+const GIT_DIR_OPTS: ReadonlySet<string> = new Set(["-C", "--git-dir", "--work-tree"]);
+
+/**
+ * Directories a command moves into, in order: `cd`/`pushd` targets (a bare `cd` = `~`) and
+ * `git -C` / `--git-dir` / `--work-tree` values, unquoted but not expanded. The caller resolves
+ * each against the hook cwd and passes their remotes as `dirRemotes`, so
+ * `cd <clone> && git push origin x` is judged by the clone's remotes, not by the hook cwd's.
+ * Paths come from the raw segment (quote-aware), not from the canonical head, which drops
+ * quotes and splits on spaces.
+ */
+export function commandDirectoryTargets(command: string): string[] {
+  const dirs: string[] = [];
+  for (const segment of splitSegments(joinNonTerminatingNewlines(command))) {
+    const tokens = quoteAwareTokens(normalizeShellCommand(segment));
+    const bare = (t: string) => t.replace(/^\$?[({'"]*/, "");
+    const headWord = canonicalGitHead(segment).split(" ")[0];
+    if (headWord === "cd" || headWord === "pushd") {
+      const at = tokens.findIndex((t) => bare(t) === headWord);
+      const arg = tokens.slice(at + 1).find((t) => !/^-[LPe@]+$/.test(t));
+      dirs.push(arg ? unquotePathToken(arg) : "~");
+      continue;
+    }
+    const gitAt = tokens.findIndex((t) => /^(?:[\w./-]+\/)?git$/.test(bare(t)));
+    if (gitAt < 0) continue;
+    let i = gitAt + 1;
+    while (i < tokens.length) {
+      const t = tokens[i] as string;
+      const eq = t.indexOf("=");
+      const name = eq >= 0 ? t.slice(0, eq) : t;
+      const takesArg = GIT_GLOBAL_OPTS.get(name);
+      if (takesArg === undefined) break;
+      if (GIT_DIR_OPTS.has(name)) {
+        const value = eq >= 0 ? t.slice(eq + 1) : tokens[i + 1];
+        if (value !== undefined) dirs.push(unquotePathToken(value));
+      }
+      i += takesArg && eq < 0 ? 2 : 1;
+    }
+  }
+  return dirs;
+}
+
+/** True when some segment's head is `git push` (any wrapper or git global option). */
+export function hasGitPush(command: string): boolean {
+  return shellInvocationHeads(command).some((head) => /^(?:[\w./-]+\/)?git\s+push\b/.test(head));
 }
 
 /**
@@ -617,14 +721,21 @@ export const SHELL_DENY_RULES: Array<{
     id: "public-repo-direct-write",
     description:
       "agents ship to the public repo only via scripts/sync-public.mjs (CI); no direct git push / gh pr create|merge against it",
-    test: (cmd, opts) =>
-      shellSegments(cmd).some((segment) => {
+    test: (cmd, opts) => {
+      const mentionsPublic = PUBLIC_REPO_RE.test(cmd);
+      return shellSegments(cmd).some((segment) => {
         if (segmentHasAllowPublicPushEnv(segment)) return false;
         const head = canonicalGitHead(segment);
-        return pushTargetsPublicRepo(head, opts?.remotes) || ghTargetsPublicRepo(head);
-      }),
-    allowed: () =>
-      "ship through /git-staging and /git-prod; the public repo is written by `scripts/sync-public.mjs` in CI",
+        return pushTargetsPublicRepo(head, opts, mentionsPublic) || ghTargetsPublicRepo(head);
+      });
+    },
+    allowed: (_cmd, opts) => {
+      const base =
+        "ship through /git-staging and /git-prod; the public repo is written by `scripts/sync-public.mjs` in CI";
+      return opts?.dirRemotes?.some((m) => m === null)
+        ? `${base}. A \`git push\` after \`cd\`/\`git -C\` into a directory that does not exist yet or is written with \`$VAR\` is denied because its remote cannot be checked: run the push as its own command with a literal path to an existing checkout`
+        : base;
+    },
   },
   {
     id: "git-push-main",

@@ -1,0 +1,120 @@
+import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
+import { installCommand } from "./install.js";
+
+// The npm "behind" check is network-bound and irrelevant here.
+vi.mock("../lifecycle/check-updates.js", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("../lifecycle/check-updates.js")>();
+  return { ...mod, warnIfRunningCliBehindNpm: async () => ({ status: "skipped" }) };
+});
+
+const KIT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+
+async function consumer(): Promise<string> {
+  const root = await makeTempDir("ak-install-detect-");
+  await writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({ packageManager: "npm@10.0.0", scripts: { test: "vitest run" } }),
+  );
+  await writeFile(path.join(root, "package-lock.json"), "{}");
+  return root;
+}
+
+async function claudeBinDir(): Promise<string> {
+  const dir = await makeTempDir("ak-install-detect-bin-");
+  await writeFile(path.join(dir, "claude"), "#!/bin/sh\n", "utf8");
+  await chmod(path.join(dir, "claude"), 0o755);
+  return dir;
+}
+
+/** Runs `install --yes` with the given PATH; `claude` undefined means no flag. */
+async function runInstall(root: string, PATH: string, claude?: boolean): Promise<string> {
+  vi.stubEnv("PATH", PATH);
+  const out: string[] = [];
+  for (const method of ["log", "warn", "error"] as const) {
+    vi.spyOn(console, method).mockImplementation((...parts: unknown[]) => {
+      out.push(parts.map(String).join(" "));
+    });
+  }
+  const run = installCommand.run as unknown as (ctx: {
+    args: Record<string, unknown>;
+  }) => Promise<void>;
+  await run({
+    args: { _: [], cwd: root, yes: true, "force-root": true, registry: KIT_ROOT, claude },
+  });
+  return out.join("\n");
+}
+
+async function tree(root: string): Promise<string[]> {
+  const files = await readdir(root, { recursive: true, withFileTypes: true });
+  return files
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)))
+    .sort();
+}
+
+const claudeFiles = async (root: string) =>
+  (await tree(root)).filter((file) => file.startsWith(".claude"));
+
+describe("install without a flag: Claude Code detection", { timeout: 60_000 }, () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "registers the commands and hooks when claude is on PATH",
+    async () => {
+      const root = await consumer();
+      const out = await runInstall(root, await claudeBinDir());
+      expect(out).toContain("Claude Code detected (`claude` is on PATH)");
+      expect(out).toMatch(/Next: run \/[a-z-]+ in (Cursor or )?Claude Code/);
+      expect(out).not.toContain("command adapters missing");
+      const files = await claudeFiles(root);
+      expect(files).toContain(path.join(".claude", "commands", "start-project.md"));
+      const settings = await readFile(path.join(root, ".claude", "settings.json"), "utf8");
+      expect(settings).toContain("hook session-start --format claude");
+      expect(settings).toContain("guard shell --format claude");
+    },
+  );
+
+  it("registers them when the project already has its own .claude/ files", async () => {
+    const root = await consumer();
+    await mkdir(path.join(root, ".claude"), { recursive: true });
+    await writeFile(path.join(root, ".claude", "settings.json"), '{"model":"opus"}\n', "utf8");
+    const out = await runInstall(root, "");
+    expect(out).toContain("found .claude/settings.json");
+    expect(await claudeFiles(root)).toContain(path.join(".claude", "commands", "run-plan.md"));
+    const settings = JSON.parse(await readFile(path.join(root, ".claude/settings.json"), "utf8"));
+    expect(settings.model).toBe("opus");
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "--no-claude writes only the kit-load file and prints no advisory",
+    async () => {
+      const root = await consumer();
+      const out = await runInstall(root, await claudeBinDir(), false);
+      expect(await claudeFiles(root)).toEqual([path.join(".claude", "commands", "agent-kit.md")]);
+      expect(out).not.toContain("Claude Code detected");
+      expect(out).not.toContain("command adapters missing");
+    },
+  );
+
+  it("gives a Cursor-only project the same files as --no-claude, twice in a row", async () => {
+    const plain = await consumer();
+    const optedOut = await consumer();
+    const out = await runInstall(plain, "");
+    expect(out).not.toContain("Claude Code detected");
+    const hint = out.indexOf("command adapters missing");
+    expect(hint).toBeGreaterThan(out.indexOf("Next: run"));
+    expect(hint).toBeLessThan(out.indexOf("agent-kit` command won't work yet"));
+    await runInstall(optedOut, "", false);
+    expect(await tree(plain)).toEqual(await tree(optedOut));
+    await runInstall(plain, "");
+    expect(await tree(plain)).toEqual(await tree(optedOut));
+  });
+});

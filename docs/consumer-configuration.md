@@ -75,7 +75,7 @@ Made once by `install.md` / `agent-kit init` and recorded in the manifest. Not w
 | Registry source | `.cursor/agent-kit.json` → `registry.url`, `registry.ref` | install argument or wizard |
 | Personalization items | `.cursor/context/personalization.json` → `items[]` | generator result (`applied`, `skipped-customized`, `recommended-confirmation`) |
 | Protected paths | `.cursor/agent-kit.json` → `protected` | never overwritten by kit updates |
-| Claude settings ledger | `.cursor/agent-kit.claude-settings.json` | written by `install --claude` / `update --claude`; commit it so deny rows and hooks you deleted from `.claude/settings.json` are not re-added |
+| Claude settings ledger | `.cursor/agent-kit.claude-settings.json` | written by `install` / `update` when Claude Code is detected or with `--claude`; commit it so deny rows and hooks you deleted from `.claude/settings.json` are not re-added |
 
 ## Repo profile (mostly read-only; three confirmable overrides)
 

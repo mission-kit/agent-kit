@@ -3,6 +3,7 @@ import {
   type ClaudeCommandAdapterResult,
   generateClaudeCommandAdapters,
 } from "../generator/claude-command-adapters.js";
+import { CLAUDE_MD_REL, migrateClaudeMdCommitSection } from "../generator/claude-kit-load.js";
 import {
   CLAUDE_SETTINGS_REL,
   formatClaudeSettingsDrift,
@@ -26,6 +27,7 @@ import { loadAgentKitManifest } from "../manifest/index.js";
 import { formatQueueLeaseRefusal, inspectQueueLease } from "../plan-loop/queue-lease.js";
 import { canonicalizePackIds } from "../registry/client.js";
 import { formatPackIdRewrite } from "../registry/pack-aliases.js";
+import { resolveClaudeSurface } from "../scanner/detect-claude.js";
 import { logger } from "../utils/logger.js";
 import { confirmProjectRoot, isNonInteractive, RootRefusedError } from "../utils/terminal.js";
 import { withCliProgress } from "../welcome/visual-kit.js";
@@ -99,8 +101,9 @@ export const updateCommand = defineCommand({
     claude: {
       type: "boolean",
       description:
-        "Also apply the ledger-aware Claude settings merge (.claude/settings.json + ledger) and generate the .claude/commands/* pointer adapters with install --claude authority; operator opt-in, never from hooks or plan-loop",
-      default: false,
+        "Write the Claude Code set without detection: the ledger-aware .claude/settings.json merge and the .claude/commands/* pointer adapters. Default: written when Claude Code is detected (claude on PATH, or your own files in .claude/)",
+      negativeDescription:
+        "Skip Claude Code detection; only print what .claude/settings.json is missing",
     },
     all: {
       type: "boolean",
@@ -134,6 +137,7 @@ export const updateCommand = defineCommand({
           url: args.url,
           ref: args.ref,
           refresh: args.refresh,
+          claude: args.claude,
         },
       });
       const failed = result.results.some((r) => r.outcome.status === "error");
@@ -210,6 +214,7 @@ export interface ApplyUpdateOptions {
   force?: boolean;
   allowStaleCli?: boolean;
   seedOverlay?: boolean;
+  /** true / false: --claude / --no-claude; unset: write the Claude Code set when it is detected. */
   claude?: boolean;
   /** Flags repeated in a stale-CLI refusal's re-run line. */
   rerun?: string;
@@ -218,7 +223,14 @@ export interface ApplyUpdateOptions {
 }
 
 export type ApplyUpdateResult =
-  | { status: "applied"; fromVersion: string; toVersion: string; stats: ApplyStats }
+  | {
+      status: "applied";
+      fromVersion: string;
+      toVersion: string;
+      stats: ApplyStats;
+      /** Claude Code files this run created or changed (not part of `stats`). */
+      claudeWritten: string[];
+    }
   | { status: "no-manifest" }
   /** Lease held or stale CLI: nothing was written. */
   | { status: "refused"; reason: string }
@@ -325,8 +337,16 @@ export async function applyUpdateAtRoot(
       logger.error(reason);
       return { status: "failed", reason };
     }
-    if (options.claude) {
-      // Scoped opt-in: install --claude authority over settings.json + ledger only.
+    const surface = await resolveClaudeSurface(projectRoot, options.claude, {
+      protectedGlobs: resolveProtectedGlobs(next),
+    });
+    if (surface.notice) {
+      if (surface.blocked) logger.warn(surface.notice);
+      else logger.info(surface.notice);
+    }
+    const claudeWritten: string[] = [];
+    if (surface.enabled) {
+      // Scoped to the Claude Code set: settings.json, its ledger and the adapters.
       // manifest.protected is never edited.
       const claude = await writeClaudeSessionStartHook(projectRoot, { authorized: true });
       if (claude.status === "skipped-symlink") {
@@ -339,6 +359,8 @@ export async function applyUpdateAtRoot(
         logger.warn(claude.instructions ?? `${CLAUDE_SETTINGS_REL} could not be merged.`);
       } else {
         console.log(`Claude settings ${claude.status}: ${claude.relativePath}`);
+        if (claude.status !== "unchanged") claudeWritten.push(claude.relativePath);
+        if (claude.ledgerPath) claudeWritten.push(claude.ledgerPath);
         const changed = formatPermissionsChanged(claude.permissionChanges ?? [], {
           mergeAllowWithoutGuard: claude.mergeAllowWithoutGuard ?? [],
         });
@@ -355,13 +377,24 @@ export async function applyUpdateAtRoot(
         return { status: "failed", reason };
       }
       if (adapters.length > 0) console.log(formatClaudeAdapterSummary(adapters));
+      for (const adapter of adapters) {
+        if (adapter.status === "applied" || adapter.status === "refreshed") {
+          claudeWritten.push(adapter.relativePath);
+        }
+      }
     } else {
-      // Report-only: never writes settings.json or the ledger (`--claude` is the opt-in).
+      // Report-only: never writes settings.json or the ledger (not detected, or --no-claude).
       const drift = await planClaudeSettingsDrift(projectRoot);
       if (drift) {
         const protectedPath = isProtectedPath(CLAUDE_SETTINGS_REL, resolveProtectedGlobs(next));
         for (const line of formatClaudeSettingsDrift(drift, { protectedPath })) console.log(line);
       }
+    }
+    // An override on CLAUDE.md means the operator owns every byte of it.
+    if (!existing.overrides?.some((o) => o.path === CLAUDE_MD_REL)) {
+      const commitSection = await migrateClaudeMdCommitSection(projectRoot);
+      if (commitSection.message) logger.info(commitSection.message);
+      claudeWritten.push(...commitSection.written);
     }
     await saveManifest(projectRoot, next);
     for (const rewrite of packIds.rewrites) logger.info(formatPackIdRewrite(rewrite));
@@ -379,7 +412,13 @@ export async function applyUpdateAtRoot(
       const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION });
       for (const line of sync.lines) console.log(line);
     }
-    return { status: "applied", fromVersion: existing.version, toVersion: next.version, stats };
+    return {
+      status: "applied",
+      fromVersion: existing.version,
+      toVersion: next.version,
+      stats,
+      claudeWritten,
+    };
   } finally {
     await registry.unlock?.();
   }

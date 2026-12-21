@@ -1,7 +1,7 @@
 /**
  * Claude Code SessionStart hook delivery: idempotent JSON merge into
- * `.claude/settings.json`. Opt-in (see `install --claude`); this module has
- * no gate of its own.
+ * `.claude/settings.json`. Written when Claude Code is detected or `--claude`
+ * is passed (`scanner/detect-claude.ts`); this module has no gate of its own.
  *
  * Decision (ADR 2026-08-13_claude-cli-kit-load-bootstrap.md, amended
  * 2026-08-21; Phase 3 of claude-code-consumer-adapters.plan.md): merge with

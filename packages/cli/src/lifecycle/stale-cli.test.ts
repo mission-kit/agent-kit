@@ -43,6 +43,13 @@ describe("detectStaleCli", () => {
 });
 
 describe("formatRerunFlags", () => {
+  it("keeps --no-claude and drops an unset claude", () => {
+    expect(formatRerunFlags({ claude: false, refresh: false }, ["claude", "refresh"])).toBe(
+      "--no-claude",
+    );
+    expect(formatRerunFlags({ claude: undefined }, ["claude"])).toBe("");
+  });
+
   it("keeps passed flags in order and drops defaults", () => {
     expect(
       formatRerunFlags(

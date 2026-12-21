@@ -51,7 +51,7 @@ On Claude Code before 2.1.275: `/plugin marketplace add mission-kit/agent-kit`, 
 ## Pick your surface
 
 - **Cursor.** The first-class surface. Slash commands land in `.cursor/commands/`: `/start-project`, `/continue-plan`, `/run-plan`, `/git-staging`, `/git-prod`, `/dashboard` and more. Confirmations use Cursor's Ask questions.
-- **Claude Code.** Run `npx missionkit@latest install --claude` (on an existing install: `update --claude`), then `CLAUDE.md` plus `/agent-kit` give you the same contracts. Confirmations fall back to numbered lists.
+- **Claude Code.** `npx missionkit@latest install` detects it (`claude` on your PATH, or your own files in `.claude/`) and registers the slash commands and hooks; `--claude` forces that and `--no-claude` leaves it out. `CLAUDE.md` plus `/agent-kit` give you the same contracts. Confirmations fall back to numbered lists.
 - **Terminal.** `npx missionkit@latest mission-control` renders Mission Control as a live TUI in your terminal. `--once` prints a single frame and exits. Shipped in 5.6.0.
 - **Browser.** `npx missionkit@latest dashboard` serves Mission Control on `127.0.0.1`. LAN sharing is opt-in and token-gated (`dashboard-broadcast`).
 
@@ -69,7 +69,7 @@ Agent Kit CLI is Cursor-first. VS Code and Windsurf get partial config generator
 /git-prod           staging to main, only after you say yes
 ```
 
-`install` ends with one `Next:` line naming the first command for your repository: `/agent-kit-onboard` while readiness has pending actions, otherwise `/start-project`. Type it in your agent chat: Cursor, or Claude Code once its commands are installed (`--claude`).
+`install` ends with one `Next:` line naming the first command for your repository: `/agent-kit-onboard` while readiness has pending actions, otherwise `/start-project`. Type it in your agent chat: Cursor, or Claude Code once its commands are installed (automatic when it is detected, or `--claude`).
 
 Production promotion is never automatic. The kit asks; you answer.
 

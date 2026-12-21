@@ -56,6 +56,9 @@ export function formatRerunFlags(
     const value = args[flag];
     if (value === true) {
       out.push(flag === "yes" ? "-y" : `--${flag}`);
+    } else if (value === false && flag === "claude") {
+      // Unset means "detect", so only this flag carries meaning when false.
+      out.push("--no-claude");
     } else if (typeof value === "string" && value.length > 0) {
       if (flag === "cwd" && path.resolve(value) === path.resolve(currentDir)) continue;
       out.push(`--${flag}`, shellQuote(value));

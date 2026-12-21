@@ -26,7 +26,11 @@ import {
   type UpdateNoticeOptions,
 } from "../lifecycle/update-notice.js";
 import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
-import { formatPlanIndexSection, writePlanIndex } from "../plan-index/plan-index.js";
+import {
+  formatPlanIndexSection,
+  type PlanIndexSectionOptions,
+  writePlanIndex,
+} from "../plan-index/plan-index.js";
 import {
   collectLiveRoster,
   formatRosterLease,
@@ -37,7 +41,12 @@ import { READINESS_SNAPSHOT_RELATIVE_PATH } from "../scanner/snapshot.js";
 import { fileExists } from "../utils/fs.js";
 import { HANDOFF_REL } from "../utils/kit-paths.js";
 import type { SessionStartHookFormat } from "./format-session-start.js";
-import { capHandoffExcerpt, HANDOFF_EXCERPT_MAX_BYTES } from "./handoff-excerpt.js";
+import {
+  capHandoffExcerpt,
+  collapseIndexedPlanLists,
+  HANDOFF_EXCERPT_MAX_BYTES,
+  PI_HANDOFF_EXCERPT_MAX_BYTES,
+} from "./handoff-excerpt.js";
 import {
   COLONY_HOST_HINT,
   CURSOR_AWARENESS_NUDGE,
@@ -980,9 +989,15 @@ export async function buildSessionStartAdditionalContext(
   );
   const handoffPath = path.join(root, HANDOFF_REL);
   const handoffFull = await readFull(handoffPath);
-  const handoff = capHandoffExcerpt(handoffFull);
+  // pi re-sends this context with every turn's system prompt: smaller excerpt, plan
+  // lists left to the Pending plans index, and a compact index.
+  const pi = deps.host === "pi";
+  const excerptMaxBytes = pi ? PI_HANDOFF_EXCERPT_MAX_BYTES : HANDOFF_EXCERPT_MAX_BYTES;
+  const handoff = pi
+    ? capHandoffExcerpt(collapseIndexedPlanLists(handoffFull), { maxBytes: excerptMaxBytes })
+    : capHandoffExcerpt(handoffFull);
   const parts: string[] = [HARD_RULES];
-  if (deps.host === "pi") parts.push(PI_HOST_HITL);
+  if (pi) parts.push(PI_HOST_HITL);
 
   if (await l0Present(root)) {
     const readiness = await readinessSection(root);
@@ -1045,7 +1060,7 @@ export async function buildSessionStartAdditionalContext(
     const truncated = handoff.truncatedLines + handoff.machineTruncated;
     const capped = truncated > 0 || handoff.droppedLines > 0;
     const note = capped
-      ? `\n\n_Excerpt capped at ${Math.round(HANDOFF_EXCERPT_MAX_BYTES / 1024)} KB (${truncated} lines truncated, ${handoff.droppedLines} dropped); read \`.cursor/HANDOFF.md\` for the full entries._`
+      ? `\n\n_Excerpt capped at ${Math.round(excerptMaxBytes / 1024)} KB (${truncated} lines truncated, ${handoff.droppedLines} dropped); read \`.cursor/HANDOFF.md\` for the full entries._`
       : "";
     parts.push(`## Current HANDOFF.md (excerpt)\n\n${handoff.text}${note}`);
   } else {
@@ -1054,7 +1069,10 @@ export async function buildSessionStartAdditionalContext(
     );
   }
 
-  const pendingPlans = await pendingPlansSection(root);
+  const pendingPlans = await pendingPlansSection(
+    root,
+    pi ? { maxListed: PI_PLAN_INDEX_MAX_LISTED } : {},
+  );
   if (pendingPlans) parts.push(pendingPlans);
 
   return { additional_context: parts.join("\n\n") };
@@ -1096,10 +1114,16 @@ async function stampSectionAttempts(
   }
 }
 
-async function pendingPlansSection(root: string): Promise<string | null> {
+/** Open non-active plans the pi host lists by name before the "…and N more" line. */
+export const PI_PLAN_INDEX_MAX_LISTED = 12;
+
+async function pendingPlansSection(
+  root: string,
+  options: PlanIndexSectionOptions,
+): Promise<string | null> {
   try {
     const index = await writePlanIndex(root);
-    return formatPlanIndexSection(index);
+    return formatPlanIndexSection(index, options);
   } catch {
     return null;
   }
