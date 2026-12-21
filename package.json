@@ -77,8 +77,8 @@
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.9",
-    "turbo": "^2.11.13",
+    "@biomejs/biome": "^2.6.11",
+    "turbo": "^2.11.17",
     "typescript": "^5.8.3"
   },
   "pnpm": {
