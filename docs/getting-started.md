@@ -4,7 +4,7 @@
 
 - Node.js 22.12+
 - A git repository (recommended; staging and prod routines use it)
-- Cursor, Claude Code, or just a terminal
+- Grok Build, Claude Code, or just a terminal
 
 ## Install the kit
 
@@ -17,7 +17,7 @@ Use `@latest` so npx does not reuse a stale cached CLI after a new publish. Pin 
 
 No Node available? `install.md` documents a manual copy path for the base files without the CLI. Provisioning a fresh Ubuntu 24.04 server with no Node.js? [Ubuntu 24.04 bare-metal install](install-ubuntu24-bare-metal.md) adds a Node bootstrap in front of this same command.
 
-## First session in Cursor
+## First session in Grok Build
 
 Open the Agent chat and type `/start-project` with your goal. The kit runs a broad intake, writes a plan with to-dos, and stops. You approve the plan, then approve the first unit. Goal text is not execute permission; the kit waits for both gates.
 
@@ -38,7 +38,7 @@ npx missionkit@latest run continue-plan
 npx missionkit@latest run-plan-all
 ```
 
-`--backend auto` (the default) picks the first installed agent CLI. Cursor Ask questions stays Cursor-only; headless confirmations are a numbered list, answered from the terminal (or the live TUI) and relayed back into the same agent session — the run does not just print the gate and exit. `agent-kit run git-prod` is refused: `/git-prod` stays operator-gated and is never auto-promoted. `agent-kit run run-plan` wraps the existing one-tick loop. `agent-kit run-plan-all` (same as `agent-kit run run-plan-all`) dispatches `.cursor/commands/run-plan-all.md`, not that tick loop. Typing `/run-plan-all` in zsh is a filesystem path; use `agent-kit run-plan-all`. `agent-kit run-plan --backend claude` (or `agent-kit run run-plan --backend claude`) runs that tick loop on Claude Code headless (`claude -p`): same one-to-do tick contract, same `LOOP_TICK_RESULT` sentinel, never `/git-prod`. On a TTY the run renders as the Mission Control live view (progress bars, a scrolling status-line log, no raw stream JSON in the terminal); `--plain` forces plain status lines, and `--no-hitl` stops the run at the first gate instead of prompting (for CI). Flags, env and the full HITL relay contract are in the [consumer configuration CLI table](consumer-configuration.md#cli-flags-and-environment-variables). To stop repeating `--backend` and `--model`, set them once under `roles` in `.cursor/context/config.json` or in Mission Control **Config** > Model roles ([model roles](consumer-configuration.md#model-roles-roles-in-config)).
+`--backend auto` (the default) picks the first installed agent CLI. The Ask questions buttons stay in the Grok Build desktop app; headless confirmations are a numbered list, answered from the terminal (or the live TUI) and relayed back into the same agent session — the run does not just print the gate and exit. `agent-kit run git-prod` is refused: `/git-prod` stays operator-gated and is never auto-promoted. `agent-kit run run-plan` wraps the existing one-tick loop. `agent-kit run-plan-all` (same as `agent-kit run run-plan-all`) dispatches `.cursor/commands/run-plan-all.md`, not that tick loop. Typing `/run-plan-all` in zsh is a filesystem path; use `agent-kit run-plan-all`. `agent-kit run-plan --backend claude` (or `agent-kit run run-plan --backend claude`) runs that tick loop on Claude Code headless (`claude -p`): same one-to-do tick contract, same `LOOP_TICK_RESULT` sentinel, never `/git-prod`. On a TTY the run renders as the Mission Control live view (progress bars, a scrolling status-line log, no raw stream JSON in the terminal); `--plain` forces plain status lines, and `--no-hitl` stops the run at the first gate instead of prompting (for CI). Flags, env and the full HITL relay contract are in the [consumer configuration CLI table](consumer-configuration.md#cli-flags-and-environment-variables). To stop repeating `--backend` and `--model`, set them once under `roles` in `.cursor/context/config.json` or in Mission Control **Config** > Model roles ([model roles](consumer-configuration.md#model-roles-roles-in-config)).
 
 ## Watch progress
 
@@ -46,7 +46,7 @@ Two views of the same state, both named Mission Control:
 
 - **Terminal TUI:** `npx missionkit@latest mission-control`. Live in a TTY (`q` or Ctrl-C quits); `--once` for a single frame. It reads the same data as the browser dashboard and does not start an HTTP server. On a color TTY, field labels use the muted visual-kit token and status values use the dashboard green / yellow / red / cyan tokens; `NO_COLOR`, `CI`, and non-TTY frames stay uncolored.
 - **Browser:** `npx missionkit@latest dashboard` (or `/dashboard` from chat). Binds to `127.0.0.1` by default. To share on your LAN, use `dashboard-broadcast` with its required token.
-  In Cursor, `/dashboard` opens the panel once, as a tab in Cursor's own browser inside the editor area. Split that tab right to keep Mission Control beside your code; in the Agents Window it opens as a pane beside the chat.
+  In the Grok Build desktop app, `/dashboard` opens the panel once, as a tab in its own browser inside the editor area. Split that tab right to keep Mission Control beside your code; in the Agents Window it opens as a pane beside the chat.
 
 The browser dashboard ships inside the CLI package since 4.8.2. The install does not copy a `dashboard/` folder into your project; that is expected.
 
@@ -54,7 +54,7 @@ The browser dashboard ships inside the CLI package since 4.8.2. The install does
 
 - It will not push to production without your explicit confirmation.
 - It will not treat docs as proof. Code, tests, and shipped artifacts are the delivery truth.
-- It will not pretend VS Code or Windsurf are peer surfaces. They get partial generators; Cursor is the primary IDE.
+- It will not pretend VS Code or Windsurf are peer surfaces. They get partial generators.
 
 ### Project root guard
 
@@ -153,7 +153,7 @@ The table below lists **subcommands**. Prefix each one with `npx missionkit@late
 | `add <id>` | Add one skill or pack later |
 | `status` | Show install state, readiness summary, and profile origin |
 | `update --check` | Notify-only version compare vs public tags (no L0 writes) |
-| `cursor-awareness --check` | Opt-in advisory: Cursor changelog vs native-audit inventory (no apply) |
+| `cursor-awareness --check` | Opt-in advisory: Grok Build release feed vs native-audit inventory (no apply) |
 | `update` | Explicit apply: pull latest rules/commands; leaves your own files alone |
 | `update --all` | Operator-typed only: update every repo in the install index, one `chore/kit-X.Y.Z` branch and one PR/MR per repo, after one plan table and one confirm (`--include-worktrees` to include worktrees) |
 | `installs [list\|scan\|prune]` | The per-machine index of kit installs (`~/.config/agent-kit/installs.json`) that the update notice and `update --all` read |
@@ -179,10 +179,10 @@ The idea is simple: work against a plan, save your place before a conversation g
 
 Operator sequence when you drive each unit (command SoT: [`.cursor/commands/continue-plan.md`](../.cursor/commands/continue-plan.md); Gate A/B SoT: [`.cursor/commands/start-project.md`](../.cursor/commands/start-project.md)):
 
-0. **`/agent-kit-onboard`** *(first time / incomplete readiness)* - Repository preparation only: show detected facts, safe fixes, and one pending decision at a time via **Ask questions**. Completes when essential readiness checks pass (or allowed non-essential items are deferred with a recovery action). Skins and external review stay optional after essentials. Path after CLI install: open the folder in Cursor → `/agent-kit-onboard` → `/start-project`. Contract: [repository-readiness-onboarding.md](repository-readiness-onboarding.md).
+0. **`/agent-kit-onboard`** *(first time / incomplete readiness)* - Repository preparation only: show detected facts, safe fixes, and one pending decision at a time via **Ask questions**. Completes when essential readiness checks pass (or allowed non-essential items are deferred with a recovery action). Skins and external review stay optional after essentials. Path after CLI install: open the folder in Grok Build → `/agent-kit-onboard` → `/start-project`. Contract: [repository-readiness-onboarding.md](repository-readiness-onboarding.md).
 1. **`/start-project`** - After the repository is prepared, Broad Intake Review (buckets listed in the command, including **Unprocessed dogfood** from `dogfood/README.md` or `.cursor/dogfood/README.md` under `##` or `### Unprocessed Files`) and two gates using **Ask questions**: (A) the agent proposes and writes a plan with checkable to-dos (no coding yet); (B) only after you confirm, it runs the **first** unit. Broad Intake's Memory bucket consults `.cursor/memory/plan-monitor-*.md` and theme-matched `plan-review-*` audits (duplicates / open residuals / outdated reviews) without changing Field Report detection. Unprocessed dogfood uses the same triage labels and never auto-analyzes (ADR `2026-08-11_dogfood-unprocessed-broad-intake-bucket.md`). Uses clickable options with chat fallback when tool unavailable. Goal text in the same message is not execute permission.
 1b. **Backlog without activation** - `/backlog-add` runs the same Broad Intake (including plan-monitor consult and Unprocessed dogfood), writes a plan, and appends it under HANDOFF Backlog plans (no Gate B, never parks or activates the new plan). Manage rows with `/backlog-edit`, `/backlog-delete` (move to `.cursor/plans/archive/`), and `/backlog-cancel` (soft-cancel open to-dos, keep the file). All mutates use **Ask questions** (chat numbered-list fallback). Distinct from `/archive-plan` (parked list only). Routine backlog CRUD does not create Field Report cards.
-2. **Confirm the unit, then work one phase.** On `/continue-plan` (and after Gate B on a new plan), the agent uses **Ask questions** before editing (`Start [to-do-id]` / `Edit plan first` / `Switch to different plan` / `Stop here`). Before that Ask, if Unprocessed dogfood is non-empty, it may Ask `Analyze inbox now` / `Enqueue Fix now` / `Not now` (never auto-analyze; never block solely for inbox). After you pick Start, it implements **only** that phase (or one heavy to-do), checks it off, updates `.cursor/HANDOFF.md`, and **stops**. Context Guardian plus **native Cursor hooks** (`sessionStart` / `preCompact`) enforce that boundary; multi-phase in one window needs `/run-plan` or `/run-plan-all` below. `/run-plan` and `/run-plan-all` apply the same inbox Ask on first tick / queue confirm (per-plan workers skip a second Ask).
+2. **Confirm the unit, then work one phase.** On `/continue-plan` (and after Gate B on a new plan), the agent uses **Ask questions** before editing (`Start [to-do-id]` / `Edit plan first` / `Switch to different plan` / `Stop here`). Before that Ask, if Unprocessed dogfood is non-empty, it may Ask `Analyze inbox now` / `Enqueue Fix now` / `Not now` (never auto-analyze; never block solely for inbox). After you pick Start, it implements **only** that phase (or one heavy to-do), checks it off, updates `.cursor/HANDOFF.md`, and **stops**. Context Guardian plus **native Grok Build desktop hooks** (`sessionStart` / `preCompact`) enforce that boundary; multi-phase in one window needs `/run-plan` or `/run-plan-all` below. `/run-plan` and `/run-plan-all` apply the same inbox Ask on first tick / queue confirm (per-plan workers skip a second Ask).
 3. **Suggest staging when there is a diff.** After the unit, the agent should suggest `/git-staging` (you run it when ready). Do not expect automatic promote to production; `/git-prod` is always a separate HITL step.
 4. **Handoff if the window fills.** `/handoff` (or guardian auto-handoff when configured) writes where things stand before context is lost.
 5. **New chat → paste `/continue-plan`.** Open a **fresh** conversation for the next phase. The agent reads HANDOFF, confirms the next unit again, and continues without you re-explaining the project. Chat tone follows the Autopilot persona by default (see [personas contract](personas-contract.md)). Mission Control Checklist Actions can copy `/continue-plan <plan>`; Current mission shows operator-friendly Mode labels (auto mode / run all / human-in-the-loop; HANDOFF keeps raw Mode tokens) and offers copy-only `/git-staging` (and mode-aware `/continue-plan` when Mode is manual).
@@ -297,7 +297,7 @@ In the morning:
 
 ### Claude Code CLI (session kit-load)
 
-Install writes a thin root `CLAUDE.md` and `.claude/commands/agent-kit.md` so Claude Code (including a session started in the Cursor terminal) can load Agent Kit context without rediscovering the repository. Cursor agents already get that context from `sessionStart` and always-apply rules.
+Install writes a thin root `CLAUDE.md` and `.claude/commands/agent-kit.md` so Claude Code (including a session started in the Grok Build terminal) can load Agent Kit context without rediscovering the repository. Grok Build desktop agents already get that context from `sessionStart` and always-apply rules.
 
 1. Start Claude Code in the project root.
 2. `CLAUDE.md` loads automatically. Mid-session refresh: type `/agent-kit`.
@@ -305,7 +305,7 @@ Install writes a thin root `CLAUDE.md` and `.claude/commands/agent-kit.md` so Cl
 
 If Claude Code was not detected at install time (or you passed `--no-claude`), it only knows `/agent-kit`: `/run-plan`, `/handoff` and the other kit commands are not recognized. `agent-kit doctor` says so, and `npx missionkit@latest update` adds them once Claude Code is detected; `update --claude` adds them without detection. Without adapters you can still run any command headless: `agent-kit run <command>` or `agent-kit run-plan --backend claude`.
 
-HITL in Claude Code is a numbered-list fallback (Cursor Ask questions is not available). Never `/git-prod` from kit-load.
+HITL in Claude Code is a numbered-list fallback (the Grok Build Ask questions tool is not available). Never `/git-prod` from kit-load.
 
 Pack contract: [claude-cli-kit-load.md](claude-cli-kit-load.md). This is **not** audits, **not** the headless tick loop (`agent-kit run-plan --backend claude`, shipped 2026-09-06 — see the [consumer-configuration.md](consumer-configuration.md) CLI table), and **not** Action A7 (Windsurf / VS Code generators).
 
@@ -317,7 +317,7 @@ The session kit-load above is always on. Two more Claude Code surfaces are writt
 - `--no-claude` leaves them out. It is not remembered: pass it on each `install` or `update`.
 - With no sign of Claude Code, nothing extra is written.
 
-This generates `.claude/commands/<name>.md` for every `.cursor/commands/*.md` you actually have installed (thin pointers, not copies — each one just tells Claude Code to read the matching `.cursor/commands/` file), and merges a SessionStart hook into `.claude/settings.json` so the same session context Cursor gets from `sessionStart` loads automatically in Claude Code too. Re-running `install` is idempotent: unedited generated files refresh, files you hand-edited are preserved, and the hook entry is never duplicated. If an existing `.claude/settings.json` cannot be parsed as JSON, install prints the hook entry for you to paste in by hand instead of guessing at the file.
+This generates `.claude/commands/<name>.md` for every `.cursor/commands/*.md` you actually have installed (thin pointers, not copies — each one just tells Claude Code to read the matching `.cursor/commands/` file), and merges a SessionStart hook into `.claude/settings.json` so the same session context the Grok Build desktop app gets from `sessionStart` loads automatically in Claude Code too. The same merge adds the PreToolUse(Bash) `agent-kit guard shell` hook, allow rows for `gh pr merge` and `glab mr merge` (the guard denies a merge into main/master/prod), and deny rows for pushes to main/master and force pushes; the command prints every permission row it adds or removes. The guard hook calls the `agent-kit` CLI, so put it on PATH (`npm i -g @dadado/agent-kit-cli`) or in the project (`npm i -D @dadado/agent-kit-cli`): without it the hook checks nothing, and install asks before writing the merge allow rows (a non-interactive run leaves them out). Re-running `install` is idempotent: unedited generated files refresh, files you hand-edited are preserved, and the hook entry is never duplicated. If an existing `.claude/settings.json` cannot be parsed as JSON, install prints the hook entry for you to paste in by hand instead of guessing at the file.
 
 #### Cloud agent sessions: commit identity
 
@@ -359,7 +359,7 @@ Mission Control is a **local, single-developer** observability panel. Treat it a
 | Network surface | HTTP static files under `dashboard/`, JSON snapshot (`/dashboard-data.json` / `/api/data`), SSE (`/api/events`), and loopback-only allowlisted `PUT`/`PATCH /api/config`. In broadcast mode, static/snapshot/SSE require the session token. No product WebSockets or inbound webhooks. |
 | Mutations | UI CTAs are copy-only (clipboard + paste destination). Config write is the only mutation API and stays loopback + allowlist (including when broadcast is active). No git stage, process kill, server restart, or `/git-prod` from the panel. |
 | Remote / shared hosting | Multi-user internet / WAN hosting remains rejected. Personal local-only (loopback-first) is the **default**. Opt-in personal LAN broadcast (`/dashboard-broadcast` + token) is supported for a single operator on a trusted LAN; printed Share URLs are cosmetic fragment masks (ADR below), not relays. |
-| Resources | Cold snapshot and periodic refresh use local CPU/IO (`git`, `ps`, filesystem). Do not throttle SSE/poll to "save" Cursor Agent quota; quota levers are named model + `interTickCooldownMs` (see tip under `/run-plan` above). |
+| Resources | Cold snapshot and periodic refresh use local CPU/IO (`git`, `ps`, filesystem). Do not throttle SSE/poll to "save" agent quota; quota levers are named model + `interTickCooldownMs` (see tip under `/run-plan` above). |
 
 **Copy-only actions:** The panel copies text and names where to paste it: repository-relative paths go to the editor's file picker, slash commands go to the chat input, and past-chat references go to the past-chat picker. The panel cannot open a file or a chat, so no label claims that it can.
 

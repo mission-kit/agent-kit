@@ -451,8 +451,10 @@ normalize_outcomes() {
     line="$(printf '%s' "$line" | sed 's/[[:space:]]*$//')"
     [[ -z "$line" ]] && continue
     # Refuse machine-field lookalikes that would corrupt HANDOFF structure
+    # Return, not die: the caller removes its temp file before it exits.
     if [[ "$line" =~ ^-\ \*\*[^*]+:\*\* ]]; then
-      die "--outcomes line looks like a HANDOFF machine field (refusing): $line"
+      echo "error: --outcomes line looks like a HANDOFF machine field (refusing): $line" >&2
+      return 1
     fi
     printf '%s\n' "$line"
     any=1

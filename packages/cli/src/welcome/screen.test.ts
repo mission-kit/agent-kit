@@ -10,6 +10,24 @@ import {
   renderWelcomeScreen,
   shouldUseWelcomeColor,
 } from "./screen.js";
+import { KIT_TIPS } from "./visual-kit.js";
+
+const NPX_INVOCATION = {
+  invokedAs: "missionkit",
+  argv1: "/home/u/.npm/_npx/0a81/node_modules/@dadado/agent-kit-cli/dist/index.js",
+};
+
+/** One version per tip: the footer tip index is the version's char-code sum. */
+function versionsForEveryTip(): string[] {
+  const byTip = new Map<number, string>();
+  for (let patch = 0; patch < 100 && byTip.size < KIT_TIPS.length; patch++) {
+    const version = `0.0.${patch}`;
+    const sum = [...version].reduce((n, c) => n + c.charCodeAt(0), 0);
+    if (!byTip.has(sum % KIT_TIPS.length)) byTip.set(sum % KIT_TIPS.length, version);
+  }
+  expect(byTip.size).toBe(KIT_TIPS.length);
+  return [...byTip.values()];
+}
 
 function clearEnv(key: string): void {
   Reflect.deleteProperty(process.env, key);
@@ -124,6 +142,13 @@ describe("renderWelcomeScreen under npx", () => {
     expect(text).toContain("missionkit v");
     expect(text).not.toMatch(/(^|\s)agent-kit (--help|doctor|run-plan-all)/m);
   });
+
+  it("names the npx command in the footer tip for every tip", () => {
+    for (const version of ["6.36.0", ...versionsForEveryTip()]) {
+      const text = renderWelcomeScreen({ version, color: false, invocation: NPX_INVOCATION });
+      expect(text, version).not.toMatch(/(^|\s)agent-kit\s/m);
+    }
+  });
 });
 
 describe("renderGroupedRootHelp: invoked binary and npx", () => {
@@ -149,6 +174,17 @@ describe("renderGroupedRootHelp: invoked binary and npx", () => {
     expect(text).toContain("`npx missionkit@latest <command> --help`");
     expect(text).toContain("`npx missionkit@latest run-plan-all`");
     expect(text).not.toMatch(/`agent-kit /);
+  });
+
+  it("names the npx command in the closing tip for every tip", async () => {
+    for (const version of versionsForEveryTip()) {
+      const versioned = defineCommand({
+        meta: { name: "missionkit", version, description: "test" },
+        subCommands: { init: defineCommand({ meta: { name: "init", description: "Init help" } }) },
+      });
+      const text = await renderGroupedRootHelp(versioned, NPX_INVOCATION);
+      expect(text, version).not.toMatch(/(^|\s)agent-kit\s/m);
+    }
   });
 });
 
@@ -191,6 +227,7 @@ describe("renderGroupedRootHelp", () => {
       "run",
       "run-plan",
       "run-plan-all",
+      "launch",
       "queue",
       "claim",
       "worktree",

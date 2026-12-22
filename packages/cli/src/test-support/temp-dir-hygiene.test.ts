@@ -91,6 +91,7 @@ describe("temp-dir hygiene guard (vitest globalSetup)", () => {
     mkdirSync(path.join(root, "ak-root-abc123"));
     writeFileSync(path.join(root, "agent-kit-driver-x.log"), "");
     mkdirSync(path.join(root, "tsx-1000"));
+    mkdirSync(path.join(root, "tsx-cache-1000"));
     const left = leftoverTempEntries(root);
     expect(left).toEqual(["agent-kit-driver-x.log", "ak-root-abc123"]);
     const message = formatTempLeak(root, left);

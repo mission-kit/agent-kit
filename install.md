@@ -55,7 +55,7 @@ Entry path: either the user drags `install.md` into chat, or they paste the agen
 ```
 .cursor/
 ├── agent-kit.json
-├── hooks.json      # Cursor-native thin adapters -> agent-kit CLI
+├── hooks.json      # Grok Build desktop thin adapters -> agent-kit CLI
 ├── rules/          # rules L0 listadas abaixo
 ├── commands/       # commands L0
 ├── hooks/
@@ -167,7 +167,7 @@ Copy **only** these artifacts (same content from SoT / registry), not the monore
 | `autogit/plan-routine.md` | `autogit/plan-routine.md` |
 | `git-hooks/prepare-commit-msg` | idem |
 
-After copying the agent hook scripts by hand (Port B), make them executable so Cursor can run them:
+After copying the agent hook scripts by hand (Port B), make them executable so the Grok Build desktop app can run them:
 
 ```bash
 chmod +x .cursor/hooks/agent/*.sh .cursor/hooks/pre-commit/check-secrets.sh

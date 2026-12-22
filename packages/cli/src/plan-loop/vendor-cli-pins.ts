@@ -57,6 +57,15 @@ export const VENDOR_CLI_PINS: Readonly<Record<VendorCliId, VendorCliPin>> = {
   },
 };
 
+/**
+ * Oldest `claude` the interactive launcher (`agent-kit launch`) is known to
+ * work with: `--name` and `--remote-control [name]` recorded on 2.1.332
+ * (2026-12-05) and re-checked on 2.1.353 (2026-12-20, `claude --help`). The
+ * release that introduced the flags is not established, so this is the
+ * known-good floor, not the first release (ADR 2026-08-13 Amend 2026-12-20).
+ */
+export const CLAUDE_LAUNCH_MIN_VERSION = "2.1.332";
+
 /** Comparable version from raw `--version` output, or null. */
 export function parseVendorVersion(id: VendorCliId, raw: string | null): string | null {
   if (!raw) return null;

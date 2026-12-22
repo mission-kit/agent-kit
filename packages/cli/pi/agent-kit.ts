@@ -9,6 +9,8 @@
  *   prompt as a named `agent-kit` section.
  * - Runs only the `agent-kit` binary on PATH, never repository code (no node_modules/.bin, no dist).
  * - Fail-open: any CLI problem leaves pi running with one warning and no kit context.
+ * - Footer: `agent-kit statusline` (plan, to-dos, run state in color) through `ctx.ui.setStatus`,
+ *   refreshed at session start and after each turn; silent on any failure. Never runs `/share`.
  *
  * Runtime imports are node builtins only, so the file loads from the published package as is.
  */
@@ -20,6 +22,9 @@ const CLI = "agent-kit";
 const PATHS_SCHEMA_VERSION = 1;
 const PATHS_TIMEOUT_MS = 10_000;
 const CONTEXT_TIMEOUT_MS = 20_000;
+const STATUS_TIMEOUT_MS = 3_000;
+/** `ctx.ui.setStatus` key of the footer entry. */
+export const STATUS_KEY = "agent-kit";
 const SECTION = "agent-kit";
 const TOO_OLD =
   "agent-kit: the CLI on PATH is too old for the pi bridge (no `paths`); update agent-kit.";
@@ -41,7 +46,12 @@ type Resolution = { kit?: Kit; warning?: string };
 type NotifyType = "info" | "warning" | "error";
 interface Ctx {
   cwd: string;
-  ui: { notify(message: string, type?: NotifyType): void };
+  /** false in print and JSON modes (no footer). */
+  hasUI?: boolean;
+  ui: {
+    notify(message: string, type?: NotifyType): void;
+    setStatus?(key: string, text: string | undefined): void;
+  };
 }
 interface BeforeAgentStartEvent {
   messageType?: "user" | "custom";
@@ -57,6 +67,8 @@ interface PiApi {
   on(event: "resources_discover", handler: Handler<unknown>): void;
   on(event: "before_agent_start", handler: Handler<BeforeAgentStartEvent>): void;
   on(event: "input", handler: Handler<InputEvent>): void;
+  on(event: "turn_end" | "agent_settled", handler: Handler<unknown>): void;
+  getSessionName?(): string | undefined;
   getCommands(): { name: string; source: string; sourceInfo: { path: string } }[];
   registerCommand(
     name: string,
@@ -71,7 +83,7 @@ interface CliRun {
   timedOut: boolean;
 }
 
-function runCli(args: string[], timeout: number, cwd?: string): Promise<CliRun> {
+function runCli(args: string[], timeout: number, cwd?: string, input = ""): Promise<CliRun> {
   return new Promise((done) => {
     const child = execFile(
       CLI,
@@ -88,7 +100,8 @@ function runCli(args: string[], timeout: number, cwd?: string): Promise<CliRun> 
         });
       },
     );
-    child.stdin?.end(); // the hook reads stdin until EOF
+    child.stdin?.on("error", () => {}); // a child that exits early must not crash pi
+    child.stdin?.end(input); // the hook reads stdin until EOF
   });
 }
 
@@ -134,6 +147,22 @@ async function resolveKit(dir: string): Promise<Resolution> {
   return { kit: { paths, context: `${header}\n\n${hook.stdout.trim()}` } };
 }
 
+/** First line of `agent-kit statusline` output; undefined when there is nothing to show. */
+export function footerText(stdout: string): string | undefined {
+  const line = (stdout.split("\n")[0] ?? "").trimEnd();
+  return line.trim() ? line : undefined;
+}
+
+/** The footer text for a kit root; undefined on any failure (fail-open, no warning). */
+async function renderFooter(
+  root: string,
+  sessionName: string | undefined,
+): Promise<string | undefined> {
+  const input = JSON.stringify({ cwd: root, session_name: sessionName ?? null });
+  const run = await runCli(["statusline", "--cwd", root], STATUS_TIMEOUT_MS, root, input);
+  return run.code === 0 ? footerText(run.stdout) : undefined;
+}
+
 function expandHome(input: string): string {
   return input === "~" || input.startsWith("~/") ? homedir() + input.slice(1) : input;
 }
@@ -146,6 +175,32 @@ export default function agentKitBridge(pi: PiApi): void {
   /** Arguments typed after a kit command, held from `input` until `before_agent_start`. */
   let pendingArgs: string | undefined;
 
+  /** Set while a footer render runs, so turns that end close together share one CLI call. */
+  let footerBusy = false;
+  /** A refresh asked for during a render; runs once when that render ends (state may have moved). */
+  let footerAgain = false;
+
+  const refreshFooter = async (ctx: Ctx): Promise<void> => {
+    const setStatus = ctx.ui.setStatus?.bind(ctx.ui);
+    if (!setStatus || ctx.hasUI === false) return;
+    if (footerBusy) {
+      footerAgain = true;
+      return;
+    }
+    footerBusy = true;
+    try {
+      do {
+        footerAgain = false;
+        const text = kit ? await renderFooter(kit.paths.root, pi.getSessionName?.()) : undefined;
+        setStatus(STATUS_KEY, text);
+      } while (footerAgain);
+    } catch {
+      // fail-open: the footer is decoration, never an error in the session
+    } finally {
+      footerBusy = false;
+    }
+  };
+
   const load = async (dir: string, ctx: Ctx): Promise<Resolution> => {
     const result = await resolveKit(dir);
     kit = result.kit;
@@ -156,6 +211,16 @@ export default function agentKitBridge(pi: PiApi): void {
   pi.on("session_start", async (_event, ctx) => {
     const target = store[TARGET_KEY];
     await load(target && target.cwd === ctx.cwd ? target.dir : ctx.cwd, ctx);
+    await refreshFooter(ctx);
+  });
+
+  // The run state moves when the agent acts; repaint after each turn and when pi settles.
+  // Not awaited: a turn never waits on the footer.
+  pi.on("turn_end", (_event, ctx) => {
+    void refreshFooter(ctx);
+  });
+  pi.on("agent_settled", (_event, ctx) => {
+    void refreshFooter(ctx);
   });
 
   pi.on("resources_discover", () => {
@@ -209,6 +274,7 @@ export default function agentKitBridge(pi: PiApi): void {
       const raw = args.trim();
       const dir = raw ? resolve(ctx.cwd, expandHome(raw)) : ctx.cwd;
       const result = await load(dir, ctx);
+      await refreshFooter(ctx);
       if (!result.kit) {
         if (!result.warning)
           ctx.ui.notify(`agent-kit: no Agent Kit at or above ${dir}.`, "warning");

@@ -19,8 +19,11 @@ import path from "node:path";
 
 const TMP_ENV_KEYS = ["TMPDIR", "TMP", "TEMP"] as const;
 
-/** Caches of tools the suite runs, not test dirs (tsx: `<tmpdir>/tsx-<uid>`). */
-const TOOL_CACHE_ENTRIES = [/^tsx-\d+$/];
+/**
+ * Caches of tools the suite runs, not test dirs (tsx: `<tmpdir>/tsx-<uid>`,
+ * `<tmpdir>/tsx-cache-<uid>` from tsx 4.23.16).
+ */
+const TOOL_CACHE_ENTRIES = [/^tsx-(?:cache-)?\d+$/];
 
 /** Entries of `root` that a test left behind (tool caches excluded), sorted. */
 export function leftoverTempEntries(root: string): string[] {

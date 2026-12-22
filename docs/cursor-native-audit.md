@@ -2,7 +2,9 @@
 
 Audit of Cursor-specific artifacts in the Agent Kit repository: what exists, what is missing, and how VS Code and Windsurf compare. Living audit; last refreshed **2026-09-16** (changelog keep-up: Aug 17–Sep 10 surfaces plus desktop 3.20.x classify; plugin pin 5.9.0). A6/A7 status lines re-verified true at HEAD.
 
-**Awareness check (advisory):** `agent-kit cursor-awareness --check` and `/cursor-update-awareness` diff Cursor changelog signals against this inventory without mutating it. The check reports open Action items, a version-number delta, and a **feature-keyword digest** (changelog headings and slash commands missing from this file or `docs/cursor-3-features.md`). Version-prose and Marketplace packaging were refreshed on 2026-08-05; only the live submission stays on the Marketplace plan (publisher HITL). See [cursor-update-awareness.md](cursor-update-awareness.md).
+**Status (2026-12-20):** the desktop app this audit covers is now named Grok Build, and the `grok` terminal UI reads the kit through its Claude Code files (ADR `2026-12-05_grok-build-target-via-claude-adapter.md`). The rows below are the 2026-09-16 findings against the 3.x docs and have not been re-checked against docs.grok.com, where the old documentation links now redirect (measured 2026-12-05). The `.cursor/` adapter is frozen until 7.0: fixes only, no new surfaces.
+
+**Awareness check (advisory):** `agent-kit cursor-awareness --check` and `/cursor-update-awareness` diff Grok Build release-feed signals against this inventory without mutating it. The check reports open Action items, a version-number delta, and a **feature-keyword digest** (changelog headings and slash commands missing from this file or `docs/cursor-3-features.md`). Version-prose and Marketplace packaging were refreshed on 2026-08-05; only the live submission stays on the Marketplace plan (publisher HITL). See [cursor-update-awareness.md](cursor-update-awareness.md).
 
 ## Summary
 

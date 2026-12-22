@@ -58,7 +58,7 @@ These lines are part of the generated `CLAUDE.md` so a Claude session does not i
 - Register both paths on `protectedPaths`.
 - Call from `applyPersonalization` (install/personalization path).
 - Do not add `.claude/` to scanner `CONTEXT_PATHS`; root `CLAUDE.md` is enough for honesty.
-- The factory root `CLAUDE.md` is the template plus a "Commit messages" section (no Claude commit trailers), a rule of this repository. Consumer files carried that section until the 2026-12-19 amendment. `agent-kit update` removes it when it is exactly the shipped text; a changed one is left in place and reported once. `overrides` on `CLAUDE.md` keeps the file untouched.
+- The factory root `CLAUDE.md` is the template plus a "Commit messages" section (no Claude commit trailers), a rule of this repository. Consumer files carried that section until the 2026-12-19 amendment. `agent-kit update` keeps it. `agent-kit update --remove-claude-commit-section` removes it when it is exactly the shipped text and says why when it does not (changed text, symlink, the kit's own repository). `overrides` on `CLAUDE.md` keeps the file untouched, flag included.
 - Factory dogfood: commit the same two files in this repository so a Claude Code session here loads the pack without running install.
 
 ## Canonical `CLAUDE.md`
@@ -83,7 +83,7 @@ Cursor "Ask questions" is unavailable here: use AskUserQuestion when possible, e
 
 ## Non-goals
 
-Do not clone other Cursor hooks (Claude gets only the SessionStart context and PreToolUse(Bash) guard hooks); never `/git-prod` from a headless tick.
+Do not clone other Cursor hooks (Claude gets only the SessionStart context and PreToolUse(Bash) guard hooks; `agent-kit launch` and `agent-kit statusline` are CLI commands, not hooks); never `/git-prod` from a headless tick.
 ```
 
 ## Canonical `.claude/commands/agent-kit.md`
@@ -157,6 +157,12 @@ Boundary with unattended runs: session kit-load never schedules anything. `agent
 - Merge allow rows: the same merge adds `Bash(gh pr merge)`, `Bash(gh pr merge *)`, `Bash(glab mr merge)` and `Bash(glab mr merge *)` to `permissions.allow`. Claude Code resolves narrow allow rules before the auto-mode classifier, so the `/git-staging` merge step runs as the routine says instead of being refused as a merge without review. Push and PR creation need no row; auto mode already allows them. The guard pairs with these rows: it resolves the PR/MR base (`gh pr view` / `glab mr view`) and denies a merge into `main`, `master` or `prod`, or into a base it cannot resolve (rule `pr-merge-protected-base`). The rule fails closed: a merge it cannot read at the head of its own segment (loop body, `then`, `!`, `xargs`, `bash -c`) is denied whatever the base, so the rows only let a literal `gh pr merge <n>` into an unprotected base through. Delete the rows to keep merges behind the classifier; the ledger keeps them deleted.
 - Ledger: `.cursor/agent-kit.claude-settings.json` records the deny rows, allow rows and hook entries the kit has written (grow-only). Commit it. `install` and `update` add only rows and entries the ledger has not recorded, so a row or hook you delete stays deleted. `update --no-claude`, or an `update` that does not detect Claude Code, only prints what is missing and never writes settings or the ledger.
 - Symlinks: install and update never write `.claude/settings.json`, `.claude/commands/` or the ledger through a symlink that leaves the project. With `--claude` they exit 1 naming the path; a detected run warns and continues.
+
+### Status line (`.claude/settings.json`, opt-in)
+
+- Written only by `install --claude-statusline` or `update --claude-statusline`: `{"type": "command", "command": "agent-kit statusline", "refreshInterval": 5}` under `statusLine`. Detection and `--claude` never write it.
+- `statusLine` is one value, not a merged list: the highest settings level that sets it wins. The kit skips the write, with one line on chaining `agent-kit statusline` from your own command, when `.claude/settings.json`, `.claude/settings.local.json` or `~/.claude/settings.json` already sets it or cannot be parsed.
+- The ledger field `statusLineWritten` records the write. Without the flag, `update` only reports a kit entry that is out of date; `doctor` reports a local status line that hides the kit's, a kit entry that replaces your user-level one, and an `agent-kit` missing from PATH.
 
 ### `agent-kit hook session-start --format claude`
 

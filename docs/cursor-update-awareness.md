@@ -70,6 +70,6 @@ When shipping or closing work that depends on the live feed, run one real end-to
 
 ## Related
 
-- [Cursor-native audit](cursor-native-audit.md)
-- [Cursor 3 features map](cursor-3-features.md)
+- [Native audit (Grok Build desktop app)](cursor-native-audit.md)
+- [Grok Build native features map](cursor-3-features.md)
 - [Bootstrap](bootstrap.md) (check ≠ apply for kit updates)

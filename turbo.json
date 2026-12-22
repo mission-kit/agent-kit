@@ -2,6 +2,7 @@
   "$schema": "https://turbo.build/schema.json",
   "agentGuidance": false,
   "globalDependencies": ["dashboard/**"],
+  "globalPassThroughEnv": ["TMPDIR", "TMP", "TEMP"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

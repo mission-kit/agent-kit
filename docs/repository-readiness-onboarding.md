@@ -291,9 +291,9 @@ Validate manifest, L0 parity, protected content, active plans, HANDOFF, and conf
 The duplicate entry has two independent sources:
 
 - legacy Agent Kit workspace command: `.cursor/commands/onboard.md`;
-- Cursor-managed user skill: `~/.cursor/skills-cursor/onboard/SKILL.md`.
+- user skill managed by the Grok Build desktop app: `~/.cursor/skills-cursor/onboard/SKILL.md`.
 
-Commands and explicit-invocation skills both appear in slash search. Cursor does not deduplicate this collision or document precedence that Agent Kit can rely on. The Cursor-managed skill also has a restricted, preference-focused contract that must not govern repository preparation.
+Commands and explicit-invocation skills both appear in slash search. The Grok Build desktop app does not deduplicate this collision or document precedence that Agent Kit can rely on. The app-managed skill also has a restricted, preference-focused contract that must not govern repository preparation.
 
 The canonical Agent Kit entry is `/agent-kit-onboard`, implemented as `.cursor/commands/agent-kit-onboard.md`. New installs do not ship `.cursor/commands/onboard.md`.
 
@@ -319,13 +319,13 @@ Existing installs may still have `.cursor/commands/onboard.md` or `onboarded: tr
 
 ## IDE-Agnostic / Slash-Less Onboarding
 
-Operators in VS Code, Windsurf, or other IDEs that lack Cursor's slash commands and Ask questions tool can complete readiness via the CLI and markdown checklists.
+Operators in VS Code, Windsurf, or other IDEs that lack the slash commands and Ask questions tool of Grok Build can complete readiness via the CLI and markdown checklists.
 
 ### CLI equivalents
 
 A browser is not required to read Mission, Flight Log, Checklist, or Crew Monitor. Use `agent-kit mission-control` (live TTY) or `agent-kit mission-control --once` (one frame). `agent-kit dashboard` remains the browser panel (third surface; not replaced).
 
-| Cursor slash command | CLI / terminal equivalent |
+| Grok Build slash command | CLI / terminal equivalent |
 |---|---|
 | `/agent-kit-onboard` | `agent-kit doctor --json` then `agent-kit doctor --fix-safe` |
 | `/start-project` | Create a plan file in `.cursor/plans/` with to-dos, then resume from HANDOFF |
@@ -361,11 +361,11 @@ When the IDE profile is `vscode` or `other`, the install/personalization flow ge
 - `.github/copilot-instructions.md` with project conventions
 - `.vscode/security-review.agent.md` (VS Code Pro only)
 
-These are standard VS Code / Copilot artifacts that work without Cursor.
+These are standard VS Code / Copilot artifacts that work without Grok Build.
 
 ### Chat fallback
 
-Cursor's Ask questions tool provides clickable option buttons. When unavailable (VS Code, CLI-only), the same gates present options as a numbered list in chat. The user replies with a number or types a custom answer. This fallback covers all HITL gates.
+The Grok Build Ask questions tool provides clickable option buttons. When unavailable (VS Code, CLI-only), the same gates present options as a numbered list in chat. The user replies with a number or types a custom answer. This fallback covers all HITL gates.
 
 ## UX Rules
 

@@ -4,7 +4,7 @@ import type { EnvironmentReport } from "../readiness/env-checks.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import { RootRefusedError } from "../utils/terminal.js";
 import {
-  hooksNeedGlobalCliLine,
+  hooksNeedCliBlock,
   installCommand,
   nextStepAfterInstall,
   printInstallEpilogue,
@@ -65,9 +65,11 @@ describe("post-install next-step copy", () => {
 });
 
 describe("post-install next step names the IDE that was installed for", () => {
-  it("names Cursor by default", () => {
-    expect(nextStepAfterInstall(3)).toContain("in Cursor");
-    expect(nextStepAfterInstall(0)).toContain("in Cursor");
+  it("names no single app when no agent was detected (issue #172)", () => {
+    expect(nextStepAfterInstall(3)).toBe(
+      "Next: run /agent-kit-onboard in your coding agent to resolve the first pending action. The Grok Build desktop app has it now; Claude Code gets it after `update --claude`.",
+    );
+    expect(nextStepAfterInstall(0)).toContain("/start-project in your coding agent when");
   });
 
   it("names Claude Code for install --claude", () => {
@@ -76,19 +78,20 @@ describe("post-install next step names the IDE that was installed for", () => {
       nextStepAfterInstall(0, { claude: true }),
     ]) {
       expect(copy).toContain("in Claude Code");
+      expect(copy).not.toContain("Grok Build");
       expect(copy).not.toContain("Cursor");
     }
   });
 
-  it("names both surfaces when Cursor is detected and Claude Code has the adapters", () => {
+  it("names both surfaces when Grok Build is detected and Claude Code has the adapters", () => {
     expect(nextStepAfterInstall(0, { claude: true, cursor: true })).toBe(
-      "Next: run /start-project in Cursor or Claude Code when you have a deliverable.",
+      "Next: run /start-project in the Grok Build desktop app or Claude Code when you have a deliverable.",
     );
   });
 
-  it("keeps the Cursor-only line unchanged", () => {
+  it("keeps the Grok Build-only line unchanged", () => {
     expect(nextStepAfterInstall(3, { cursor: true })).toBe(
-      "Next: run /agent-kit-onboard in Cursor to resolve the first pending action.",
+      "Next: run /agent-kit-onboard in the Grok Build desktop app to resolve the first pending action.",
     );
   });
 });
@@ -114,7 +117,7 @@ describe("resolveNextStepOptions", () => {
     expect(seen).toEqual(["/work/repo/.claude/commands/agent-kit-onboard.md"]);
   });
 
-  it("stays on Cursor without --claude and without the adapter", async () => {
+  it("stays on Grok Build without --claude and without the adapter", async () => {
     const options = await resolveNextStepOptions(
       { projectRoot: "/work/repo", readiness: readiness(0, "cursor") },
       undefined,
@@ -133,19 +136,34 @@ describe("resolveNextStepOptions", () => {
   });
 });
 
-describe("hooksNeedGlobalCliLine", () => {
+describe("hooksNeedCliBlock", () => {
   const root = "/work/repo";
   const none = async () => false;
 
-  it("prints one line with the install command when no CLI resolves for the hooks", async () => {
-    const line = await hooksNeedGlobalCliLine(makeEnvReport({ npxRun: true }), root, {
+  it("prints a boxed block with both install commands when no CLI resolves (issue #172)", async () => {
+    const block = await hooksNeedCliBlock(makeEnvReport({ npxRun: true }), root, {
       runtimeVersion: "6.32.1",
       existsImpl: none,
+      processEnv: {},
     });
-    expect(line).not.toBeNull();
-    expect(line?.split("\n")).toHaveLength(1);
-    expect(line).toContain("Hooks need a global CLI");
-    expect(line).toContain(`npm i -g ${pinnedCliSpec("6.32.1")}`);
+    expect(block).not.toBeNull();
+    const text = block?.join("\n") ?? "";
+    expect(block?.[0]).toMatch(/^─+$/);
+    expect(block?.at(-1)).toMatch(/^─+$/);
+    expect(text).toContain("Hooks are off");
+    expect(text).toContain("the Bash guard checks nothing");
+    expect(text).toContain(`npm i -g ${pinnedCliSpec("6.32.1")}`);
+    expect(text).toContain(`npm i -D ${pinnedCliSpec("6.32.1")}`);
+    expect(text).not.toContain("a merge into main runs without a prompt");
+  });
+
+  it("names merge allow rows that sit in settings with no working guard", async () => {
+    const block = await hooksNeedCliBlock(makeEnvReport(), root, {
+      existsImpl: none,
+      processEnv: {},
+      mergeAllowWithoutCli: ["Bash(gh pr merge)"],
+    });
+    expect(block?.join("\n")).toContain("a merge into main runs without a prompt");
   });
 
   it("is silent when agent-kit is on PATH", async () => {
@@ -154,14 +172,26 @@ describe("hooksNeedGlobalCliLine", () => {
       binPath: "/usr/local/bin/agent-kit",
       binVersion: "6.32.1",
     });
-    expect(await hooksNeedGlobalCliLine(env, root, { existsImpl: none })).toBeNull();
+    expect(await hooksNeedCliBlock(env, root, { existsImpl: none, processEnv: {} })).toBeNull();
   });
 
   it("is silent when the project has its own CLI the hooks resolve first", async () => {
     for (const rel of ["node_modules/.bin/agent-kit", "packages/cli/dist/index.js"]) {
       const existsImpl = async (p: string) => p.replace(/\\/g, "/").endsWith(rel);
-      expect(await hooksNeedGlobalCliLine(makeEnvReport(), root, { existsImpl })).toBeNull();
+      expect(
+        await hooksNeedCliBlock(makeEnvReport(), root, { existsImpl, processEnv: {} }),
+      ).toBeNull();
     }
+  });
+
+  it("is silent when AGENT_KIT_HOOK_BIN names a CLI that exists", async () => {
+    const existsImpl = async (p: string) => p === "/opt/ak/agent-kit";
+    expect(
+      await hooksNeedCliBlock(makeEnvReport(), root, {
+        existsImpl,
+        processEnv: { AGENT_KIT_HOOK_BIN: "/opt/ak/agent-kit" },
+      }),
+    ).toBeNull();
   });
 });
 

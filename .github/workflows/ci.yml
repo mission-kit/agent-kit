@@ -221,6 +221,10 @@ jobs:
           || (github.event_name == 'workflow_dispatch'
               && github.event.inputs.sync_public == 'true'))
     environment: public-sync
+    # actions: read for the HOL release gate (reads workflow runs and jobs).
+    permissions:
+      contents: read
+      actions: read
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
     steps:
       - name: Job temp dir in RUNNER_TEMP
@@ -245,6 +249,14 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+
+      # Release gate: the tree of this commit must have a green HOL plugin scan (its scan
+      # job, any event; .github/workflows/hol-plugin-scan.yml). Red, missing or still
+      # running after the wait stops the job before anything public changes.
+      - name: Require a green HOL plugin scan of this tree
+        run: node scripts/hol-release-gate.mjs --ref HEAD --wait-minutes 15
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       # GitHub App installation token for the public repo (ADR
       # 2026-10-21_ci-auth-without-expiring-secrets point 3): minted per run, lasts
@@ -638,12 +650,12 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          listed="$(curl --fail --silent --show-error --get \
-            --data-urlencode "search=$name" \
-            "https://registry.modelcontextprotocol.io/v0/servers" \
-            | jq -r --arg n "$name" --arg v "$version" \
-              '[.servers[] | select(.server.name == $n and .server.version == $v)] | length')"
-          if [ "$listed" != "0" ]; then
+          # Exact-version read: the search endpoint is paged, so a long version history could
+          # hide a listed version and send a duplicate publish.
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            "https://registry.modelcontextprotocol.io/v0/servers/$(jq -rn --arg n "$name" '$n|@uri')/versions/$version")"
+          case "$status" in 200|404) ;; *) echo "::error::registry answered $status for $name $version"; exit 1 ;; esac
+          if [ "$status" = "200" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "$name $version is already on the registry; nothing to publish."
           else
@@ -713,6 +725,12 @@ jobs:
         working-directory: mcp
         run: ../mcp-publisher publish
 
+      # Runs also when the version was already listed: the tag, mcp/server.json, the live
+      # serverInfo.version and the registry latest must agree (docs/mcp-deploy.md).
+      - name: Check that the tag, the live server and the registry latest agree
+        working-directory: mcp
+        run: node scripts/check-release.mjs --attempts 20 --delay-ms 15000
+
   # ── Stamp + promote agent.missionkit.io from public GitHub Release Latest ──
   # The Agent Kit landing (site agent) carries the release stamp; the suite home at the
   # missionkit.io root (site missionkit) is rebuilt with the release as its Agent Kit
@@ -737,6 +755,10 @@ jobs:
       && (startsWith(github.ref, 'refs/tags/v')
           || (github.event_name == 'workflow_dispatch'
               && github.event.inputs.sync_landing == 'true'))
+    # actions: read for the HOL release gate (reads workflow runs and jobs).
+    permissions:
+      contents: read
+      actions: read
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
     steps:
       - name: Job temp dir in RUNNER_TEMP
@@ -753,6 +775,14 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+
+      # Release gate: the tree of this commit must have a green HOL plugin scan (its scan
+      # job, any event; .github/workflows/hol-plugin-scan.yml). Red, missing or still
+      # running after the wait stops the job before anything public changes.
+      - name: Require a green HOL plugin scan of this tree
+        run: node scripts/hol-release-gate.mjs --ref HEAD --wait-minutes 15
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Sync landing from public Release Latest
         run: |

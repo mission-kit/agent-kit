@@ -212,12 +212,18 @@ export function classifyProcess(argv: string[]): ClassifiedProcess | null {
     if (argv.slice(0, 3).some((a) => CLAUDE_HELPER_ARGS.has(a))) return null;
     const headless = argv.includes("-p") || argv.includes("--print");
     const sessionId = flagValue(argv, "--session-id") ?? flagValue(argv, "--resume");
+    // `agent-kit launch` names the chat after the plan (`--name <stem> ... /run-plan`).
+    const name = headless ? null : (flagValue(argv, "--name") ?? flagValue(argv, "-n"));
+    const launchedPlan =
+      name && argv.includes("/run-plan") && /^[A-Za-z0-9._-]+$/.test(name)
+        ? `${name}.plan.md`
+        : null;
     return {
       agent: "claude",
       kind: headless ? "headless" : "interactive",
-      role: headless ? "claude -p" : "claude chat",
+      role: headless ? "claude -p" : name ? `claude chat ${name}` : "claude chat",
       sessionId: sessionId && /^[0-9a-f-]{8,}$/i.test(sessionId) ? sessionId : null,
-      plan: null,
+      plan: launchedPlan,
       todo: null,
     };
   }

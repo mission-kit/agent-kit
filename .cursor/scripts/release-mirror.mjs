@@ -88,7 +88,8 @@ export const NETWORKS = [
     lang: "en",
     compose: "intent",
     account: "missionkit.bsky.social",
-    connectorAuth: null,
+    connectorAuth:
+      "operator 2026-12-21, AskUserQuestion release-post-networks answer Schedule them too (v6.35.0)",
     gate: null,
   },
   {
@@ -98,7 +99,8 @@ export const NETWORKS = [
     compose: "clipboard",
     page: LINKEDIN_PAGE_URL,
     account: "missionkit",
-    connectorAuth: null,
+    connectorAuth:
+      "operator 2026-12-21, AskUserQuestion release-post-networks answer Schedule them too (v6.35.0)",
     gate: null,
   },
   {
@@ -108,7 +110,8 @@ export const NETWORKS = [
     compose: "clipboard",
     page: SUBSTACK_NOTES_URL,
     account: "missionkit",
-    connectorAuth: null,
+    connectorAuth:
+      "operator 2026-12-21, AskUserQuestion release-post-networks answer Schedule them too (v6.35.0)",
     gate: null,
   },
   {
@@ -117,7 +120,8 @@ export const NETWORKS = [
     lang: "pt-BR",
     compose: "intent",
     account: "dadado",
-    connectorAuth: null,
+    connectorAuth:
+      "operator 2026-12-21, AskUserQuestion release-post-networks answer Schedule them too (v6.35.0)",
     gate: null,
   },
   {

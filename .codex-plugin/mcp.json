@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "mission-kit": {
+      "type": "streamable-http",
+      "url": "https://mcp.missionkit.io/mcp",
+      "headers": {},
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "none"
+          }
+        }
+      }
+    }
+  }
+}

@@ -115,6 +115,7 @@ export function renderWelcomeScreen(opts: WelcomeRenderOptions = {}): string {
     muted(
       `${shouldUseVisualMotion(opts) ? SPACE_MARKS.star : SPACE_MARKS.tick} ${tipAt(
         [...version].reduce((n, c) => n + c.charCodeAt(0), 0),
+        run,
       )}`,
     ),
   ];

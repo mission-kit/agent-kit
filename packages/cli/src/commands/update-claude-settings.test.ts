@@ -11,7 +11,7 @@ import { mergeSessionStartHookIntoSettings } from "../generator/claude-session-s
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import { logger } from "../utils/logger.js";
-import { updateCommand } from "./update.js";
+import { applyUpdateAtRoot, updateCommand } from "./update.js";
 
 /** Local registry: the default one is a git fetch, which can outlast the test timeout. */
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -29,9 +29,18 @@ vi.mock("../lifecycle/sync.js", () => ({
   })),
 }));
 
-async function fixture(protectedGlobs: string[] = []): Promise<string> {
+async function fixture(
+  protectedGlobs: string[] = [],
+  opts: { projectCli?: boolean } = {},
+): Promise<string> {
   const root = await makeTempDir("ak-update-claude-drift-");
   await mkdir(path.join(root, ".cursor"), { recursive: true });
+  if (opts.projectCli ?? true) {
+    // A project-local CLI the hooks resolve, so the merge allow gate (issue #172) does not
+    // depend on an `agent-kit` on the test machine's PATH.
+    await mkdir(path.join(root, "node_modules", ".bin"), { recursive: true });
+    await writeFile(path.join(root, "node_modules", ".bin", "agent-kit"), "#!/bin/sh\n", "utf8");
+  }
   await writeFile(
     path.join(root, ".cursor", "agent-kit.json"),
     JSON.stringify({
@@ -46,7 +55,11 @@ async function fixture(protectedGlobs: string[] = []): Promise<string> {
 }
 
 /** `"detect"` runs without --claude or --no-claude. */
-async function runUpdate(root: string, claude: boolean | "detect" = false): Promise<string> {
+async function runUpdate(
+  root: string,
+  claude: boolean | "detect" = false,
+  extra: Record<string, unknown> = {},
+): Promise<string> {
   const out: string[] = [];
   const spy = vi.spyOn(console, "log").mockImplementation((...p: unknown[]) => {
     out.push(p.map(String).join(" "));
@@ -68,6 +81,7 @@ async function runUpdate(root: string, claude: boolean | "detect" = false): Prom
         url: undefined as unknown as string,
         ref: undefined as unknown as string,
         refresh: false,
+        ...extra,
       },
     });
   } finally {
@@ -131,6 +145,64 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
 
     const again = await runUpdate(root, true);
     expect(again).not.toContain("Permissions changed");
+  });
+
+  it("without a CLI for the hooks, a non-interactive run writes no merge allow row and says so (issue #172)", async () => {
+    const root = await fixture([], { projectCli: false });
+    await mkdir(path.join(root, ".claude"), { recursive: true });
+    const hookBin = process.env.AGENT_KIT_HOOK_BIN;
+    delete process.env.AGENT_KIT_HOOK_BIN;
+    const env = await import("../readiness/env-checks.js");
+    const assess = vi
+      .spyOn(env, "assessEnvironment")
+      .mockImplementation(
+        async () => ({ binOnPath: false }) as Awaited<ReturnType<typeof env.assessEnvironment>>,
+      );
+    const warned: string[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation((...p: unknown[]) => {
+      warned.push(p.map(String).join(" "));
+    });
+    try {
+      const out = await runUpdate(root, true, { yes: true });
+      const settings = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
+      expect(settings.permissions.allow ?? []).toEqual([]);
+      expect(settings.permissions.deny.length).toBeGreaterThan(0);
+      expect(out).not.toContain("compensating control");
+      expect(warned.join("\n")).toContain("Hooks are off");
+      expect(warned.at(-1)).toMatch(/^─+$/);
+    } finally {
+      assess.mockRestore();
+      warn.mockRestore();
+      if (hookBin !== undefined) process.env.AGENT_KIT_HOOK_BIN = hookBin;
+    }
+  });
+
+  it("drops the kit merge allow rows once the guard hook is gone; an operator row stays", async () => {
+    const operatorRow = "Bash(gh pr merge --squash *)";
+    const root = await fixture();
+    await mkdir(path.join(root, ".claude"), { recursive: true });
+    await runUpdate(root, true);
+    const settings = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
+    expect(settings.permissions.allow).toEqual([...INTERACTIVE_ALLOW_RULES]);
+    // The operator deletes the guard hook and adds a merge row of their own.
+    delete settings.hooks.PreToolUse;
+    settings.permissions.allow = [...INTERACTIVE_ALLOW_RULES, operatorRow];
+    await writeFile(path.join(root, SETTINGS), JSON.stringify(settings, null, 2), "utf8");
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+
+    const out = await runUpdate(root, true);
+
+    const after = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
+    expect(after.permissions.allow).toEqual([operatorRow]);
+    expect(after.hooks.PreToolUse ?? []).toEqual([]);
+    for (const row of INTERACTIVE_ALLOW_RULES) {
+      expect(out).toContain(`- allow ${row} -- removed by the kit`);
+    }
+    expect(warn.mock.calls.flat().join("\n")).toContain("Merge allow rows: removed");
+    const again = await runUpdate(root, true);
+    expect(again).not.toContain("Permissions changed");
+    const final = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
+    expect(final.permissions.allow).toEqual([operatorRow]);
   });
 
   it("a row the ledger says was deleted stays deleted", async () => {
@@ -351,26 +423,118 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
   });
 });
 
-describe("update: the Commit messages section of CLAUDE.md", () => {
+describe("update: the Commit messages section of CLAUDE.md", { timeout: 30_000 }, () => {
   const previous = renderClaudeMd().replace(
     "## Non-goals",
     `${SHIPPED_COMMIT_SECTION}\n\n## Non-goals`,
   );
+  const read = (root: string) => readFile(path.join(root, "CLAUDE.md"), "utf8");
+  afterEach(() => vi.restoreAllMocks());
 
-  it("is removed with --no-claude too, although the kit lists CLAUDE.md as protected", async () => {
+  it.each([
+    ["--no-claude", false],
+    ["--claude", true],
+    ["detection", "detect"],
+  ] as const)("survives update unchanged (%s)", async (_name, claude) => {
+    const root = await fixture();
+    await writeFile(path.join(root, "CLAUDE.md"), previous, "utf8");
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+    await runUpdate(root, claude);
+    expect(await read(root)).toBe(previous);
+    expect(info.mock.calls.flat().join("\n")).not.toContain("Commit messages");
+  });
+
+  it("is never touched when CLAUDE.md is L3 protected and the flag is absent", async () => {
     const root = await fixture(["CLAUDE.md"]);
     await writeFile(path.join(root, "CLAUDE.md"), previous, "utf8");
     await runUpdate(root, false);
-    expect(await readFile(path.join(root, "CLAUDE.md"), "utf8")).toBe(renderClaudeMd());
+    await runUpdate(root, true);
+    expect(await read(root)).toBe(previous);
   });
 
-  it("stays when the manifest overrides CLAUDE.md", async () => {
+  it("is removed only with --remove-claude-commit-section, protected listing included", async () => {
+    const root = await fixture(["CLAUDE.md"]);
+    await writeFile(path.join(root, "CLAUDE.md"), previous, "utf8");
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+    await runUpdate(root, false, { "remove-claude-commit-section": true });
+    expect(await read(root)).toBe(renderClaudeMd());
+    expect(info.mock.calls.flat().join("\n")).toContain('removed the "Commit messages" section');
+  });
+
+  it("stays when the manifest overrides CLAUDE.md, even with the flag", async () => {
     const root = await fixture();
     const manifest = path.join(root, ".cursor", "agent-kit.json");
     const body = JSON.parse(await readFile(manifest, "utf8"));
     await writeFile(manifest, JSON.stringify({ ...body, overrides: [{ path: "CLAUDE.md" }] }));
     await writeFile(path.join(root, "CLAUDE.md"), previous, "utf8");
-    await runUpdate(root, false);
-    expect(await readFile(path.join(root, "CLAUDE.md"), "utf8")).toBe(previous);
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+    await runUpdate(root, false, { "remove-claude-commit-section": true });
+    expect(await read(root)).toBe(previous);
+    expect(info.mock.calls.flat().join("\n")).toContain("the manifest overrides CLAUDE.md");
+  });
+});
+
+describe("update --claude-statusline", { timeout: 30_000 }, () => {
+  const KIT = { type: "command", command: "agent-kit statusline", refreshInterval: 5 };
+  async function apply(root: string, opts: { claude?: boolean; claudeStatusline?: boolean }) {
+    const user = path.join(await makeTempDir("ak-update-statusline-home-"), "settings.json");
+    const out: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((...p: unknown[]) => {
+      out.push(p.map(String).join(" "));
+    });
+    try {
+      const result = await applyUpdateAtRoot(root, {
+        registry: REPO_ROOT,
+        userClaudeSettingsPath: user,
+        ...opts,
+      });
+      return { result, out: out.join("\n") };
+    } finally {
+      spy.mockRestore();
+    }
+  }
+  const settings = async (root: string) =>
+    JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
+
+  it("writes the statusLine only with the flag, never from --claude", async () => {
+    const root = await fixture();
+    await apply(root, { claude: true });
+    expect((await settings(root)).statusLine).toBeUndefined();
+    const { result } = await apply(root, { claude: false, claudeStatusline: true });
+    expect((await settings(root)).statusLine).toEqual(KIT);
+    expect(result.status === "applied" && result.claudeWritten).toEqual([SETTINGS, LEDGER]);
+    const ledger = JSON.parse(await readFile(path.join(root, LEDGER), "utf8"));
+    expect(ledger.statusLineWritten).toEqual(["agent-kit statusline"]);
+    // A later hook-path write keeps the ledger field and the statusLine.
+    await apply(root, { claude: true });
+    expect((await settings(root)).statusLine).toEqual(KIT);
+    expect(JSON.parse(await readFile(path.join(root, LEDGER), "utf8")).statusLineWritten).toEqual([
+      "agent-kit statusline",
+    ]);
+  });
+
+  it("leaves an operator statusLine alone and prints the chain hint", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, ".claude"), { recursive: true });
+    const own = { statusLine: { type: "command", command: "~/bin/line.sh" } };
+    await writeFile(path.join(root, SETTINGS), JSON.stringify(own), "utf8");
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      await apply(root, { claude: false, claudeStatusline: true });
+      expect(warn.mock.calls.flat().join("\n")).toContain("already sets statusLine");
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await settings(root)).toEqual(own);
+  });
+
+  it("without the flag only reports a drifted kit statusLine", async () => {
+    const root = await fixture();
+    await mkdir(path.join(root, ".claude"), { recursive: true });
+    const drifted = { statusLine: { ...KIT, refreshInterval: 60 } };
+    await writeFile(path.join(root, SETTINGS), JSON.stringify(drifted), "utf8");
+    const { out } = await apply(root, { claude: false });
+    expect(out).toContain("Claude statusLine drift");
+    expect(await settings(root)).toEqual(drifted);
   });
 });

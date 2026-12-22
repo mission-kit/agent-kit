@@ -3,11 +3,22 @@ import path from "node:path";
 import { confirm, isCancel } from "@clack/prompts";
 import { defineCommand } from "citty";
 import { bold, cyan, green, options as koloristOptions } from "kolorist";
+import type { MergeAllowGate } from "../generator/claude-session-start-hook.js";
+import {
+  describeKitStatusLineResult,
+  type WriteKitStatusLineResult,
+  writeKitStatusLine,
+} from "../generator/claude-statusline-setting.js";
 import { applyPersonalization, readRepositoryProfile } from "../generator/personalization.js";
 import { feedInstallsRegistry } from "../installs/index.js";
 import { assessClaudeCommandAdapters } from "../invariants/hooks-health.js";
 import { type ApplyStats, buildManifest, mergeStats, saveManifest } from "../lifecycle/apply.js";
 import { warnIfRunningCliBehindNpm } from "../lifecycle/check-updates.js";
+import {
+  buildMergeAllowGate,
+  formatHooksOffBlock,
+  hookCliResolvable,
+} from "../lifecycle/hook-cli.js";
 import {
   buildInstallPreview,
   formatInstallPreview,
@@ -82,8 +93,18 @@ interface InstallOptions {
    * resolves it from --claude / --no-claude or detection (resolveClaudeSurface).
    */
   claudeAdapters?: boolean;
+  /**
+   * `--claude-statusline`: write the kit `statusLine` into project
+   * `.claude/settings.json` (skipped when any settings level already sets one).
+   * Never implied by `claudeAdapters` or detection.
+   */
+  claudeStatusline?: boolean;
+  /** User settings path for the statusLine skip check (tests; default `~/.claude/settings.json`). */
+  userClaudeSettingsPath?: string;
   /** Apply even when the registry is newer than this CLI (manifest stays capped at KIT_VERSION). */
   allowStaleCli?: boolean;
+  /** Asks before the merge allow rows land while no CLI resolves for the guard hook (issue #172). */
+  mergeAllowGate?: MergeAllowGate;
   /**
    * Called with what the install is about to write, before the first write.
    * Returning false stops with InstallDeclinedError and nothing written.
@@ -108,12 +129,16 @@ export interface InstallResult {
   safeChanges: SafeReadinessChange[];
   /** Set only when the Claude Code set was written and .claude/settings.json could not be merged (see personalization.ts). */
   claudeSessionStartInstructions?: string;
+  /** Merge allow rows in .claude/settings.json while no CLI resolves for the guard hook. */
+  mergeAllowWithoutCli?: string[];
   /**
    * Set only for an install without the Claude Code set where `.claude/` exists (kit-load always
    * emits `.claude/commands/agent-kit.md`) but kit command adapters are missing: one
    * advisory line pointing at `agent-kit update --claude`. Never written to disk.
    */
   claudeAdapterHint?: string;
+  /** Set only with `claudeStatusline`: what the statusLine write did. */
+  claudeStatusline?: WriteKitStatusLineResult;
 }
 
 export interface NextStepOptions {
@@ -122,7 +147,7 @@ export interface NextStepOptions {
    * or `.claude/commands/<first command>.md` already present.
    */
   claude?: boolean;
-  /** Cursor signals were detected (`scan.ide.ide === "cursor"`). */
+  /** Grok Build (formerly Cursor) signals were detected (`scan.ide.ide === "cursor"`). */
   cursor?: boolean;
 }
 
@@ -132,23 +157,28 @@ export function firstCommandAfterInstall(pendingActions: number): string {
 }
 
 /**
- * Where the first command runs. Cursor always has the commands (`.cursor/commands/`);
- * Claude Code only once its adapters exist, so it is named only then.
+ * Where the first command runs. The Grok Build desktop app (formerly Cursor) always
+ * has the commands (`.cursor/commands/`); Claude Code only once its adapters exist,
+ * so it is named only then. Public name per ADR 2026-12-05 point 5.
  */
 export function nextStepSurface(options: NextStepOptions = {}): string {
-  if (!options.claude) return "Cursor";
-  return options.cursor ? "Cursor or Claude Code" : "Claude Code";
+  if (!options.claude) return "the Grok Build desktop app";
+  return options.cursor ? "the Grok Build desktop app or Claude Code" : "Claude Code";
 }
 
 export function nextStepAfterInstall(
   pendingActions: number,
   options: NextStepOptions = {},
 ): string {
-  const ide = nextStepSurface(options);
   const command = firstCommandAfterInstall(pendingActions);
-  return pendingActions > 0
-    ? `Next: run ${command} in ${ide} to resolve the first pending action.`
-    : `Next: run ${command} in ${ide} when you have a deliverable.`;
+  const purpose =
+    pendingActions > 0 ? "to resolve the first pending action" : "when you have a deliverable";
+  if (!options.claude && !options.cursor) {
+    // No agent detected: name where the command exists now and how Claude Code gets it,
+    // never one app as if it had been detected (public issue #172).
+    return `Next: run ${command} in your coding agent ${purpose}. The Grok Build desktop app has it now; Claude Code gets it after \`update --claude\`.`;
+  }
+  return `Next: run ${command} in ${nextStepSurface(options)} ${purpose}.`;
 }
 
 /**
@@ -241,7 +271,7 @@ export function printInstallEpilogue(
     'If you try `agent-kit <subcommand>` next, you will see "command not',
     'found". Pick one:',
     "",
-    "  1. Keep using npx (works right now, no action needed)",
+    "  1. Keep using npx (commands work; the hooks need option 2 or 3)",
     `     ${npxPinned(runtimeVersion, "<subcommand>")}`,
     "",
     "  2. Put a bare `agent-kit` on PATH",
@@ -279,27 +309,27 @@ export interface HooksCliLineOptions {
 }
 
 /**
- * One line when the installed hooks cannot resolve a CLI, else null. The hook
- * resolver (`.cursor/hooks/agent/resolve-agent-kit.sh`) looks for
- * `node_modules/.bin/agent-kit`, `packages/cli/dist/index.js`, then `agent-kit`
- * on PATH. With none of them (an npx-only run) the Claude Code SessionStart
- * and Bash guard hooks, and the Cursor hooks, fail open and do no work.
+ * A boxed block when the installed hooks cannot resolve a CLI (`hookCliResolvable`),
+ * else null. With none (an npx-only run) the Claude Code SessionStart and Bash guard
+ * hooks, and the Grok Build hooks, fail open and check nothing. Printed last, so the
+ * run does not end on output that reads as a working guard (public issue #172).
  */
-export async function hooksNeedGlobalCliLine(
+export async function hooksNeedCliBlock(
   env: EnvironmentReport,
   projectRoot: string,
-  options: HooksCliLineOptions = {},
-): Promise<string | null> {
-  if (env.binOnPath) return null;
-  const exists = options.existsImpl ?? defaultFileExists;
-  for (const rel of [
-    path.join("node_modules", ".bin", "agent-kit"),
-    path.join("packages", "cli", "dist", "index.js"),
-  ]) {
-    if (await exists(path.join(projectRoot, rel)).catch(() => false)) return null;
-  }
-  const spec = pinnedCliSpec(options.runtimeVersion ?? KIT_VERSION);
-  return `Hooks need a global CLI: without \`agent-kit\` on PATH they fail open (no session context, no shell guard). Install it: npm i -g ${spec}`;
+  options: HooksCliLineOptions & {
+    /** Merge allow rows now in `.claude/settings.json` (none when withheld). */
+    mergeAllowWithoutCli?: readonly string[];
+    processEnv?: NodeJS.ProcessEnv;
+  } = {},
+): Promise<string[] | null> {
+  const resolvable = await hookCliResolvable(projectRoot, {
+    binOnPath: env.binOnPath,
+    env: options.processEnv,
+    existsImpl: options.existsImpl ?? defaultFileExists,
+  });
+  if (resolvable) return null;
+  return formatHooksOffBlock(options.mergeAllowWithoutCli ?? [], options.runtimeVersion);
 }
 
 async function printPostInstallSummary(
@@ -312,8 +342,10 @@ async function printPostInstallSummary(
   const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION, env });
   for (const line of sync.lines) console.log(line);
   printInstallEpilogue(sync.env, { runtimeVersion: KIT_VERSION });
-  const hooksLine = await hooksNeedGlobalCliLine(sync.env, result.projectRoot);
-  if (hooksLine) logger.warn(hooksLine);
+  const hooksBlock = await hooksNeedCliBlock(sync.env, result.projectRoot, {
+    mergeAllowWithoutCli: result.mergeAllowWithoutCli,
+  });
+  if (hooksBlock) for (const line of hooksBlock) console.warn(line);
 }
 
 export async function performInstall(options: InstallOptions): Promise<InstallResult> {
@@ -364,6 +396,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
         projectRoot,
         targets: pairs.map((pair) => pair.targetRel),
         claudeAdapters: options.claudeAdapters,
+        claudeStatusline: options.claudeStatusline,
         ide: (await detectIde(projectRoot)).ide,
       });
       if (!(await options.confirmWrites(preview))) throw new InstallDeclinedError(false);
@@ -383,6 +416,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
     });
     let readiness = readinessExecution.after;
     let claudeSessionStartInstructions: string | undefined;
+    let mergeAllowWithoutCli: string[] | undefined;
     const profile = await readRepositoryProfile(projectRoot);
     if (profile) {
       const registryIndex = await loadRegistry(registry.root);
@@ -395,7 +429,9 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
         manifest: draft,
         generatorVersion: KIT_VERSION,
         claudeAdapters: options.claudeAdapters,
+        mergeAllowGate: options.mergeAllowGate,
       });
+      mergeAllowWithoutCli = personalization.mergeAllowWithoutCli;
       // This manifest already leaves out skill/pack ids whose install skipped
       // symlinks and keeps protected entries: save it and the snapshot even
       // when failing on those skips below.
@@ -418,6 +454,9 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
       }
     }
     await writeReadinessSnapshot(projectRoot, readiness);
+    const claudeStatusline = options.claudeStatusline
+      ? await writeKitStatusLine(projectRoot, { userSettingsPath: options.userClaudeSettingsPath })
+      : undefined;
     const claudeAdapterHint = options.claudeAdapters
       ? undefined
       : (await assessClaudeCommandAdapters(projectRoot))[0];
@@ -429,7 +468,9 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
       readiness,
       safeChanges: readinessExecution.changes,
       ...(claudeSessionStartInstructions ? { claudeSessionStartInstructions } : {}),
+      ...(mergeAllowWithoutCli ? { mergeAllowWithoutCli } : {}),
       ...(claudeAdapterHint ? { claudeAdapterHint } : {}),
+      ...(claudeStatusline ? { claudeStatusline } : {}),
     };
   } finally {
     await registry.unlock?.();
@@ -440,6 +481,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
 const INSTALL_RERUN_FLAGS = [
   "pack",
   "claude",
+  "claude-statusline",
   "dry-run",
   "yes",
   "force-root",
@@ -449,6 +491,12 @@ const INSTALL_RERUN_FLAGS = [
   "ref",
   "refresh",
 ] as const;
+
+function logStatusLineResult(result: WriteKitStatusLineResult): void {
+  const { warn, line } = describeKitStatusLineResult(result);
+  if (warn) logger.warn(line);
+  else logger.success(line);
+}
 
 /** TTY confirm after the preview; cancel (Ctrl+C / Esc) reads as no. */
 async function confirmInstall(): Promise<boolean> {
@@ -484,6 +532,12 @@ export const installCommand = defineCommand({
       description:
         "Write the Claude Code set without detection: .claude/commands/*.md pointer adapters for the installed commands, and the SessionStart and PreToolUse(Bash) hooks plus permission rows in .claude/settings.json. Default: written when Claude Code is detected (claude on PATH, or your own files in .claude/)",
       negativeDescription: "Skip Claude Code detection and leave its commands and hooks out",
+    },
+    "claude-statusline": {
+      type: "boolean",
+      description:
+        "Write the kit statusLine (`agent-kit statusline`) into .claude/settings.json. Opt-in only, never on detection or --claude; skipped when project, local or user settings already set statusLine",
+      default: false,
     },
     "dry-run": {
       type: "boolean",
@@ -565,6 +619,8 @@ export const installCommand = defineCommand({
           ref: args.ref,
           refresh: args.refresh,
           claudeAdapters: claude.enabled,
+          mergeAllowGate: buildMergeAllowGate(projectRoot, { nonInteractive }),
+          claudeStatusline: args["claude-statusline"],
           allowStaleCli: args["allow-stale-cli"],
           confirmWrites: async (preview) => {
             const dryRun = Boolean(args["dry-run"]);
@@ -587,6 +643,7 @@ export const installCommand = defineCommand({
         logger.warn("Could not merge the Claude Code SessionStart hook automatically:");
         console.log(`\n${result.claudeSessionStartInstructions}\n`);
       }
+      if (result.claudeStatusline) logStatusLineResult(result.claudeStatusline);
       await feedInstallsRegistry(result.projectRoot);
     } catch (err) {
       if (err instanceof InstallDeclinedError) {

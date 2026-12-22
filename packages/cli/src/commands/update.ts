@@ -7,13 +7,23 @@ import { CLAUDE_MD_REL, migrateClaudeMdCommitSection } from "../generator/claude
 import {
   CLAUDE_SETTINGS_REL,
   formatClaudeSettingsDrift,
+  formatMergeAllowFailClosed,
+  formatMergeAllowNoCli,
   formatPermissionsChanged,
+  type MergeAllowGate,
   planClaudeSettingsDrift,
   writeClaudeSessionStartHook,
 } from "../generator/claude-session-start-hook.js";
+import {
+  describeKitStatusLineResult,
+  planKitStatusLineDrift,
+  writeKitStatusLine,
+} from "../generator/claude-statusline-setting.js";
 import { feedInstallsRegistry } from "../installs/index.js";
 import { type ApplyStats, buildManifest, saveManifest } from "../lifecycle/apply.js";
 import { checkForUpdates } from "../lifecycle/check-updates.js";
+import { buildMergeAllowGate, formatHooksOffBlock } from "../lifecycle/hook-cli.js";
+import { cliCommand } from "../lifecycle/npx-run.js";
 import { seedManagedHashLedger } from "../lifecycle/overlay.js";
 import { syncPathCliToRuntime } from "../lifecycle/path-cli.js";
 import { isProtectedPath, resolveProtectedGlobs } from "../lifecycle/protected.js";
@@ -36,6 +46,8 @@ import { NON_INTERACTIVE_ROOT_ARGS } from "./shared-args.js";
 /** Flags a stale-CLI refusal repeats in its re-run line, in this order. */
 const UPDATE_RERUN_FLAGS = [
   "claude",
+  "claude-statusline",
+  "remove-claude-commit-section",
   "yes",
   "force-root",
   "force",
@@ -105,6 +117,18 @@ export const updateCommand = defineCommand({
       negativeDescription:
         "Skip Claude Code detection; only print what .claude/settings.json is missing",
     },
+    "claude-statusline": {
+      type: "boolean",
+      description:
+        "Write or refresh the kit statusLine (`agent-kit statusline`) in .claude/settings.json. Opt-in only, never on detection or --claude; skipped when project, local or user settings already set statusLine. Without it update only reports a drifted kit statusLine",
+      default: false,
+    },
+    "remove-claude-commit-section": {
+      type: "boolean",
+      description:
+        'Remove the "Commit messages" section an earlier kit version wrote into CLAUDE.md, when its text is unchanged. Without this flag update never removes it',
+      default: false,
+    },
     all: {
       type: "boolean",
       description:
@@ -138,6 +162,7 @@ export const updateCommand = defineCommand({
           ref: args.ref,
           refresh: args.refresh,
           claude: args.claude,
+          removeClaudeCommitSection: args["remove-claude-commit-section"],
         },
       });
       const failed = result.results.some((r) => r.outcome.status === "error");
@@ -198,8 +223,11 @@ export const updateCommand = defineCommand({
       allowStaleCli: args["allow-stale-cli"],
       seedOverlay: args["seed-overlay"],
       claude: args.claude,
+      claudeStatusline: args["claude-statusline"],
+      removeClaudeCommitSection: args["remove-claude-commit-section"],
       rerun: formatRerunFlags(args, UPDATE_RERUN_FLAGS),
       syncPathCli: true,
+      mergeAllowGate: buildMergeAllowGate(projectRoot, { nonInteractive }),
     });
     if (result.status === "refused" || result.status === "failed") process.exitCode = 1;
   },
@@ -216,10 +244,21 @@ export interface ApplyUpdateOptions {
   seedOverlay?: boolean;
   /** true / false: --claude / --no-claude; unset: write the Claude Code set when it is detected. */
   claude?: boolean;
+  /** `--claude-statusline`: write or refresh the kit statusLine (never implied by `claude`). */
+  claudeStatusline?: boolean;
+  /** User settings path for the statusLine skip check (tests; default `~/.claude/settings.json`). */
+  userClaudeSettingsPath?: string;
+  /** Remove the shipped "Commit messages" section from CLAUDE.md (operator flag only). */
+  removeClaudeCommitSection?: boolean;
   /** Flags repeated in a stale-CLI refusal's re-run line. */
   rerun?: string;
   /** Sync the PATH CLI to this runtime after the apply (single-repo update only). */
   syncPathCli?: boolean;
+  /**
+   * Asks before the merge allow rows land while no CLI resolves for the guard hook.
+   * Default: the non-interactive gate (never writes them in that state).
+   */
+  mergeAllowGate?: MergeAllowGate;
 }
 
 export type ApplyUpdateResult =
@@ -345,10 +384,16 @@ export async function applyUpdateAtRoot(
       else logger.info(surface.notice);
     }
     const claudeWritten: string[] = [];
+    // Printed after everything else, so the run does not end on lines that read as a working guard.
+    let hooksOffBlock: string[] = [];
     if (surface.enabled) {
       // Scoped to the Claude Code set: settings.json, its ledger and the adapters.
       // manifest.protected is never edited.
-      const claude = await writeClaudeSessionStartHook(projectRoot, { authorized: true });
+      const claude = await writeClaudeSessionStartHook(projectRoot, {
+        authorized: true,
+        mergeAllowGate:
+          options.mergeAllowGate ?? buildMergeAllowGate(projectRoot, { nonInteractive: true }),
+      });
       if (claude.status === "skipped-symlink") {
         logApplyStats(stats);
         const reason = `Claude settings not written: ${CLAUDE_SETTINGS_REL}, .claude/ or the ledger resolves outside the project (symlink). Nothing was changed there.`;
@@ -363,8 +408,17 @@ export async function applyUpdateAtRoot(
         if (claude.ledgerPath) claudeWritten.push(claude.ledgerPath);
         const changed = formatPermissionsChanged(claude.permissionChanges ?? [], {
           mergeAllowWithoutGuard: claude.mergeAllowWithoutGuard ?? [],
+          mergeAllowDropped: claude.mergeAllowDropped,
+          hookCliMissing: claude.hookCliMissing,
         });
         for (const line of changed) console.log(line);
+        for (const line of formatMergeAllowFailClosed(claude)) logger.warn(line);
+        for (const line of formatMergeAllowNoCli(claude, cliCommand("update --claude"))) {
+          logger.warn(line);
+        }
+        if (claude.hookCliMissing) {
+          hooksOffBlock = formatHooksOffBlock(claude.mergeAllowWithoutCli ?? []);
+        }
       }
       // Adopt the command adapters without reapplying L0: writes only
       // .claude/commands/* (plus the shared managed-hash ledger), overlay-safe.
@@ -390,11 +444,35 @@ export async function applyUpdateAtRoot(
         for (const line of formatClaudeSettingsDrift(drift, { protectedPath })) console.log(line);
       }
     }
-    // An override on CLAUDE.md means the operator owns every byte of it.
-    if (!existing.overrides?.some((o) => o.path === CLAUDE_MD_REL)) {
-      const commitSection = await migrateClaudeMdCommitSection(projectRoot);
-      if (commitSection.message) logger.info(commitSection.message);
-      claudeWritten.push(...commitSection.written);
+    if (options.claudeStatusline) {
+      const line = await writeKitStatusLine(projectRoot, {
+        userSettingsPath: options.userClaudeSettingsPath,
+      });
+      const { warn, line: text } = describeKitStatusLineResult(line);
+      if (warn) logger.warn(text);
+      else console.log(text);
+      const changed = [
+        ...(line.status === "applied" || line.status === "refreshed" ? [line.relativePath] : []),
+        ...(line.ledgerPath ? [line.ledgerPath] : []),
+      ];
+      for (const rel of changed) if (!claudeWritten.includes(rel)) claudeWritten.push(rel);
+    } else {
+      // Report-only: without the flag the kit statusLine is never written.
+      const drift = await planKitStatusLineDrift(projectRoot);
+      if (drift) console.log(drift);
+    }
+    // Never removed without the operator's flag; an override on CLAUDE.md means
+    // the operator owns every byte of it, so the flag does not reach past it.
+    if (options.removeClaudeCommitSection) {
+      if (existing.overrides?.some((o) => o.path === CLAUDE_MD_REL)) {
+        logger.info(
+          `${CLAUDE_MD_REL}: the "Commit messages" section was not removed: the manifest overrides ${CLAUDE_MD_REL}.`,
+        );
+      } else {
+        const commitSection = await migrateClaudeMdCommitSection(projectRoot);
+        if (commitSection.message) logger.info(commitSection.message);
+        claudeWritten.push(...commitSection.written);
+      }
     }
     await saveManifest(projectRoot, next);
     for (const rewrite of packIds.rewrites) logger.info(formatPackIdRewrite(rewrite));
@@ -412,6 +490,7 @@ export async function applyUpdateAtRoot(
       const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION });
       for (const line of sync.lines) console.log(line);
     }
+    for (const line of hooksOffBlock) console.warn(line);
     return {
       status: "applied",
       fromVersion: existing.version,

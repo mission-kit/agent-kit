@@ -31,7 +31,7 @@ npx missionkit@latest install --pack clean-code,context-management
 
 Install writes L0 kit files under `.cursor/`, plus `autogit/` and `.cursor/agent-kit.json`. It does not copy the Agent Kit monorepo into your project.
 
-After install, in Cursor run `/agent-kit-onboard`, then `/start-project` when you have a deliverable.
+After install, in the Grok Build desktop app run `/agent-kit-onboard`, then `/start-project` when you have a deliverable.
 
 ## Mission Control
 

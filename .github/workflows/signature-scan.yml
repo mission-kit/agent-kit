@@ -29,7 +29,11 @@ jobs:
     if: >-
       github.repository == 'agent-kit-startup/agent-kit-dev'
       || github.repository == 'mission-kit/agent-kit-dev'
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
+    # CI_RUNNER_SCAN sends this job and the HOL scan to the kvm4-scan runner
+    # (labels self-hosted,linux,x64,kvm4-scan), away from the build queue. This
+    # check is required: if that runner is offline, set CI_RUNNER_SCAN back or
+    # delete it to fall back to CI_RUNNER.
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_SCAN || vars.CI_RUNNER || '"ubuntu-latest"') }}
     steps:
       - name: Job temp dir in RUNNER_TEMP
         # The runner empties RUNNER_TEMP at the start and end of every job, so

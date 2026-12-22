@@ -50,12 +50,12 @@ On Claude Code before 2.1.275: `/plugin marketplace add mission-kit/agent-kit`, 
 
 ## Pick your surface
 
-- **Cursor.** The first-class surface. Slash commands land in `.cursor/commands/`: `/start-project`, `/continue-plan`, `/run-plan`, `/git-staging`, `/git-prod`, `/dashboard` and more. Confirmations use Cursor's Ask questions.
-- **Claude Code.** `npx missionkit@latest install` detects it (`claude` on your PATH, or your own files in `.claude/`) and registers the slash commands and hooks; `--claude` forces that and `--no-claude` leaves it out. `CLAUDE.md` plus `/agent-kit` give you the same contracts. Confirmations fall back to numbered lists.
+- **Grok Build.** The desktop app reads the kit's `.cursor/` layout: slash commands land in `.cursor/commands/` (`/start-project`, `/continue-plan`, `/run-plan`, `/git-staging`, `/git-prod`, `/dashboard` and more), and confirmations use its Ask questions tool. The `grok` terminal UI reads the Claude Code files below once you trust the folder (`grok --trust`).
+- **Claude Code.** `npx missionkit@latest install` detects it (`claude` on your PATH, or your own files in `.claude/`) and registers the slash commands and hooks; `--claude` forces that and `--no-claude` leaves it out. `CLAUDE.md` plus `/agent-kit` give you the same contracts. Confirmations fall back to numbered lists. `agent-kit launch` opens Claude Code on `/run-plan` with the session named after the active plan and Remote Control on (`--all` for `/run-plan-all`; `--harness pi` opens pi instead, named the same way, with the run state in pi's footer; `--harness codex` and `--harness grok` open the Codex CLI or the Grok Build TUI on the same run and say what they cannot do: name the session, remote control, status line); `agent-kit statusline` is a status line command that shows that plan, its to-do count and the run state in color; `install --claude-statusline` (or `update --claude-statusline`) writes it into `.claude/settings.json` and leaves a status line you already set alone.
 - **Terminal.** `npx missionkit@latest mission-control` renders Mission Control as a live TUI in your terminal. `--once` prints a single frame and exits. Shipped in 5.6.0.
 - **Browser.** `npx missionkit@latest dashboard` serves Mission Control on `127.0.0.1`. LAN sharing is opt-in and token-gated (`dashboard-broadcast`).
 
-Agent Kit CLI is Cursor-first. VS Code and Windsurf get partial config generators, not full parity.
+VS Code and Windsurf get partial config generators, not full parity.
 
 ## A normal day
 
@@ -69,7 +69,7 @@ Agent Kit CLI is Cursor-first. VS Code and Windsurf get partial config generator
 /git-prod           staging to main, only after you say yes
 ```
 
-`install` ends with one `Next:` line naming the first command for your repository: `/agent-kit-onboard` while readiness has pending actions, otherwise `/start-project`. Type it in your agent chat: Cursor, or Claude Code once its commands are installed (automatic when it is detected, or `--claude`).
+`install` ends with one `Next:` line naming the first command for your repository: `/agent-kit-onboard` while readiness has pending actions, otherwise `/start-project`. Type it in your agent chat: the Grok Build desktop app, or Claude Code once its commands are installed (automatic when it is detected, or `--claude`).
 
 Production promotion is never automatic. The kit asks; you answer.
 
@@ -130,7 +130,7 @@ npx missionkit@latest dashboard-broadcast
 
 `npx` is ephemeral: it never leaves an `agent-kit` bin on your `PATH`. Run `npm i -g @dadado/agent-kit-cli` once if you prefer the bare `agent-kit dashboard` form. Using mise with `node = "latest"` (or nvm, fnm)? Install it as a mise tool instead, or the next node patch drops it: [Getting started - node managers](docs/getting-started.md#how-to-invoke-them). Once installed, the kit tells you at session start when the CLI or a repo falls behind, and `agent-kit update --all` (typed in your own terminal) opens one update PR/MR per repo.
 
-Open the **printed** URL if the browser did not open (with `PORT` unset, each workspace gets a stable port in `3333–3588`; do not assume `:3333`). In Cursor chat, `/dashboard` starts the same flow.
+Open the **printed** URL if the browser did not open (with `PORT` unset, each workspace gets a stable port in `3333–3588`; do not assume `:3333`). In a Grok Build chat, `/dashboard` starts the same flow.
 
 **If the `dashboard` subcommand says no `dashboard/start.mjs`:** upgrade to `@dadado/agent-kit-cli@latest` (the subcommand needs 4.8.2 or newer), or set `MISSION_CONTROL_KIT_ROOT` / `AGENT_KIT_HOME`. Install does not copy `dashboard/` into your app tree.
 
