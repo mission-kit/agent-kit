@@ -4,7 +4,7 @@
  */
 
 import { cyan, gray, options as koloristOptions } from "kolorist";
-import type { CliInvocation } from "../lifecycle/npx-run.js";
+import { type CliInvocation, cliCommand } from "../lifecycle/npx-run.js";
 
 /** kolorist SupportLevel.TrueColor — emit 24-bit even when TTY probes say none (CI). */
 const KOLORIST_TRUECOLOR = 3;
@@ -97,9 +97,19 @@ export function spinnerFrame(index: number): string {
   return SPINNER_FRAMES[((index % n) + n) % n] ?? SPINNER_FRAMES[0];
 }
 
-export function tipAt(index: number): string {
+/** Builds a runnable command line for a subcommand (`cliCommand` with the caller's invocation). */
+export type TipCommand = (subcommand: string) => string;
+
+/**
+ * Tip at `index` (wraps). With `command`, a bare `agent-kit` in the tip becomes the
+ * prefix `command("")` returns, so the tip names the same command as the caller's hints.
+ */
+export function tipAt(index: number, command?: TipCommand): string {
   const n = KIT_TIPS.length;
-  return KIT_TIPS[((index % n) + n) % n] ?? KIT_TIPS[0];
+  const tip: string = KIT_TIPS[((index % n) + n) % n] ?? KIT_TIPS[0];
+  if (!command) return tip;
+  const prefix = command("");
+  return tip.replace(/(^|\s)agent-kit(?=\s)/g, (_m, lead: string) => `${lead}${prefix}`);
 }
 
 /** Word-wrap to a column budget. Width below 8 collapses to 8. */
@@ -141,6 +151,8 @@ export interface ProgressLineOptions {
   label?: string;
   motion?: boolean;
   color?: boolean;
+  /** Names CLI commands in the tip; omitted, tips print `agent-kit`. */
+  command?: TipCommand;
 }
 
 /** One progress row: spinner or static mark, optional label, rotating tip. */
@@ -148,7 +160,7 @@ export function renderProgressLine(opts: ProgressLineOptions): string {
   const motion = opts.motion ?? shouldUseVisualMotion();
   const color = opts.color ?? shouldUseWelcomeColor();
   const mark = motion ? spinnerFrame(opts.frameIndex) : SPACE_MARKS.tick;
-  const tip = tipAt(opts.tipIndex);
+  const tip = tipAt(opts.tipIndex, opts.command);
   const label = opts.label?.trim() ?? "";
   const raw = label ? `${mark} ${label} ${SPACE_MARKS.star} ${tip}` : `${mark} ${tip}`;
   const cols = opts.columns ?? process.stdout.columns ?? 80;
@@ -173,6 +185,8 @@ export interface TtySpinnerOptions {
   color?: boolean;
   intervalMs?: number;
   now?: () => number;
+  /** Names CLI commands in the tips (default: the command this process was started with). */
+  command?: TipCommand;
 }
 
 /**
@@ -190,6 +204,7 @@ export class TtySpinner {
   private readonly color: boolean;
   private readonly intervalMs: number;
   private readonly now: () => number;
+  private readonly command: TipCommand;
 
   constructor(opts: TtySpinnerOptions = {}) {
     this.write = opts.write ?? ((chunk) => process.stdout.write(chunk));
@@ -198,6 +213,7 @@ export class TtySpinner {
     this.color = opts.color ?? shouldUseWelcomeColor();
     this.intervalMs = opts.intervalMs ?? 80;
     this.now = opts.now ?? (() => Date.now());
+    this.command = opts.command ?? ((sub) => cliCommand(sub));
   }
 
   start(label = ""): void {
@@ -234,6 +250,7 @@ export class TtySpinner {
         label: this.label,
         motion: this.motion,
         color: this.color,
+        command: this.command,
       }).split("\n")[0] ?? "";
     if (overwrite && this.motion) this.write(`\r\u001b[K${line}`);
     else if (this.motion) this.write(line);

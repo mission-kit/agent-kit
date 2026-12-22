@@ -1,7 +1,8 @@
 /**
  * Grow-only ledger of what the kit has ever written into `.claude/settings.json`
  * (deny rows, allow rows and hook entries), stored at `.cursor/agent-kit.claude-settings.json`.
- * `allowRowsWritten` came later under the same schemaVersion: absent reads as empty.
+ * `allowRowsWritten` and `statusLineWritten` came later under the same schemaVersion:
+ * absent reads as empty. A ledger rewritten by an older CLI drops a newer field.
  *
  * Dedicated file on purpose: the managed-hash ledger (lifecycle/overlay.ts) drops
  * sibling keys on save, so it cannot carry this data.
@@ -31,6 +32,8 @@ export interface ClaudeSettingsLedger {
   denyRowsWritten: string[];
   allowRowsWritten: string[];
   hookEntriesWritten: ClaudeHookEntryRecord[];
+  /** Kit `statusLine` commands the kit has written (`agent-kit install|update --claude-statusline`). */
+  statusLineWritten: string[];
 }
 
 export class ClaudeSettingsLedgerSymlinkError extends Error {
@@ -58,7 +61,13 @@ type ReadState =
   | { kind: "ok"; ledger: ClaudeSettingsLedger };
 
 function emptyLedger(): ClaudeSettingsLedger {
-  return { schemaVersion: 1, denyRowsWritten: [], allowRowsWritten: [], hookEntriesWritten: [] };
+  return {
+    schemaVersion: 1,
+    denyRowsWritten: [],
+    allowRowsWritten: [],
+    hookEntriesWritten: [],
+    statusLineWritten: [],
+  };
 }
 
 function hookKey(r: ClaudeHookEntryRecord): string {
@@ -69,6 +78,7 @@ function normalize(
   denyRows: readonly string[],
   allowRows: readonly string[],
   hooks: readonly ClaudeHookEntryRecord[],
+  statusLines: readonly string[],
 ): ClaudeSettingsLedger {
   const seen = new Map<string, ClaudeHookEntryRecord>();
   for (const h of hooks) seen.set(hookKey(h), { event: h.event, marker: h.marker });
@@ -79,6 +89,7 @@ function normalize(
     hookEntriesWritten: [...seen.values()].sort(
       (a, b) => a.event.localeCompare(b.event) || a.marker.localeCompare(b.marker),
     ),
+    statusLineWritten: [...new Set(statusLines)].sort(),
   };
 }
 
@@ -97,6 +108,8 @@ function parseLedger(raw: string): ClaudeSettingsLedger | null {
   }
   const allowRows = o.allowRowsWritten ?? [];
   if (!Array.isArray(allowRows) || !allowRows.every((r) => typeof r === "string")) return null;
+  const statusLines = o.statusLineWritten ?? [];
+  if (!Array.isArray(statusLines) || !statusLines.every((r) => typeof r === "string")) return null;
   if (!Array.isArray(o.hookEntriesWritten)) return null;
   const hooks: ClaudeHookEntryRecord[] = [];
   for (const h of o.hookEntriesWritten) {
@@ -113,7 +126,12 @@ function parseLedger(raw: string): ClaudeSettingsLedger | null {
       marker: (h as ClaudeHookEntryRecord).marker,
     });
   }
-  return normalize(o.denyRowsWritten as string[], allowRows as string[], hooks);
+  return normalize(
+    o.denyRowsWritten as string[],
+    allowRows as string[],
+    hooks,
+    statusLines as string[],
+  );
 }
 
 async function readState(root: string): Promise<{ abs: string; state: ReadState }> {
@@ -155,6 +173,7 @@ export async function saveClaudeSettingsLedger(
     denyRowsWritten?: readonly string[];
     allowRowsWritten?: readonly string[];
     hookEntriesWritten?: readonly ClaudeHookEntryRecord[];
+    statusLineWritten?: readonly string[];
   },
   opts: { overwriteInvalid?: boolean } = {},
 ): Promise<ClaudeSettingsLedger> {
@@ -167,6 +186,7 @@ export async function saveClaudeSettingsLedger(
     [...base.denyRowsWritten, ...(additions.denyRowsWritten ?? [])],
     [...base.allowRowsWritten, ...(additions.allowRowsWritten ?? [])],
     [...base.hookEntriesWritten, ...(additions.hookEntriesWritten ?? [])],
+    [...base.statusLineWritten, ...(additions.statusLineWritten ?? [])],
   );
   await mkdir(path.dirname(abs), { recursive: true });
   await writeFile(abs, `${JSON.stringify(merged, null, 2)}\n`, "utf8");

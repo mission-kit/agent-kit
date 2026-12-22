@@ -7,6 +7,7 @@ import {
   assessClaudeCommandAdapters,
   assessClaudeGuardProbe,
   assessClaudeMergeAllowGuard,
+  assessClaudeStatusLine,
   assessFactoryCliDist,
   assessGitHooksInstallDrift,
   assessHooksHealth,
@@ -462,6 +463,58 @@ describe("assessSignatureGateHook", () => {
   });
 });
 
+describe("assessClaudeStatusLine", () => {
+  const KIT = { type: "command", command: "agent-kit statusline", refreshInterval: 5 };
+  let root: string;
+  let user: string;
+  const found = async () => "/usr/bin/agent-kit";
+  beforeEach(async () => {
+    root = await makeTempDir("ak-statusline-health-");
+    user = path.join(await makeTempDir("ak-statusline-health-home-"), "settings.json");
+    await mkdir(path.join(root, ".claude"), { recursive: true });
+  });
+  const project = (value: unknown) =>
+    writeFile(path.join(root, ".claude", "settings.json"), JSON.stringify(value), "utf8");
+
+  it("is silent without a kit statusLine, or with a current one and the CLI on PATH", async () => {
+    const deps = { userSettingsPath: user, findAgentKit: found };
+    expect(await assessClaudeStatusLine(root, deps)).toEqual([]);
+    await project({ statusLine: { type: "command", command: "mine" } });
+    expect(await assessClaudeStatusLine(root, { ...deps, findAgentKit: async () => null })).toEqual(
+      [],
+    );
+    await project({ statusLine: KIT });
+    expect(await assessClaudeStatusLine(root, deps)).toEqual([]);
+  });
+
+  it("flags a local shadow, a drifted entry and a missing CLI", async () => {
+    await project({ statusLine: { ...KIT, refreshInterval: 30 } });
+    await writeFile(
+      path.join(root, ".claude", "settings.local.json"),
+      JSON.stringify({ statusLine: { type: "command", command: "x" } }),
+    );
+    const msgs = await assessClaudeStatusLine(root, {
+      userSettingsPath: user,
+      findAgentKit: async () => null,
+    });
+    expect(msgs).toHaveLength(3);
+    expect(msgs[0]).toContain("settings.local.json");
+    expect(msgs[1]).toContain("--claude-statusline");
+    expect(msgs[2]).toContain("PATH");
+  });
+
+  it("flags that the project entry replaces a user-level statusLine", async () => {
+    await project({ statusLine: KIT });
+    await writeFile(user, JSON.stringify({ statusLine: { type: "command", command: "u" } }));
+    const [msg, ...rest] = await assessClaudeStatusLine(root, {
+      userSettingsPath: user,
+      findAgentKit: found,
+    });
+    expect(rest).toEqual([]);
+    expect(msg).toContain("user settings");
+  });
+});
+
 describe("assessClaudeCommandAdapters", () => {
   let root: string;
   beforeEach(async () => {
@@ -501,6 +554,16 @@ describe("assessClaudeCommandAdapters", () => {
     expect(msg).toContain("2 of 2");
     expect(msg).toContain("/handoff");
     expect(msg).toContain("agent-kit update --claude");
+  });
+
+  it("says update --claude also changes .claude/settings.json permissions (issue #172)", async () => {
+    await writeSource("run-plan");
+    await writeAdapter("agent-kit");
+    const [msg] = await assessClaudeCommandAdapters(root);
+    expect(msg).not.toMatch(/writes only/);
+    expect(msg).toContain(".claude/settings.json");
+    expect(msg).toContain("allow rows");
+    expect(msg).toContain("deny rows");
   });
 
   it("names the npx command when the CLI runs from npx", async () => {

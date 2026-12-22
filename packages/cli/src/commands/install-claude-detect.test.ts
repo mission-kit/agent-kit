@@ -72,7 +72,7 @@ describe("install without a flag: Claude Code detection", { timeout: 60_000 }, (
       const root = await consumer();
       const out = await runInstall(root, await claudeBinDir());
       expect(out).toContain("Claude Code detected (`claude` is on PATH)");
-      expect(out).toMatch(/Next: run \/[a-z-]+ in (Cursor or )?Claude Code/);
+      expect(out).toMatch(/Next: run \/[a-z-]+ in (the Grok Build desktop app or )?Claude Code/);
       expect(out).not.toContain("command adapters missing");
       const files = await claudeFiles(root);
       expect(files).toContain(path.join(".claude", "commands", "start-project.md"));
@@ -116,5 +116,40 @@ describe("install without a flag: Claude Code detection", { timeout: 60_000 }, (
     expect(await tree(plain)).toEqual(await tree(optedOut));
     await runInstall(plain, "");
     expect(await tree(plain)).toEqual(await tree(optedOut));
+  });
+});
+
+describe("install --claude-statusline", { timeout: 60_000 }, () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+  });
+
+  async function run(root: string, extra: Record<string, unknown>): Promise<void> {
+    vi.stubEnv("PATH", "");
+    vi.stubEnv("CLAUDE_CONFIG_DIR", await makeTempDir("ak-install-statusline-home-"));
+    for (const method of ["log", "warn", "error"] as const) {
+      vi.spyOn(console, method).mockImplementation(() => {});
+    }
+    const cmd = installCommand.run as unknown as (ctx: {
+      args: Record<string, unknown>;
+    }) => Promise<void>;
+    await cmd({
+      args: { _: [], cwd: root, yes: true, "force-root": true, registry: KIT_ROOT, ...extra },
+    });
+  }
+
+  it("detection and --claude never write the statusLine; the flag does", async () => {
+    const root = await consumer();
+    await run(root, { claude: true });
+    const file = path.join(root, ".claude", "settings.json");
+    expect(JSON.parse(await readFile(file, "utf8")).statusLine).toBeUndefined();
+    await run(root, { claude: true, "claude-statusline": true });
+    expect(JSON.parse(await readFile(file, "utf8")).statusLine).toEqual({
+      type: "command",
+      command: "agent-kit statusline",
+      refreshInterval: 5,
+    });
   });
 });

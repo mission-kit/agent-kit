@@ -30,15 +30,16 @@
 - [Agent Kit manifest](agent-kit-manifest.md) - `.cursor/agent-kit.json` schema (version, packs, protected L3)
 - [Layers specification](layers-spec.md) - L0–L3 model, precedence, nomenclature
 - [Repository Boundaries](repository-boundaries.md) - three-layer cheat sheet (local / private / public), npm, sync
-- [Cursor Native Features](cursor-3-features.md) - how Mission Kit uses native IDE features
-- [Cursor-native audit](cursor-native-audit.md) - hooks.json, plugin, rule modes, VS Code/Windsurf gaps
+- [Grok Build Native Features](cursor-3-features.md) - how Mission Kit uses native IDE features
+- [Native audit (Grok Build desktop app)](cursor-native-audit.md) - hooks.json, plugin, rule modes, VS Code/Windsurf gaps
 
 ## Development
 
 - [Development](DEVELOPMENT.md) - factory topology, local CLI, maintainer workflows (root README stays consumer storefront)
 - [Creating Skills](creating-skills.md) - skill format, placement, registry
 - [Creating Agent Personas](creating-personas.md) - persona pack format, placement, contribute checklist
-- [Marketplace catalog](marketplace.md) - versioning, CLI add, Cursor plugin, quality gate
+- [Marketplace catalog](marketplace.md) - versioning, CLI add, Grok Build plugin, quality gate
+- [Remote MCP server deploy](mcp-deploy.md) - tag jobs, variables by name, release check, rollback
 
 ## Community
 

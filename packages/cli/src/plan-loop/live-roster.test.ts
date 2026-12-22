@@ -141,6 +141,30 @@ describe("classifyProcess", () => {
     });
   });
 
+  it("labels a launched chat by its --name and reads the plan from a /run-plan launch", () => {
+    expect(
+      classifyProcess([CLAUDE, "--name", "my-plan", "--remote-control", "my-plan", "/run-plan"]),
+    ).toMatchObject({ kind: "interactive", role: "claude chat my-plan", plan: "my-plan.plan.md" });
+    expect(
+      classifyProcess([
+        CLAUDE,
+        "--name",
+        "run-plan-all-repo",
+        "--remote-control",
+        "run-plan-all-repo",
+        "/run-plan-all",
+      ]),
+    ).toMatchObject({ role: "claude chat run-plan-all-repo", plan: null });
+    expect(classifyProcess([CLAUDE, "-n", "notes"])).toMatchObject({
+      role: "claude chat notes",
+      plan: null,
+    });
+    expect(classifyProcess([CLAUDE, "-p", "--name", "x", "/run-plan"])).toMatchObject({
+      role: "claude -p",
+      plan: null,
+    });
+  });
+
   it("reads plan and to-do flags and the run slash", () => {
     expect(
       classifyProcess(["agent-kit", "run-plan", "--plan=a.plan.md", "--todo", "k1"]),

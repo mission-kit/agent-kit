@@ -239,7 +239,7 @@ function buildHandoff(
 function printV3Guidance(): void {
   logger.info("No plan in .cursor/plans/ and no ./cursor-handoff in this directory.");
   logger.info(
-    "Create a plan with todos or update .cursor/HANDOFF.md manually (/handoff command in Cursor).",
+    "Create a plan with todos or update .cursor/HANDOFF.md manually (/handoff command in Grok Build or Claude Code).",
   );
   logger.info("Resume in IDE: /resume, summaries and transcripts.");
 }

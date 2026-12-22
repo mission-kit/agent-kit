@@ -33,6 +33,8 @@ export interface BuildInstallPreviewInput {
   targets: readonly string[];
   /** Claude Code detected or `--claude`: command adapters and `.claude/settings.json` hooks are written too. */
   claudeAdapters?: boolean;
+  /** `--claude-statusline`: the kit statusLine goes into `.claude/settings.json` too. */
+  claudeStatusline?: boolean;
   /** Detected IDE before the install: `vscode` adds the VS Code files personalization writes. */
   ide?: string;
   existsImpl?: (absolutePath: string) => Promise<boolean>;
@@ -111,6 +113,9 @@ export async function buildInstallPreview(
   if (input.claudeAdapters) {
     claude.push(".claude/commands/<command>.md (one adapter per kit command)");
     claude.push(".claude/settings.json (SessionStart and PreToolUse(Bash) hooks, permission rows)");
+  }
+  if (input.claudeStatusline) {
+    claude.push(".claude/settings.json statusLine (unless a settings level already sets one)");
   }
 
   const cursorAreas = [...areas]

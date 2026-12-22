@@ -59,6 +59,7 @@ export const CLI_HELP_GROUPS: HelpGroup[] = [
       "run",
       "run-plan",
       "run-plan-all",
+      "launch",
       "queue",
       "claim",
       "worktree",
@@ -71,7 +72,7 @@ export const CLI_HELP_GROUPS: HelpGroup[] = [
   {
     id: "dashboard",
     title: "DASHBOARD",
-    commands: ["dashboard-broadcast", "monitors", "sessions", "outcome-ledger"],
+    commands: ["dashboard-broadcast", "monitors", "sessions", "outcome-ledger", "statusline"],
   },
   {
     id: "integrity",
@@ -171,7 +172,10 @@ export async function renderGroupedRootHelp<T extends ArgsDef = ArgsDef>(
   }
 
   const tipMark = shouldUseVisualMotion() ? SPACE_MARKS.star : SPACE_MARKS.tick;
-  const tip = tipAt([...version].reduce((n, c) => n + c.charCodeAt(0), 0));
+  const tip = tipAt(
+    [...version].reduce((n, c) => n + c.charCodeAt(0), 0),
+    (sub) => cliCommand(sub, invocation),
+  );
   lines.push(
     g(
       `Use \`${cliCommand("<command> --help", invocation)}\` for more information about a command.`,

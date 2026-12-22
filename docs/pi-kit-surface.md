@@ -18,6 +18,7 @@ The CLI npm package is also a pi package. It ships one extension, `pi/agent-kit.
 | Skills | the kit skill directories (core, domain, community) | Read in place. Core skills set `disable-model-invocation: true`, so they appear as `/skill:<name>` and not in the model's skill list. |
 | Session context | `agent-kit hook session-start --format pi` | Added to the system prompt as a named `agent-kit` section, which pi sends with every turn. It is kept smaller than the Claude Code and Cursor context: the HANDOFF excerpt is capped at 6 KB (12 KB there), the Backlog and Parked plan lists in it are left to the Pending plans index, and the index names the active plan and 12 other open plans, then counts the rest (`agent-kit plan-index` lists them all). |
 | Command arguments | the text after a kit slash command | pi drops arguments a template does not reference. The extension passes them to the model as an `ARGUMENTS: ...` message right after the command. |
+| Footer | `agent-kit statusline` | The plan in progress, its finished and total to-dos and the run state in color, in pi's footer. Refreshed at session start, after each turn and when pi goes idle. Silent on any failure (an older CLI without `statusline` shows nothing). Not shown in `pi --print`. |
 | `/agent-kit [path]` | the given folder (default: pi's working folder) | Re-points the bridge. pi has no `/cd`, and a `cd` in its bash tool does not change pi's folder. Run `/reload` afterwards to load that folder's commands. |
 
 Where the kit lives comes from `agent-kit paths --json`, so the extension does not name the kit's folders. The extension runs only the `agent-kit` binary on PATH, never code from the repository.
@@ -41,6 +42,19 @@ agent-kit pi remove             # pi remove npm:@dadado/agent-kit-cli
 - If a standalone `~/.pi/agent/extensions/agent-kit.ts` exists (an older hand-made bridge), the install warns, because both would load.
 
 The extension needs an `agent-kit` CLI that has the `paths` command.
+
+## Launch a run in pi
+
+```bash
+agent-kit launch --harness pi            # pi --name <plan> -- /run-plan
+agent-kit launch --harness pi --all      # pi --name run-plan-all-<repo> -- /run-plan-all
+agent-kit launch --harness pi --dry-run  # print the pi command without starting it
+```
+
+- The session is named after the active plan (the HANDOFF `Plan` field), as with Claude Code.
+- With the extension in pi's user packages, `/run-plan` is the kit command. Without it, the first prompt points pi at `.cursor/commands/run-plan.md` and the command warns; `pi list` does not show `--local` installs, so ignore the warning if you installed it that way.
+- pi has no remote control, so the command prints one line saying so. The run state shows in the footer once the extension of a CLI release with the footer is installed (`agent-kit pi install`).
+- Neither the launcher nor the extension runs `/share`, which uploads the session to an external viewer. Run it yourself if you want a share link.
 
 ## Approvals (HITL) in pi
 

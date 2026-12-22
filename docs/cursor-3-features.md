@@ -1,6 +1,8 @@
-# Cursor Native Features - How Mission Kit Uses Them
+# Grok Build Native Features - How Mission Kit Uses Them
 
-Mission Kit helps develop without losing context and uses native Cursor features as **complement**, not replacement. Install and CLI identifiers stay Agent Kit (`agent-kit`, `@dadado/agent-kit-cli`).
+Mission Kit helps develop without losing context and uses native features of the Grok Build desktop app as **complement**, not replacement. Install and CLI identifiers stay Agent Kit (`agent-kit`, `@dadado/agent-kit-cli`).
+
+The rows below were classified against the desktop app's 3.x changelog (keep-up of 2026-09-16) and have not been re-checked against the Grok Build docs. The `grok` terminal UI reads the kit through its Claude Code files (ADR `2026-12-05_grok-build-target-via-claude-adapter.md`).
 
 ## Mission Kit position
 
@@ -16,26 +18,26 @@ File-based handoff (`.cursor/HANDOFF.md`) is the **source of truth** for continu
 | Agents Window | Multiple agents in parallel | Each agent reads HANDOFF before acting; shared state is in file. Sessions that follow the kit contracts claim the paths they edit (`agent-kit claim`), hold the HANDOFF write lock for each HANDOFF edit, and work in worktrees from `agent-kit worktree new`; `agent-kit sessions --live` shows who holds what. An agent that never calls the CLI is not stopped ([Live agents and the workspace lease](consumer-configuration.md#live-agents-and-the-workspace-lease)) |
 | `/worktree` | Isolated git worktree | For risky changes without dirtying the working tree. Kit workers use `agent-kit worktree new`, which names the worktree after the plan and to-do and never reuses one a live process holds |
 | `/best-of-n` | Compare approaches side by side | For architecture decisions |
-| Plans (Plan Mode) | Native Cursor plans in the host UI | Kit `.cursor/plans/*.plan.md` stay SoT for Gate A/B. Host Plan Mode does not replace those gates. If a native plan already exists, copy it into `.cursor/plans/` then run Gate A (ADR `2026-09-15_kit-plans-sot-over-host-plan-mode.md`). HANDOFF names the active kit plan. |
-| Projects (beta, 2026-09-10) | Cloud-hosted coordinator agent that plans and delegates to implementing subagents, keeps synced project files across cloud/local machines, and can watch a Slack channel, run on a schedule, or follow PRs | No kit integration; Cursor-native surface the operator may use directly. ADR `2026-09-12_cursor-projects-thin-adapter.md`: no structural change. HANDOFF/plans stay the continuity SoT, `BackendId` stays `cursor-agent`/`claude` only, Mission Control stays local-only/copy-only, hooks stay thin adapters. |
-| Custom modes | Pin a skill as an always-on chat mode | Cursor-native. Kit `agentPersona` stays chat chrome only. |
+| Plans (Plan Mode) | Native Grok Build plans in the host UI | Kit `.cursor/plans/*.plan.md` stay SoT for Gate A/B. Host Plan Mode does not replace those gates. If a native plan already exists, copy it into `.cursor/plans/` then run Gate A (ADR `2026-09-15_kit-plans-sot-over-host-plan-mode.md`). HANDOFF names the active kit plan. |
+| Projects (beta, 2026-09-10) | Cloud-hosted coordinator agent that plans and delegates to implementing subagents, keeps synced project files across cloud/local machines, and can watch a Slack channel, run on a schedule, or follow PRs | No kit integration; Grok Build-native surface the operator may use directly. ADR `2026-09-12_cursor-projects-thin-adapter.md`: no structural change. HANDOFF/plans stay the continuity SoT, `BackendId` stays `cursor-agent`/`claude` only, Mission Control stays local-only/copy-only, hooks stay thin adapters. |
+| Custom modes | Pin a skill as an always-on chat mode | Grok Build-native. Kit `agentPersona` stays chat chrome only. |
 | `/goal` | Long-lived native objective until complete | Does not replace kit plan to-dos, Gate A/B, or `/run-plan`. |
 | `/loop` | Recurring native check-ins | Distinct from kit `/run-plan` ticks. No kit `/loop` slash. |
 | Steering | Follow-up waits for the next tool call (Send now / double Enter) | IDE input UX. No kit hook. |
 | Origin | Origin Code Hosting / Origin Repos: Bring your GitHub repos, Pull requests, Agents in every repo, App extensions for Cursor repos. Includes start from scratch, without a repo; turn it into a real repo, whenever you want; a live preview, right in the browser; and publish your work | Not the kit git spine (`/git-staging` → staging → `/git-prod`). |
 | Self-hosted machines | My Machines, team pools, dynamic pool scheduling, run on your sandboxes, computer use on Linux and Mac | Operator infra. Cloud Agents stay the opt-in audits reviewer only. |
-| Subagents on their own machines | Isolated cloud VMs per subagent | Cursor cloud. Kit Task stays local IDE. |
-| Automations | Desktop scheduled-agent UI (Cloud Agent subscriptions: PR / Slack thread / schedule) | Cursor-cloud automation. Kit scheduling was withdrawn 2026-09-10 and returned as a generic, local lane under ADR `2026-10-08_countdown-coming-home-generic-lane.md` (Accepted): one-shot `agent-kit countdown` run by your own timer, gate exit on a pushed branch (`--land-on-gate`, shipped in 6.1.0), `agent-kit ground-control` triage (`countdown` and `ground-control` in CHANGELOG `[6.2.0]`). Still no Cursor-cloud scheduling. |
+| Subagents on their own machines | Isolated cloud VMs per subagent | Grok Build cloud. Kit Task stays local IDE. |
+| Automations | Desktop scheduled-agent UI (Cloud Agent subscriptions: PR / Slack thread / schedule) | Grok Build cloud automation. Kit scheduling was withdrawn 2026-09-10 and returned as a generic, local lane under ADR `2026-10-08_countdown-coming-home-generic-lane.md` (Accepted): one-shot `agent-kit countdown` run by your own timer, gate exit on a pushed branch (`--land-on-gate`, shipped in 6.1.0), `agent-kit ground-control` triage (`countdown` and `ground-control` in CHANGELOG `[6.2.0]`). Still no Grok Build cloud scheduling. |
 
 ## MCP, hooks and SDK
 
-**Agent gateways parallel to Cursor are not part of the Mission Kit stack** - we don't document or version config for that.
+**Agent gateways parallel to Grok Build are not part of the Mission Kit stack** - we don't document or version config for that.
 
-For extensions and automation, use what Cursor itself offers:
+For extensions and automation, use what Grok Build itself offers:
 
-- **MCP** - servers supported by Cursor (ex.: official integrations or documented in ecosystem; in IDE, prefer what comes enabled or project `mcp.json` for stable tools).
-- **Hooks** - agent events in workspace (see `create-hook` skill in your Cursor installation, if applicable).
-- **Cursor Cloud Agents / `@cursor/sdk`** - agents and flows outside the IDE. Cloud Agents and Cursor Harness improvements (subscriptions, custom modes, `/goal`, steering) stay Cursor-native. The kit uses Cloud Agents in exactly **one** place: the opt-in `externalPlanReview.backend: "cloud"` audits reviewer, driven over the Cloud Agents REST API (`https://api.cursor.com`) so the kit keeps zero runtime dependencies. See [`external-plan-review.md`](external-plan-review.md#cloud-agents-backend-backend-cloud) and ADR `2026-08-14_cursor-cloud-agents-sdk-audits-backend.md`.
+- **MCP** - servers supported by Grok Build (ex.: official integrations or documented in ecosystem; in IDE, prefer what comes enabled or project `mcp.json` for stable tools).
+- **Hooks** - agent events in workspace (see `create-hook` skill in your Grok Build installation, if applicable).
+- **Cloud Agents / `@cursor/sdk`** - agents and flows outside the IDE. Cloud Agents and harness improvements (subscriptions, custom modes, `/goal`, steering) stay Grok Build-native. The kit uses Cloud Agents in exactly **one** place: the opt-in `externalPlanReview.backend: "cloud"` audits reviewer, driven over the Cloud Agents REST API (`https://api.cursor.com`) so the kit keeps zero runtime dependencies. See [`external-plan-review.md`](external-plan-review.md#cloud-agents-backend-backend-cloud) and ADR `2026-08-14_cursor-cloud-agents-sdk-audits-backend.md`.
   - The SDK itself (`@cursor/sdk`, Node 22.13+; `cursor-sdk` for Python) is **not** a kit dependency. Scripting it directly outside the kit is supported and documented, not a gap: `Agent.prompt` (one-shot), `Agent.create` + `agent.send` (durable/stream), `Agent.resume` (re-attach by `bc-` id). Always set `local` or `cloud` explicitly.
   - `CURSOR_API_KEY` is a secret: environment or gitignored `.env` only, empty placeholder in `.env.example`, never committed or logged.
   - Kit-load (`CLAUDE.md` / `/agent-kit`), audits, and `agent-kit run-plan --backend` stay three separate surfaces. Cloud Agents are not a plan-loop tick backend.

@@ -56,6 +56,14 @@ describe("install preview", () => {
     expect(preview.claude.join("\n")).toContain("one adapter per kit command");
   });
 
+  it("names the statusLine only with --claude-statusline", async () => {
+    const base = { projectRoot: "/r", targets: TARGETS, existsImpl: async () => false };
+    const without = await buildInstallPreview({ ...base, claudeAdapters: true });
+    expect(without.claude.join("\n")).not.toContain("statusLine");
+    const withFlag = await buildInstallPreview({ ...base, claudeStatusline: true });
+    expect(withFlag.claude.join("\n")).toContain(".claude/settings.json statusLine");
+  });
+
   it("lists the VS Code files when VS Code is detected", async () => {
     const preview = await buildInstallPreview({
       projectRoot: "/r",

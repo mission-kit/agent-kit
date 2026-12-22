@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   BLUESKY_INTENT_BASE,
@@ -52,11 +52,18 @@ function templateExample() {
   };
 }
 
+/** Dirs made by room(), removed when the file ends. */
+const rooms = [];
+after(() => {
+  for (const dir of rooms) rmSync(dir, { recursive: true, force: true });
+});
+
 function room(
   thread = templateExample(),
   changelog = "## [Unreleased]\n\n## [6.22.1] - d\n\n- x\n",
 ) {
   const dir = mkdtempSync(join(tmpdir(), "release-mirror-"));
+  rooms.push(dir);
   writeFileSync(join(dir, "CHANGELOG.md"), changelog);
   const threadPath = join(dir, "thread.json");
   writeFileSync(threadPath, JSON.stringify(thread));
@@ -79,10 +86,10 @@ test("every Typefully network is a row, Mastodon is gated, Hacker News is never 
   );
 });
 
-test("only X has a standing connector authorization; the rest need the operator's yes", () => {
+test("every live network has a standing connector authorization; gated Mastodon has none", () => {
   assert.deepEqual(
     NETWORKS.filter((n) => n.connectorAuth).map((n) => n.key),
-    ["x"],
+    ["x", "bluesky", "linkedin", "substack", "threads"],
   );
 });
 
@@ -503,26 +510,36 @@ test("Threads, LinkedIn and Substack post URLs are parsed and normalized", () =>
 test("one Typefully draft is recorded on several networks, then one URL each", () => {
   const r = room();
   const all = "x,bluesky,linkedin,substack,threads";
-  const refused = releasePosts({ ...r, only: all, via: "typefully", scheduled: "776" });
-  assert.equal(refused.failed, 4);
-  assert.match(refused.lines[0], /x: scheduled via typefully draft 776/);
-  assert.match(
-    refused.lines[1],
-    /bluesky: failed: no standing authorization for a connector post on bluesky; .*--operator-yes bluesky/,
-  );
-  const sched = releasePosts({
-    ...r,
-    only: all,
-    via: "typefully",
-    scheduled: "777",
-    operatorYes: "bluesky,linkedin,substack,threads",
-  });
+  const bluesky = NETWORKS.find((n) => n.key === "bluesky");
+  const standing = bluesky.connectorAuth;
+  bluesky.connectorAuth = null;
+  try {
+    const refused = releasePosts({ ...r, only: "bluesky", via: "typefully", scheduled: "776" });
+    assert.equal(refused.failed, 1);
+    assert.match(
+      refused.lines[0],
+      /bluesky: failed: no standing authorization for a connector post on bluesky; .*--operator-yes bluesky/,
+    );
+    const once = releasePosts({
+      ...r,
+      only: "bluesky",
+      via: "typefully",
+      scheduled: "776",
+      operatorYes: "bluesky",
+    });
+    assert.equal(once.failed, 0);
+    const yes = JSON.parse(readFileSync(ledgerPath(r.repoRoot, "Mission Kit", "6.22.1"), "utf8"));
+    assert.match(yes.networks.bluesky.operatorYes, /^\d{4}-/);
+  } finally {
+    bluesky.connectorAuth = standing;
+  }
+  const sched = releasePosts({ ...r, only: all, via: "typefully", scheduled: "777" });
   assert.equal(sched.failed, 0);
   assert.equal(sched.lines.length, 5);
   for (const line of sched.lines) assert.match(line, /scheduled via typefully draft 777/);
-  const yes = JSON.parse(readFileSync(ledgerPath(r.repoRoot, "Mission Kit", "6.22.1"), "utf8"));
-  assert.equal(yes.networks.x.operatorYes, undefined);
-  assert.match(yes.networks.threads.operatorYes, /^\d{4}-/);
+  const ledger = JSON.parse(readFileSync(ledgerPath(r.repoRoot, "Mission Kit", "6.22.1"), "utf8"));
+  assert.equal(ledger.networks.x.operatorYes, undefined);
+  assert.equal(ledger.networks.threads.operatorYes, undefined);
   assert.throws(
     () => releasePosts({ ...r, only: "x", operatorYes: "threads" }),
     /goes with --scheduled/,

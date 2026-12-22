@@ -23,6 +23,13 @@ import {
   SESSION_START_HOOK_MARKER,
 } from "../generator/claude-session-start-hook.js";
 import {
+  buildKitStatusLineEntry,
+  CLAUDE_STATUSLINE_FLAG,
+  isKitStatusLine,
+  KIT_STATUSLINE_COMMAND,
+  userClaudeSettingsPath,
+} from "../generator/claude-statusline-setting.js";
+import {
   assessCliDistFreshness,
   CLI_DIST_STALE_FIX,
   describeCliDistFreshness,
@@ -281,9 +288,17 @@ export async function assessClaudeCommandAdapters(rootDir: string): Promise<stri
   const shown = missing.slice(0, 3).map((n) => `/${n}`);
   const more = missing.length > shown.length ? `, +${missing.length - shown.length} more` : "";
   return [
-    `Claude Code command adapters missing: ${missing.length} of ${sources.length} installed kit commands have no \`.claude/commands/<name>.md\` (${shown.join(", ")}${more}), so they are not recognized as slash commands. Run \`${cliCommand("update --claude")}\` to generate them (writes only \`.claude/commands/*\`).`,
+    `Claude Code command adapters missing: ${missing.length} of ${sources.length} installed kit commands have no \`.claude/commands/<name>.md\` (${shown.join(", ")}${more}), so they are not recognized as slash commands. Run \`${cliCommand("update --claude")}\` to generate them. ${UPDATE_CLAUDE_WRITES}`,
   ];
 }
+
+/**
+ * Every file `update --claude` writes, said wherever the CLI recommends the command:
+ * the adapters and the `.claude/settings.json` merge with its permission rows. A
+ * shorter claim hid the permission change (public issue #172).
+ */
+export const UPDATE_CLAUDE_WRITES =
+  "It writes `.claude/commands/*` and merges into `.claude/settings.json`: the SessionStart and PreToolUse(Bash) guard hooks, allow rows for `gh pr merge` and `glab mr merge`, and deny rows for pushes to main/master and force pushes. It prints every permission row it adds or removes.";
 
 /**
  * Merge allow rows (`gh pr merge` / `glab mr merge`, kit or hand-written) rely on the
@@ -308,6 +323,65 @@ export async function assessClaudeMergeAllowGuard(rootDir: string): Promise<stri
   return [
     `Claude merge allow rows without the guard hook: ${rows.map((r) => `\`${r}\``).join(", ")} in ${files.map((f) => `\`${f}\``).join(" / ")} skip the merge prompt, but no PreToolUse(Bash) \`agent-kit guard shell\` hook is wired, so nothing denies a merge into main/master/prod (the rows rely on guard rule \`pr-merge-protected-base\`). Run \`${cliCommand("install --claude")}\` (or add the hook back by hand if you removed it) or remove the rows.`,
   ];
+}
+
+async function readSettingsObject(file: string): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed = JSON.parse(await readFile(file, "utf8"));
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface ClaudeStatusLineHealthDeps {
+  /** User settings file (default `userClaudeSettingsPath()`). */
+  userSettingsPath?: string;
+  /** PATH lookup for `agent-kit` (default `findOnPath` without the npx cache). */
+  findAgentKit?: () => Promise<string | null>;
+}
+
+/**
+ * Advisories for a kit `statusLine` in `.claude/settings.json` (written by
+ * `--claude-statusline`): `.claude/settings.local.json` shadows it; it replaces
+ * the user-level statusLine; the entry drifted; `agent-kit` is not on PATH, so
+ * the bare command prints nothing. Silent without the kit entry. Read-only.
+ */
+export async function assessClaudeStatusLine(
+  rootDir: string,
+  deps: ClaudeStatusLineHealthDeps = {},
+): Promise<string[]> {
+  const root = path.resolve(rootDir);
+  const project = await readSettingsObject(path.join(root, CLAUDE_SETTINGS_REL));
+  if (!project || !isKitStatusLine(project.statusLine)) return [];
+  const out: string[] = [];
+  const local = await readSettingsObject(path.join(root, CLAUDE_SETTINGS_LOCAL_REL));
+  if (local?.statusLine !== undefined) {
+    out.push(
+      `Claude kit statusLine in \`${CLAUDE_SETTINGS_REL}\` is shadowed by the statusLine in \`${CLAUDE_SETTINGS_LOCAL_REL}\` (the higher level wins), so it is not shown. Remove one of them, or chain \`${KIT_STATUSLINE_COMMAND}\` from the local command.`,
+    );
+  } else {
+    const user = await readSettingsObject(deps.userSettingsPath ?? userClaudeSettingsPath());
+    if (user?.statusLine !== undefined) {
+      out.push(
+        `Claude kit statusLine in \`${CLAUDE_SETTINGS_REL}\` replaces the statusLine in your user settings for this project (project wins over user). Remove the project entry, or chain \`${KIT_STATUSLINE_COMMAND}\` from your own command.`,
+      );
+    }
+  }
+  if (JSON.stringify(project.statusLine) !== JSON.stringify(buildKitStatusLineEntry())) {
+    out.push(
+      `Claude kit statusLine in \`${CLAUDE_SETTINGS_REL}\` differs from the current entry. Run \`${cliCommand(`update ${CLAUDE_STATUSLINE_FLAG}`)}\`.`,
+    );
+  }
+  const find = deps.findAgentKit ?? (() => findOnPath("agent-kit", { env: withoutNpxCachePath() }));
+  if (!(await find().catch(() => null))) {
+    out.push(
+      `Claude kit statusLine runs \`${KIT_STATUSLINE_COMMAND}\`, but no \`agent-kit\` is on PATH, so the status line stays blank. Install the CLI: \`${NPX_CLI_PREFIX} setup-global\`.`,
+    );
+  }
+  return out;
 }
 
 /** Same order as `resolve-agent-kit.sh`; returns argv (`[bin]` or `["node", script]`) or null. */
@@ -427,6 +501,7 @@ export async function assessHooksHealth(rootDir: string): Promise<HooksHealthRep
     ...(await assessFactoryCliDist(root)),
     ...(await assessClaudeGuardProbe(root)),
     ...(await assessClaudeCommandAdapters(root)),
+    ...(await assessClaudeStatusLine(root)),
   ];
 
   if (!(await exists(hooksJsonAbs))) {

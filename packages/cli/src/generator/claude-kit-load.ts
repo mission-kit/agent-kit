@@ -1,7 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isFactoryCheckout } from "../installs/inspect.js";
-import { contentHash, loadManagedHashLedger, saveManagedHashLedger } from "../lifecycle/overlay.js";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
 import { ensureDir, fileExists } from "../utils/fs.js";
 import { CLAUDE_HITL_FALLBACK } from "./claude-command-adapters.js";
@@ -13,14 +12,12 @@ export const AGENT_KIT_COMMAND_REL = ".claude/commands/agent-kit.md";
  * Section `renderClaudeMd()` carried from 2026-08-26 until the ADR
  * 2026-08-13_claude-cli-kit-load-bootstrap.md Amend 2026-12-19 (point 4) dropped
  * it. Only this one text was ever shipped. It is the factory's own rule, so the
- * factory root `CLAUDE.md` keeps it. Do not edit: `update` matches it exactly.
+ * factory root `CLAUDE.md` keeps it. Do not edit: `update
+ * --remove-claude-commit-section` matches it exactly.
  */
 export const SHIPPED_COMMIT_SECTION = `## Commit messages
 
 Never append \`Co-Authored-By: Claude ...\` or \`Claude-Session: https://claude.ai/code/...\` (or any session-ID trailer) to commit messages, PR descriptions, or PR bodies in this repo. This overrides the harness's default git-commit template. Plain Conventional Commits messages only.`;
-
-/** Managed-hash ledger key for a section that was left in place and reported. */
-export const COMMIT_SECTION_REPORTED_KEY = `${CLAUDE_MD_REL}#commit-messages`;
 
 export interface ClaudeKitLoadArtifactResult {
   relativePath: string;
@@ -47,7 +44,7 @@ ${CLAUDE_HITL_FALLBACK} Skip or cancel means stop. Never \`/git-prod\` without a
 
 ## Non-goals
 
-Do not clone other Cursor hooks (Claude gets only the SessionStart context and PreToolUse(Bash) guard hooks); never \`/git-prod\` from a headless tick.
+Do not clone other Cursor hooks (Claude gets only the SessionStart context and PreToolUse(Bash) guard hooks; \`agent-kit launch\` and \`agent-kit statusline\` are CLI commands, not hooks); never \`/git-prod\` from a headless tick.
 `;
 }
 
@@ -139,39 +136,32 @@ export interface CommitSectionMigration {
 }
 
 /**
- * `update` only: drop the shipped section from a consumer `CLAUDE.md`. The kit
- * lists that file as protected on every install, so the exact match is what
- * authorizes the write. A changed section stays and is reported once per text.
+ * `update --remove-claude-commit-section` only: drop the shipped section from a
+ * consumer `CLAUDE.md`. Without that flag `update` never calls this, so the
+ * section stays (ADR 2026-08-13_claude-cli-kit-load-bootstrap.md, Amend
+ * 2026-12-21). The flag beats the L3 protected listing and nothing else: a
+ * changed section, a symlinked file and the kit's own repository are left as
+ * they are, with one line saying why.
  */
 export async function migrateClaudeMdCommitSection(
   rootDir: string,
 ): Promise<CommitSectionMigration> {
   const target = resolveContained(rootDir, CLAUDE_MD_REL);
   const content = await readFile(target, "utf8").catch(() => null);
-  if (content === null) return { written: [] };
-  const plan = planCommitSectionRemoval(content);
-  if (plan.status === "absent" || (await isFactoryCheckout(rootDir))) return { written: [] };
-
-  if (plan.status === "shipped" && (await isRealWriteTargetContained(rootDir, target))) {
-    await writeFile(target, plan.content, "utf8");
-    return {
-      written: [CLAUDE_MD_REL],
-      message: `${CLAUDE_MD_REL}: removed the "Commit messages" section an earlier kit version wrote. Commit trailers are your repository's choice.`,
-    };
-  }
-
-  const section = plan.status === "differs" ? plan.section : SHIPPED_COMMIT_SECTION;
-  const ledger = await loadManagedHashLedger(rootDir);
-  const hash = contentHash(section);
-  if (ledger.hashes[COMMIT_SECTION_REPORTED_KEY] === hash) return { written: [] };
-  ledger.hashes[COMMIT_SECTION_REPORTED_KEY] = hash;
-  await saveManagedHashLedger(rootDir, ledger);
-  const reason =
-    plan.status === "differs"
-      ? "differs from the text an earlier kit version wrote"
-      : "is behind a symlink";
-  return {
+  const plan = content === null ? null : planCommitSectionRemoval(content);
+  const kept = (reason: string): CommitSectionMigration => ({
     written: [],
-    message: `${CLAUDE_MD_REL}: the "Commit messages" section ${reason}, so it was left in place. The kit no longer ships it; delete it if you do not want the rule.`,
+    message: `${CLAUDE_MD_REL}: the "Commit messages" section was not removed: ${reason}.`,
+  });
+  if (plan === null || plan.status === "absent") return kept("there is no such section");
+  if (await isFactoryCheckout(rootDir)) return kept("this is the kit's own repository");
+  if (plan.status === "differs") {
+    return kept("it differs from the text an earlier kit version wrote");
+  }
+  if (!(await isRealWriteTargetContained(rootDir, target))) return kept("it is behind a symlink");
+  await writeFile(target, plan.content, "utf8");
+  return {
+    written: [CLAUDE_MD_REL],
+    message: `${CLAUDE_MD_REL}: removed the "Commit messages" section an earlier kit version wrote (--remove-claude-commit-section).`,
   };
 }

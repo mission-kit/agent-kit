@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type ApplyStats, emptyStats, mergeStats } from "../lifecycle/apply.js";
+import { cliCommand } from "../lifecycle/npx-run.js";
 import type { AgentKitManifest } from "../manifest/types.js";
 import { allPacks, allSkills } from "../registry/client.js";
 import {
@@ -22,9 +23,16 @@ import type {
   RepositoryPurpose,
 } from "../types.js";
 import { ensureDir, fileExists, writeJson } from "../utils/fs.js";
+import { logger } from "../utils/logger.js";
 import { generateClaudeCommandAdapters } from "./claude-command-adapters.js";
 import { generateClaudeKitLoadArtifacts } from "./claude-kit-load.js";
-import { writeClaudeSessionStartHook } from "./claude-session-start-hook.js";
+import {
+  formatMergeAllowFailClosed,
+  formatMergeAllowNoCli,
+  formatPermissionsChanged,
+  type MergeAllowGate,
+  writeClaudeSessionStartHook,
+} from "./claude-session-start-hook.js";
 import { generateVSCodeArtifacts } from "./vscode.js";
 
 export const PERSONALIZATION_CONTRACT_VERSION = 1 as const;
@@ -354,12 +362,16 @@ export async function applyPersonalization(input: {
    * install command sets it from detection, `--claude` or `--no-claude`.
    */
   claudeAdapters?: boolean;
+  /** Asks before the merge allow rows land while no CLI resolves for the guard hook. */
+  mergeAllowGate?: MergeAllowGate;
 }): Promise<{
   result: PersonalizationResult;
   manifest: AgentKitManifest;
   stats: ApplyStats;
   /** Skill/pack ids left out of the manifest because their install skipped symlinks. */
   notRecorded: string[];
+  /** Merge allow rows in .claude/settings.json while no CLI resolves for the guard hook. */
+  mergeAllowWithoutCli?: string[];
 }> {
   const planned = buildPersonalizationPlan(input.profile, input.report, input.registry);
   // Merged install stats: callers must fail loudly on stats.skippedSymlink
@@ -458,6 +470,7 @@ export async function applyPersonalization(input: {
 
   const claudeCommandItems: PersonalizationItem[] = [];
   let claudeSessionStartInstructions: string | undefined;
+  let mergeAllowWithoutCli: string[] | undefined;
   if (input.claudeAdapters) {
     const adapterResults = await generateClaudeCommandAdapters(input.rootDir);
     for (const artifact of adapterResults) {
@@ -482,7 +495,9 @@ export async function applyPersonalization(input: {
       if (artifact.status === "skipped-symlink") stats.skippedSymlink.push(artifact.relativePath);
     }
 
-    const hookResult = await writeClaudeSessionStartHook(input.rootDir);
+    const hookResult = await writeClaudeSessionStartHook(input.rootDir, {
+      mergeAllowGate: input.mergeAllowGate,
+    });
     protectedPaths.add(hookResult.relativePath);
     claudeCommandItems.push({
       kind: "file",
@@ -498,6 +513,18 @@ export async function applyPersonalization(input: {
       evidence: profileEvidence,
     });
     if (hookResult.status === "skipped-symlink") stats.skippedSymlink.push(hookResult.relativePath);
+    // Same block as `update --claude`: install changes permissions too, and says which (issue #172).
+    const permissionLines = formatPermissionsChanged(hookResult.permissionChanges ?? [], {
+      mergeAllowWithoutGuard: hookResult.mergeAllowWithoutGuard ?? [],
+      mergeAllowDropped: hookResult.mergeAllowDropped,
+      hookCliMissing: hookResult.hookCliMissing,
+    });
+    for (const line of permissionLines) console.log(line);
+    for (const line of formatMergeAllowFailClosed(hookResult)) logger.warn(line);
+    for (const line of formatMergeAllowNoCli(hookResult, cliCommand("update --claude"))) {
+      logger.warn(line);
+    }
+    if (hookResult.mergeAllowWithoutCli) mergeAllowWithoutCli = hookResult.mergeAllowWithoutCli;
     if (hookResult.ledgerPath) {
       protectedPaths.add(hookResult.ledgerPath);
       claudeCommandItems.push({
@@ -569,6 +596,7 @@ export async function applyPersonalization(input: {
     result,
     stats,
     notRecorded,
+    ...(mergeAllowWithoutCli ? { mergeAllowWithoutCli } : {}),
     manifest: {
       ...input.manifest,
       packs: [...packs].sort(),

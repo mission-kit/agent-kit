@@ -193,6 +193,10 @@ export interface SessionStartHookMergeResult {
   pending?: ClaudeSettingsPending;
   /** What the ledger must absorb after a successful write (grow-only union). */
   ledgerAdditions?: ClaudeLedgerAdditions;
+  /** Kit merge allow rows removed because no guard hook sits beside them (ledger-recorded only). */
+  mergeAllowDropped?: string[];
+  /** Kit merge allow rows not written because no guard hook sits beside them. */
+  mergeAllowWithheld?: string[];
 }
 
 export interface ClaudeSettingsPending {
@@ -212,6 +216,12 @@ export interface SettingsMergeOptions {
   ledger?: ClaudeSettingsLedger | null;
   /** install --claude authority: ambiguous (no-ledger) missing rows/entries are added. Default: true. */
   authorized?: boolean;
+  /**
+   * Add no kit allow row, record none in the ledger and leave present rows alone:
+   * the user declined the merge allow rows while no CLI resolves for the guard hook
+   * (MergeAllowGate). A later merge without it adds them. Default: false.
+   */
+  withholdMergeAllow?: boolean;
 }
 
 const SESSION_START_EVENT = "SessionStart";
@@ -306,23 +316,54 @@ export function mergeSessionStartHookIntoSettings(
   );
   const ctx = { ledger, authorized };
   const denyAdded = mergeKitRuleRows(root, "deny", INTERACTIVE_DENY_RULES, ctx, pending, additions);
-  const allowAdded = mergeKitRuleRows(
-    root,
-    "allow",
-    INTERACTIVE_ALLOW_RULES,
-    ctx,
-    pending,
-    additions,
-  );
+  // Fail closed (ADR 2026-08-13_claude-cli-kit-load-bootstrap.md, Amend 2026-12-21): the
+  // merge allow rows are safe only beside the guard hook, decided on the merged file.
+  const unguarded = settingsHaveGuardHook(root) ? null : withholdKitAllowRows(root, ledger);
+  const allowChanged = unguarded
+    ? unguarded.dropped.length > 0
+    : opts.withholdMergeAllow
+      ? false
+      : mergeKitRuleRows(root, "allow", INTERACTIVE_ALLOW_RULES, ctx, pending, additions);
   const finalStatus: UpsertGroupStatus =
-    (denyAdded || allowAdded) && status === "unchanged" ? "refreshed" : status;
+    (denyAdded || allowChanged) && status === "unchanged" ? "refreshed" : status;
 
   return {
     content: `${JSON.stringify(root, null, 2)}\n`,
     status: finalStatus,
     pending,
     ledgerAdditions: additions,
+    ...(unguarded?.dropped.length ? { mergeAllowDropped: unguarded.dropped } : {}),
+    ...(unguarded?.withheld.length ? { mergeAllowWithheld: unguarded.withheld } : {}),
   };
+}
+
+/**
+ * No guard hook in the merged file: write no kit allow row, record none in the ledger,
+ * and remove the present ones the stored ledger says the kit wrote. A row the ledger
+ * does not list is the operator's (or ambiguous) and stays. Returns what was removed
+ * and what the union would otherwise have added.
+ */
+function withholdKitAllowRows(
+  root: Record<string, unknown>,
+  ledger: ClaudeSettingsLedger | null,
+): { dropped: string[]; withheld: string[] } {
+  const kitWritten = new Set(ledger?.allowRowsWritten ?? []);
+  const permissions = isPlainObject(root.permissions) ? root.permissions : null;
+  const list = permissions && Array.isArray(permissions.allow) ? permissions.allow : null;
+  const withheld = INTERACTIVE_ALLOW_RULES.filter(
+    (rule) => !list?.includes(rule) && !kitWritten.has(rule),
+  );
+  if (!permissions || !list) return { dropped: [], withheld };
+  const dropped = INTERACTIVE_ALLOW_RULES.filter(
+    (rule) => list.includes(rule) && kitWritten.has(rule),
+  );
+  if (dropped.length > 0) {
+    root.permissions = {
+      ...permissions,
+      allow: list.filter((row) => !(typeof row === "string" && dropped.includes(row))),
+    };
+  }
+  return { dropped, withheld };
 }
 
 /** SessionStart status leads; a changed guard group on an otherwise unchanged file is a refresh. */
@@ -396,6 +437,27 @@ export interface WriteSessionStartHookResult {
   permissionChanges?: PermissionRowChange[];
   /** Merge allow rows in the written file with no PreToolUse(Bash) guard hook beside them. */
   mergeAllowWithoutGuard?: string[];
+  /** Kit merge allow rows this call removed: no guard hook in the file (fail closed). */
+  mergeAllowDropped?: string[];
+  /** Kit merge allow rows this call did not write: no guard hook in the file (fail closed). */
+  mergeAllowWithheld?: string[];
+  /** Set when a MergeAllowGate ran and no CLI resolves for the hooks: the guard checks nothing. */
+  hookCliMissing?: boolean;
+  /** Kit merge allow rows not written: no CLI for the guard hook and no yes from the user. */
+  mergeAllowNoCli?: string[];
+  /** Merge allow rows in the written file while no CLI resolves for the guard hook (kept or approved). */
+  mergeAllowWithoutCli?: string[];
+}
+
+/**
+ * Asks before the merge allow rows land while the guard hook cannot run (public issue
+ * #172). Consulted only when the write would add a merge allow row.
+ */
+export interface MergeAllowGate {
+  /** True when the hooks find a CLI (`hookCliResolvable`). */
+  cliResolvable: () => Promise<boolean>;
+  /** Ask the user; null when nobody can answer (non-interactive), which means no. */
+  confirm: ((rows: readonly string[]) => Promise<boolean>) | null;
 }
 
 export interface PermissionRowChange {
@@ -471,19 +533,31 @@ export function mergeAllowRowsWithoutGuard(...roots: unknown[]): string[] {
  */
 export function formatPermissionsChanged(
   changes: readonly PermissionRowChange[],
-  opts: { mergeAllowWithoutGuard: readonly string[] },
+  opts: {
+    mergeAllowWithoutGuard: readonly string[];
+    mergeAllowDropped?: readonly string[];
+    /** No CLI resolves for the guard hook: an added merge row has no working control. */
+    hookCliMissing?: boolean;
+  },
 ): string[] {
   if (changes.length === 0) return [];
   const unguarded = new Set(opts.mergeAllowWithoutGuard);
+  const cliNote =
+    "the guard hook cannot run (no `agent-kit` CLI resolves): nothing denies a merge into main";
+  const dropped = new Set(opts.mergeAllowDropped ?? []);
   const lines = [`Permissions changed in ${CLAUDE_SETTINGS_REL}:`];
   for (const c of changes) {
     const sign = c.change === "added" ? "+" : "-";
     const note =
       c.change === "removed"
-        ? "removed"
+        ? dropped.has(c.row)
+          ? "removed by the kit: no PreToolUse(Bash) guard hook in this file"
+          : "removed"
         : unguarded.has(c.row)
           ? "no guard hook in this file: nothing denies a merge into main"
-          : permissionRowControl(c.kind, c.row);
+          : opts.hookCliMissing && c.kind === "allow" && isMergeAllowRow(c.row)
+            ? cliNote
+            : permissionRowControl(c.kind, c.row);
     lines.push(`  ${sign} ${c.kind} ${c.row} -- ${note}`);
   }
   if (unguarded.size > 0) {
@@ -494,9 +568,48 @@ export function formatPermissionsChanged(
   return lines;
 }
 
+/**
+ * One line when the merge allow rows were withheld or removed for want of the guard
+ * hook (fail closed); empty otherwise. Removed rows stay out of the file once the hook
+ * is back, because the ledger records them as written (grow-only).
+ */
+export function formatMergeAllowFailClosed(result: {
+  mergeAllowDropped?: readonly string[];
+  mergeAllowWithheld?: readonly string[];
+}): string[] {
+  const dropped = result.mergeAllowDropped ?? [];
+  const withheld = result.mergeAllowWithheld ?? [];
+  if (dropped.length === 0 && withheld.length === 0) return [];
+  const what = [
+    dropped.length > 0 ? `removed ${dropped.join(", ")}` : "",
+    withheld.length > 0 ? `did not write ${withheld.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+  return [
+    `Merge allow rows: ${what} in ${CLAUDE_SETTINGS_REL}, because it has no PreToolUse(Bash) \`agent-kit guard shell\` hook (guard rule \`pr-merge-protected-base\`); without it nothing denies a merge into main/master/prod. Rows the ${CLAUDE_SETTINGS_LEDGER_REL} ledger does not record as kit-written were left in place. To allow the staging merge again, restore the guard hook and add the rows by hand.`,
+  ];
+}
+
+/**
+ * One line when the merge allow rows were held back for want of a CLI the guard hook
+ * can run; empty otherwise. Not recorded in the ledger, so the next `update --claude`
+ * with the CLI in place writes them.
+ */
+export function formatMergeAllowNoCli(
+  result: { mergeAllowNoCli?: readonly string[] },
+  updateCommand: string,
+): string[] {
+  const rows = result.mergeAllowNoCli ?? [];
+  if (rows.length === 0) return [];
+  return [
+    `Merge allow rows not written to ${CLAUDE_SETTINGS_REL}: ${rows.join(", ")}. The guard hook that denies a merge into main/master/prod calls the \`agent-kit\` CLI, and none resolves here, so the rows would have nothing behind them. Install the CLI (npm i -g @dadado/agent-kit-cli, or npm i -D @dadado/agent-kit-cli in this project), then run \`${updateCommand}\` to add them.`,
+  ];
+}
+
 export async function writeClaudeSessionStartHook(
   rootDir: string,
-  opts: { authorized?: boolean } = {},
+  opts: { authorized?: boolean; mergeAllowGate?: MergeAllowGate } = {},
 ): Promise<WriteSessionStartHookResult> {
   const authorized = opts.authorized ?? true;
   const abs = resolveContained(rootDir, CLAUDE_SETTINGS_REL);
@@ -520,7 +633,27 @@ export async function writeClaudeSessionStartHook(
     existing = null;
   }
 
-  const merged = mergeSessionStartHookIntoSettings(existing, { ledger, authorized });
+  let merged = mergeSessionStartHookIntoSettings(existing, { ledger, authorized });
+  let hookCliMissing = false;
+  let mergeAllowNoCli: string[] = [];
+  if (opts.mergeAllowGate && merged.content !== null) {
+    const gate = opts.mergeAllowGate;
+    hookCliMissing = !(await gate.cliResolvable());
+    const adding = diffPermissionRows(existing, merged.content)
+      .filter((c) => c.change === "added" && c.kind === "allow" && isMergeAllowRow(c.row))
+      .map((c) => c.row);
+    if (hookCliMissing && adding.length > 0) {
+      const yes = gate.confirm ? await gate.confirm(adding) : false;
+      if (!yes) {
+        merged = mergeSessionStartHookIntoSettings(existing, {
+          ledger,
+          authorized,
+          withholdMergeAllow: true,
+        });
+        mergeAllowNoCli = adding;
+      }
+    }
+  }
   if (merged.status === "unavailable" || merged.content === null) {
     return {
       relativePath: CLAUDE_SETTINGS_REL,
@@ -541,6 +674,14 @@ export async function writeClaudeSessionStartHook(
     permissionChanges: diffPermissionRows(existing, merged.content),
     mergeAllowWithoutGuard: mergeAllowRowsWithoutGuard(written),
   };
+  if (merged.mergeAllowDropped) result.mergeAllowDropped = merged.mergeAllowDropped;
+  if (merged.mergeAllowWithheld) result.mergeAllowWithheld = merged.mergeAllowWithheld;
+  if (hookCliMissing) {
+    result.hookCliMissing = true;
+    const live = permissionRowsOf(written, "allow").filter(isMergeAllowRow);
+    if (live.length > 0) result.mergeAllowWithoutCli = live;
+  }
+  if (mergeAllowNoCli.length > 0) result.mergeAllowNoCli = mergeAllowNoCli;
   if (
     merged.pending &&
     (merged.pending.denyRows.length ||

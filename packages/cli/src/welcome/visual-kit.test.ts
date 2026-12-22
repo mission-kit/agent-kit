@@ -142,6 +142,25 @@ describe("visual-kit catalog", () => {
     expect(spinnerFrame(0)).toBe(SPINNER_FRAMES[0]);
     expect(spinnerFrame(SPINNER_FRAMES.length)).toBe(SPINNER_FRAMES[0]);
   });
+
+  it("names CLI commands in every tip with the caller's command prefix", () => {
+    const npx = (sub: string) => (sub ? `npx missionkit@latest ${sub}` : "npx missionkit@latest");
+    for (let i = 0; i < KIT_TIPS.length; i++) {
+      const tip = tipAt(i, npx);
+      expect(tip).not.toMatch(/(^|\s)agent-kit\s/);
+      expect(tip.replaceAll("npx missionkit@latest", "agent-kit")).toBe(KIT_TIPS[i]);
+    }
+    expect(tipAt(0, npx)).toBe("Try npx missionkit@latest doctor for repository readiness.");
+    const line = renderProgressLine({
+      frameIndex: 0,
+      tipIndex: KIT_TIPS.length - 1,
+      columns: 200,
+      motion: false,
+      color: false,
+      command: npx,
+    });
+    expect(line).toContain("npx missionkit@latest --help groups");
+  });
 });
 
 describe("wrapNarrow", () => {

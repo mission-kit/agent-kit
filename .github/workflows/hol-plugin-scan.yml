@@ -17,10 +17,56 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Push to staging only: skip the scan when a pull_request run already scanned
+  # the same git tree green (merges into staging land the PR head's tree). Keyed by
+  # tree, not commit; scripts/hol-scan-skip.mjs reads the scan job of that run through
+  # the Actions API and fails open (any error, red or missing proof: the scan runs).
+  # Runs on CI_RUNNER so the lookup never waits in the CI_RUNNER_SCAN queue.
+  # Private origin only: the script is not public-synced.
+  same-tree:
+    if: >-
+      (github.repository == 'agent-kit-startup/agent-kit-dev'
+        || github.repository == 'mission-kit/agent-kit-dev')
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/staging'
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skip: ${{ steps.lookup.outputs.skip }}
+    steps:
+      - name: Job temp dir in RUNNER_TEMP
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # No sparse-checkout: this job shares the CI_RUNNER workspace with the
+          # build, and actions/checkout leaves core.sparseCheckout set for the
+          # next job (the staging build of e7200e92 found no package.json).
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Look up a green pull_request scan of this tree
+        id: lookup
+        run: node scripts/hol-scan-skip.mjs --tree "$(git rev-parse 'HEAD^{tree}')"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   scan:
-    # CI_RUNNER_SCAN sends this job alone to another self-hosted runner (the
-    # android-arm64 phone of the Mini Runner recipe). The job is not a required
-    # check, so a slow or offline phone never blocks a merge; delete the
+    needs: same-tree
+    # Runs unless the lookup proved a green scan of this tree. The lookup is skipped
+    # on every other event and a failed lookup gives no output, so both scan.
+    if: ${{ !cancelled() && needs.same-tree.outputs.skip != 'true' }}
+    # CI_RUNNER_SCAN sends this job and signature-scan to the kvm4-scan runner
+    # (labels self-hosted,linux,x64,kvm4-scan; it moved off the android-arm64
+    # phone on 2026-12-21). This job is not a required check; delete the
     # variable to fall back to CI_RUNNER.
     runs-on: ${{ fromJSON(vars.CI_RUNNER_SCAN || vars.CI_RUNNER || '"ubuntu-latest"') }}
     steps:

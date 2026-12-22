@@ -59,6 +59,8 @@ const main = defineCommand({
     run: () => import("./commands/run.js").then((m) => m.runCommand),
     "run-plan": () => import("./commands/run-plan.js").then((m) => m.runPlanCommand),
     "run-plan-all": () => import("./commands/run.js").then((m) => m.runPlanAllCommand),
+    launch: () => import("./commands/launch.js").then((m) => m.launchCommand),
+    statusline: () => import("./commands/statusline.js").then((m) => m.statuslineCommand),
     queue: () => import("./commands/queue.js").then((m) => m.queueCommand),
     claim: () => import("./commands/claim.js").then((m) => m.claimCommand),
     worktree: () => import("./commands/worktree.js").then((m) => m.worktreeCommand),

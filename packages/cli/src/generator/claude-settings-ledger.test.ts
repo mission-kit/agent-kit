@@ -42,6 +42,7 @@ describe("claude settings ledger", () => {
         { event: "PreToolUse", marker: "m1" },
         { event: "SessionStart", marker: "m2" },
       ],
+      statusLineWritten: [],
     });
     expect(await loadClaudeSettingsLedger(root)).toEqual(saved);
     expect((await readFile(file(), "utf8")).endsWith("\n")).toBe(true);
@@ -116,5 +117,28 @@ describe("claude settings ledger", () => {
     const saved = await saveClaudeSettingsLedger(root, { allowRowsWritten: ["Bash(m)"] });
     expect(saved.denyRowsWritten).toEqual(["Bash(a)"]);
     expect(saved.allowRowsWritten).toEqual(["Bash(m)"]);
+  });
+
+  it("reads a ledger written before statusLineWritten existed; a non-string entry is malformed", async () => {
+    await mkdir(path.dirname(file()), { recursive: true });
+    await writeFile(
+      file(),
+      JSON.stringify({ schemaVersion: 1, denyRowsWritten: [], hookEntriesWritten: [] }),
+    );
+    expect((await loadClaudeSettingsLedger(root))?.statusLineWritten).toEqual([]);
+    const saved = await saveClaudeSettingsLedger(root, {
+      statusLineWritten: ["agent-kit statusline"],
+    });
+    expect(saved.statusLineWritten).toEqual(["agent-kit statusline"]);
+    await writeFile(
+      file(),
+      JSON.stringify({
+        schemaVersion: 1,
+        denyRowsWritten: [],
+        hookEntriesWritten: [],
+        statusLineWritten: [1],
+      }),
+    );
+    expect(await loadClaudeSettingsLedger(root)).toBeNull();
   });
 });

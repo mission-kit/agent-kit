@@ -232,7 +232,7 @@ export const dashboardCommand = defineCommand({
           "  3. Place an agent-kit sibling: ../agent-kit/dashboard/start.mjs",
           "  4. Run directly from a kit tree: node dashboard/start.mjs",
           "",
-          "Works in Cursor, VS Code, and any Node.js terminal.",
+          "Works in Grok Build, VS Code, and any Node.js terminal.",
           "",
         ].join("\n"),
       );

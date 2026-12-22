@@ -1,3 +1,5 @@
+import type { Dirent } from "node:fs";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { defineCommand } from "citty";
 import { cliCommand } from "../lifecycle/npx-run.js";
@@ -33,6 +35,34 @@ function profileStatus(profile: RepositoryProfile | Record<string, unknown> | nu
     };
   }
   return { origin: "legacy-wizard", evidence: [], profile };
+}
+
+/**
+ * Core skills on disk: directories under `.cursor/skills/core/` holding a `SKILL.md`,
+ * and every file there (the install summary counts files). Missing tree: zeros.
+ */
+export async function countCoreSkills(rootDir: string): Promise<{ skills: number; files: number }> {
+  const core = path.join(rootDir, ".cursor", "skills", "core");
+  let entries: Dirent[];
+  try {
+    entries = await readdir(core, { recursive: true, withFileTypes: true });
+  } catch {
+    return { skills: 0, files: 0 };
+  }
+  const files = entries.filter((e) => e.isFile());
+  return { skills: files.filter((e) => e.name === "SKILL.md").length, files: files.length };
+}
+
+/**
+ * `status` skills line: core skills from disk, pack skills from the manifest. The old
+ * line counted the manifest only and read "0 listed" right after install wrote the
+ * core skills (public issue #172).
+ */
+export function formatSkillCounts(
+  core: { skills: number; files: number },
+  packSkills: readonly string[],
+): string {
+  return `${core.skills} core (${core.files} files), ${packSkills.length} pack`;
 }
 
 export const statusCommand = defineCommand({
@@ -99,7 +129,9 @@ export const statusCommand = defineCommand({
       console.log(`  installed:  ${manifest.version}`);
       console.log(`  profile:    ${manifest.profile ?? "(none)"}`);
       console.log(`  packs:      ${(manifest.packs ?? []).join(", ") || "(none)"}`);
-      console.log(`  skills:     ${(manifest.skills ?? []).length} listed`);
+      console.log(
+        `  skills:     ${formatSkillCounts(await countCoreSkills(rootDir), manifest.skills ?? [])}`,
+      );
       console.log(`  protected:  ${protectedGlobs.length} glob(s) (L3 safe on update)`);
       console.log(
         `  registry:   ${manifest.registry?.url ?? "(default)"} @ ${manifest.registry?.ref ?? "(default)"}`,

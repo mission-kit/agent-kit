@@ -34,7 +34,7 @@ describe("generateClaudeKitLoadArtifacts", () => {
   it("keeps consumer Non-goals to one line without factory references", () => {
     const claudeMd = renderClaudeMd();
     expect(claudeMd).toContain(
-      "## Non-goals\n\nDo not clone other Cursor hooks (Claude gets only the SessionStart context and PreToolUse(Bash) guard hooks); never `/git-prod` from a headless tick.\n",
+      "## Non-goals\n\nDo not clone other Cursor hooks (Claude gets only the SessionStart context and PreToolUse(Bash) guard hooks; `agent-kit launch` and `agent-kit statusline` are CLI commands, not hooks); never `/git-prod` from a headless tick.\n",
     );
     for (const rendered of [claudeMd, renderAgentKitCommand()]) {
       expect(rendered).not.toContain("A7");
@@ -153,30 +153,31 @@ describe("planCommitSectionRemoval", () => {
 describe("migrateClaudeMdCommitSection", () => {
   const read = (root: string) => readFile(path.join(root, CLAUDE_MD_REL), "utf8");
 
-  it("removes the shipped section once and then has nothing to do", async () => {
+  it("removes the shipped section once and then has nothing to remove", async () => {
     const root = await makeTempDir("ak-claude-migrate-");
     await writeFile(path.join(root, CLAUDE_MD_REL), PREVIOUS_CLAUDE_MD, "utf8");
     const first = await migrateClaudeMdCommitSection(root);
     expect(first.written).toEqual([CLAUDE_MD_REL]);
     expect(first.message).toContain("removed");
     expect(await read(root)).toBe(renderClaudeMd());
-    expect(await migrateClaudeMdCommitSection(root)).toEqual({ written: [] });
+    const second = await migrateClaudeMdCommitSection(root);
+    expect(second.written).toEqual([]);
+    expect(second.message).toContain("there is no such section");
   });
 
-  it("leaves a changed section in place and reports it once", async () => {
+  it("leaves a changed section in place and says why", async () => {
     const root = await makeTempDir("ak-claude-migrate-");
     const edited = PREVIOUS_CLAUDE_MD.replace("Never append", "Do not append");
     await writeFile(path.join(root, CLAUDE_MD_REL), edited, "utf8");
-    const first = await migrateClaudeMdCommitSection(root);
-    expect(first.written).toEqual([]);
-    expect(first.message).toContain("left in place");
-    expect(await migrateClaudeMdCommitSection(root)).toEqual({ written: [] });
+    const result = await migrateClaudeMdCommitSection(root);
+    expect(result.written).toEqual([]);
+    expect(result.message).toContain("differs from the text");
     expect(await read(root)).toBe(edited);
   });
 
   it("does nothing without a CLAUDE.md", async () => {
     const root = await makeTempDir("ak-claude-migrate-");
-    expect(await migrateClaudeMdCommitSection(root)).toEqual({ written: [] });
+    expect((await migrateClaudeMdCommitSection(root)).written).toEqual([]);
     expect(await fileExists(path.join(root, CLAUDE_MD_REL))).toBe(false);
   });
 
@@ -189,7 +190,9 @@ describe("migrateClaudeMdCommitSection", () => {
       "utf8",
     );
     await writeFile(path.join(root, CLAUDE_MD_REL), PREVIOUS_CLAUDE_MD, "utf8");
-    expect(await migrateClaudeMdCommitSection(root)).toEqual({ written: [] });
+    const result = await migrateClaudeMdCommitSection(root);
+    expect(result.written).toEqual([]);
+    expect(result.message).toContain("kit's own repository");
     expect(await read(root)).toBe(PREVIOUS_CLAUDE_MD);
   });
 
