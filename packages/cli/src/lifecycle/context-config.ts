@@ -1,8 +1,9 @@
 import path from "node:path";
 import { readJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
 /** Relative path of the project context config (prefs, stamps, persona). */
-export const CONTEXT_CONFIG_REL = path.join(".cursor", "context", "config.json");
+export const CONTEXT_CONFIG_REL = KIT_PATHS.contract.config;
 
 export function contextConfigPath(cwd: string): string {
   return path.join(cwd, CONTEXT_CONFIG_REL);

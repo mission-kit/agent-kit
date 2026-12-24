@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentKitManifest } from "../manifest/types.js";
+import { registrySourceOf } from "../registry/paths.js";
+import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
 import { type GateIssue, gateContributeContent, gateContributePath } from "./contribute-gate.js";
 import { normalizeRelPath } from "./glob.js";
 import { resolveContained } from "./paths.js";
@@ -46,8 +48,9 @@ export async function buildRegistryPathMap(
 
 function guessRegistryPath(projectRel: string): string | null {
   const p = projectRel.split(path.sep).join("/");
-  if (p.startsWith(".cursor/skills/")) {
-    const rest = p.slice(".cursor/skills/".length);
+  const kit = KIT_PATHS.kit;
+  if (p.startsWith(`${kit.skills}/`)) {
+    const rest = p.slice(kit.skills.length + 1);
     const parts = rest.split("/");
     // A skill is a directory, not a single file: companion files (checklists,
     // references/) map alongside SKILL.md rather than being dropped.
@@ -61,17 +64,8 @@ function guessRegistryPath(projectRel: string): string | null {
       return path.posix.join("registry/skills", "community", rest);
     }
   }
-  if (p.startsWith(".cursor/rules/")) {
-    return p;
-  }
-  if (p.startsWith(".cursor/commands/")) {
-    return p;
-  }
-  if (p.startsWith(".cursor/agents/")) {
-    return p;
-  }
-  if (p.startsWith(".cursor/hooks/")) {
-    return p;
+  if ([kit.rules, kit.commands, kit.agents, kit.hooks].some((dir) => p.startsWith(`${dir}/`))) {
+    return registrySourceOf(p);
   }
   if (p.startsWith("autogit/")) {
     return p;
@@ -168,8 +162,7 @@ export async function planContribute(options: {
         issues: [
           {
             code: "unmapped",
-            message:
-              "Cannot map to a registry path — pass an installed kit artifact or .cursor/{rules,commands,skills,agents,hooks}/*",
+            message: `Cannot map to a registry path — pass an installed kit artifact or ${KIT_DIR}/{rules,commands,skills,agents,hooks}/*`,
           },
         ],
       });

@@ -47,6 +47,20 @@ export type FlightLogTicket = {
   sourcePath: string;
 };
 
+export const SNAPSHOT_KIT_PATHS: Readonly<
+  Record<
+    | "config"
+    | "handoff"
+    | "plans"
+    | "agents"
+    | "commands"
+    | "skills"
+    | "memory"
+    | "memoryDecisions"
+    | "memoryErrors",
+    string
+  >
+>;
 export const FLIGHT_LOG_TICKETS_CAP: 5;
 
 export function buildFlightLogTickets(

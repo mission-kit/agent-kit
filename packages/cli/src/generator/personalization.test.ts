@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { claudeHarness } from "../harness/claude.js";
 import { buildManifest } from "../lifecycle/apply.js";
 import { loadRegistry } from "../registry/client.js";
 import { loadPackManifest, packMemberTargets } from "../registry/install.js";
@@ -259,7 +260,7 @@ describe("repository personalization", () => {
       registry,
       manifest: buildManifest({ version: "4.4.7" }),
       generatorVersion: "4.4.7",
-      claudeAdapters: true,
+      harnesses: [claudeHarness],
     });
 
     const adapterPath = path.join(root, ".claude/commands/foo.md");

@@ -39,7 +39,9 @@ async function fixture(
     // A project-local CLI the hooks resolve, so the merge allow gate (issue #172) does not
     // depend on an `agent-kit` on the test machine's PATH.
     await mkdir(path.join(root, "node_modules", ".bin"), { recursive: true });
-    await writeFile(path.join(root, "node_modules", ".bin", "agent-kit"), "#!/bin/sh\n", "utf8");
+    await writeFile(path.join(root, "node_modules", ".bin", "agent-kit"), "#!/bin/sh\n", {
+      mode: 0o755,
+    });
   }
   await writeFile(
     path.join(root, ".cursor", "agent-kit.json"),
@@ -393,6 +395,81 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
       await expect(readdir(path.join(root, ".claude"))).rejects.toThrow();
     });
 
+    const MANIFEST = ".cursor/agent-kit.json";
+    const recorded = async (root: string) =>
+      JSON.parse(await readFile(path.join(root, MANIFEST), "utf8")).harnesses;
+
+    it("records the list once and then follows it instead of detection", async () => {
+      vi.stubEnv("PATH", "");
+      const root = await kitRepo();
+      await runUpdate(root, "detect");
+      expect(await recorded(root)).toEqual([]);
+
+      await mkdir(path.join(root, ".claude"), { recursive: true });
+      await writeFile(path.join(root, ".claude/settings.local.json"), "{}\n", "utf8");
+      const info = vi.spyOn(logger, "info");
+      const out = await runUpdate(root, "detect");
+      const lines = info.mock.calls.flat().filter((line) => String(line).includes("Claude Code"));
+      expect(lines).toEqual([
+        "Claude Code detected (found .claude/settings.local.json), but it is not in the harness list: nothing was written. Use --claude to add Claude Code.",
+      ]);
+      expect(out).not.toMatch(/Claude (settings|command adapters)/);
+      expect(await readdir(path.join(root, ".claude"))).toEqual(["settings.local.json"]);
+      expect(await recorded(root)).toEqual([]);
+
+      await runUpdate(root, true);
+      expect(await recorded(root)).toEqual(["claude"]);
+      const before = await adapter(root);
+      await runUpdate(root, false);
+      expect(await recorded(root)).toEqual([]);
+      expect(await adapter(root)).toBe(before);
+    });
+
+    it("writes a recorded harness that nothing on the machine shows", async () => {
+      vi.stubEnv("PATH", "");
+      const root = await kitRepo();
+      const file = path.join(root, MANIFEST);
+      const manifest = JSON.parse(await readFile(file, "utf8"));
+      await writeFile(file, JSON.stringify({ ...manifest, harnesses: ["later", "claude"] }));
+      await runUpdate(root, "detect");
+      expect(await adapter(root)).toContain(".cursor/commands/run-plan.md");
+      expect(await recorded(root)).toEqual(["claude", "later"]);
+    });
+
+    it("--check records nothing", async () => {
+      vi.stubEnv("PATH", "");
+      const root = await kitRepo();
+      const before = await readFile(path.join(root, MANIFEST), "utf8");
+      await runUpdate(root, "detect", { check: true, registry: REPO_ROOT });
+      expect(await readFile(path.join(root, MANIFEST), "utf8")).toBe(before);
+    });
+
+    it("skipFieldOnlyManifest leaves a current repository as it is, unless a flag names the list", async () => {
+      vi.stubEnv("PATH", "");
+      const root = await kitRepo();
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const apply = (options: Parameters<typeof applyUpdateAtRoot>[1]) =>
+        applyUpdateAtRoot(root, { registry: REPO_ROOT, skipFieldOnlyManifest: true, ...options });
+      await runUpdate(root, "detect");
+      const { harnesses: _harnesses, ...old } = JSON.parse(
+        await readFile(path.join(root, MANIFEST), "utf8"),
+      );
+      const file = path.join(root, MANIFEST);
+      const body = `${JSON.stringify(old, null, 2)}\n`;
+      await writeFile(file, body, "utf8");
+      await apply({});
+      expect(await readFile(file, "utf8")).toBe(body);
+
+      // An older version is restamped anyway, so the field goes with it.
+      await writeFile(file, body.replace(KIT_VERSION, "6.0.0"), "utf8");
+      await apply({});
+      expect(await recorded(root)).toEqual([]);
+
+      await writeFile(file, body, "utf8");
+      await apply({ claude: false });
+      expect(await recorded(root)).toEqual([]);
+    });
+
     it("warns and still updates when .claude/ leaves the project", async () => {
       vi.stubEnv("PATH", "");
       const root = await kitRepo();
@@ -410,6 +487,12 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
       expect(process.exitCode).toBe(before);
       expect(await readdir(outside)).toEqual(["settings.json"]);
       expect(await readFile(path.join(outside, "settings.json"), "utf8")).toBe("{}\n");
+
+      // Once recorded it is still a warning, as it was before the list existed.
+      expect(await recorded(root)).toEqual(["claude"]);
+      await runUpdate(root, "detect");
+      expect(process.exitCode).toBe(before);
+      expect(await readdir(outside)).toEqual(["settings.json"]);
     });
   });
 

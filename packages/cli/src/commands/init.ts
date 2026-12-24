@@ -1,6 +1,7 @@
 import { intro, outro } from "@clack/prompts";
 import { defineCommand } from "citty";
 import { feedInstallsRegistry } from "../installs/index.js";
+import { refuseNextLayout } from "../lifecycle/next-layout.js";
 import { syncPathCliToRuntime } from "../lifecycle/path-cli.js";
 import { logApplyStats, SkippedSymlinkError } from "../lifecycle/report.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
@@ -45,6 +46,7 @@ export const initCommand = defineCommand({
     ...NON_INTERACTIVE_ROOT_ARGS,
   },
   async run({ args }) {
+    if (await refuseNextLayout(args.cwd)) return;
     const nonInteractive = args.yes || isNonInteractive();
     if (!nonInteractive) {
       intro(`agent-kit v${KIT_VERSION}`);

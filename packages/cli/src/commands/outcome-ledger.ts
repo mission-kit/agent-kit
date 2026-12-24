@@ -11,6 +11,7 @@ import {
   TEST_RESULTS_REL,
   testCollectorStatus,
 } from "../../../../dashboard/lib/outcome-ledger.mjs";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
 /** Human summary of the persisted ledger (the snapshot's `outcomeLedger` without flow). */
 export function renderOutcomeLedger(summary: OutcomeLedgerSummary): string {
@@ -24,7 +25,7 @@ export function renderOutcomeLedger(summary: OutcomeLedgerSummary): string {
   if (kinds.length > 0) lines.push(`  ${kinds.join(" · ")}`);
   if (!summary.tests.configured) {
     lines.push(
-      "  Tests: no stack.testCommands in .cursor/agent-kit.config.json (run `agent-kit doctor --refresh-profile` or set them)",
+      `  Tests: no stack.testCommands in ${KIT_PATHS.contract.profile} (run \`agent-kit doctor --refresh-profile\` or set them)`,
     );
   } else if (summary.tests.lastRun) {
     const r = summary.tests.lastRun;
@@ -81,7 +82,7 @@ export const outcomeLedgerCommand = defineCommand({
         const root = path.resolve(typeof args.cwd === "string" && args.cwd ? args.cwd : ".");
         if (readProfileTestCommands(root).length === 0) {
           process.stderr.write(
-            "No stack.testCommands in .cursor/agent-kit.config.json: nothing to run, nothing recorded. Run `agent-kit doctor --refresh-profile` or set them.\n",
+            `No stack.testCommands in ${KIT_PATHS.contract.profile}: nothing to run, nothing recorded. Run \`agent-kit doctor --refresh-profile\` or set them.\n`,
           );
           process.exitCode = 2;
           return;

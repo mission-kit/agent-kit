@@ -313,6 +313,25 @@ describe("runGuardShellHook --format claude (PreToolUse)", () => {
     expect(JSON.parse(out).hookSpecificOutput.permissionDecision).toBe("deny");
   });
 
+  it("answers Qwen Code the same way: a denied force push to main, silence for ls", async () => {
+    const qwen = (command: string) =>
+      runGuardShellHook("qwen", {
+        ...featureBranchDeps,
+        readStdin: async () => ({
+          hook_event_name: "PreToolUse",
+          tool_name: "run_shell_command",
+          tool_input: { command, is_background: false },
+          cwd: "/tmp/repo",
+        }),
+      });
+    const { hookSpecificOutput } = JSON.parse(await qwen("git push --force origin main"));
+    expect(hookSpecificOutput).toMatchObject({
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+    });
+    expect(await qwen("ls")).toBe("");
+  });
+
   it("allows ls with empty stdout", async () => {
     const out = await runGuardShellHook("claude", {
       ...featureBranchDeps,

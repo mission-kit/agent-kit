@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { readKitEnv } from "../utils/kit-env.js";
 import { detectFactoryCheckout, PUBLIC_INBOUND_REPO } from "./public-inbound-radar.js";
 
 const execFileAsync = promisify(execFile);
@@ -107,7 +108,7 @@ export function matchesProvenance(
 ): boolean {
   const wanted = new Set([
     REMOTE_ISSUE_LABEL,
-    ...(env.AGENT_KIT_REMOTE_ISSUE_LABELS ?? "")
+    ...(readKitEnv("REMOTE_ISSUE_LABELS", env) ?? "")
       .split(",")
       .map((l) => l.trim().toLowerCase())
       .filter(Boolean),

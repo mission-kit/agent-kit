@@ -18,6 +18,8 @@ import {
   resolveSnapshotRepoRoot,
   truncateStr,
 } from "./lib/guards.mjs";
+import { readKitEnv } from "./lib/kit-env.mjs";
+import { KIT_DIR, KIT_PATHS } from "./lib/kit-paths.mjs";
 import { projectSlugFromRoot } from "./lib/live-refresh.mjs";
 import {
   deriveFlowSignal,
@@ -61,6 +63,7 @@ import {
   parseHandoffMarkdown,
   parseMissionTimingLedger,
   parseSubagentRun,
+  SNAPSHOT_KIT_PATHS,
   SUBAGENT_TRANSCRIPT_FILE_RE,
   serializeFlightLogLedger,
   serializeMissionTimingLedger,
@@ -120,7 +123,7 @@ const SNAPSHOT_STARTED_MS = Date.now();
 // there), so the total budget must grow by the same amount the reserve did
 // or the larger timeout can never actually be used.
 const SNAPSHOT_BUDGET_MS = (() => {
-  const raw = process.env.AGENT_KIT_DASHBOARD_DATA_BUDGET_MS;
+  const raw = readKitEnv("DASHBOARD_DATA_BUDGET_MS");
   const n = raw != null && raw !== "" ? Number(raw) : 20_500;
   return Number.isFinite(n) && n > 0 ? n : 20_500;
 })();
@@ -172,46 +175,43 @@ function redactTerminalOutput(text) {
 
 const SNAPSHOT = {
   _schema: {
-    version: "1.15.0",
+    version: "1.16.0",
     description: "Mission Control dashboard data model",
     fields: {
       generatedAt: "ISO-8601 timestamp of snapshot generation",
       dashboardDataVersion: "Semantic version of the data model schema",
-      plans:
-        "Active plans from .cursor/plans/*.plan.md with frontmatter parsing; todos.items[].evidenceRefs ({prs[] {repo|null, number}, shas[], structured}) from each to-do evidence field, refs only (1.12.0)",
+      kitPaths:
+        "Repo-relative kit paths the page shows and copies: {config, handoff, plans, agents, commands, skills, memory, memoryDecisions, memoryErrors}; no trailing slash (1.16.0)",
+      plans: `Active plans from ${KIT_PATHS.contract.plans}/*.plan.md with frontmatter parsing; todos.items[].evidenceRefs ({prs[] {repo|null, number}, shas[], structured}) from each to-do evidence field, refs only (1.12.0)`,
       system:
         "System metadata: repoRoot, listen port, handoff state, allowlisted config summary, package info, version, name, contextPacks, detachedAuditSessions ({count, oldestAgeSeconds}|null; host-wide detached agent-kit-audit-* PTYs)",
-      agents: "Agent definitions from .cursor/agents/*.md",
-      commands: "Slash commands from .cursor/commands/*.md",
+      agents: `Agent definitions from ${KIT_PATHS.kit.agents}/*.md`,
+      commands: `Slash commands from ${KIT_PATHS.kit.commands}/*.md`,
       memory:
         "Memory records: error count, decision count, recent decisions, recent parsed errors, error-o-meter stats, decisionIndex[] ({id, path, title, date, status: proposed|accepted|deprecated|superseded|unknown, statusText, tags[], amends[], modifiedAt}, newest file first, capped at 600; bodies never ship) (1.10.0)",
-      rules:
-        "Rules from .cursor/rules/*.mdc|*.md: {id, file, path, description, alwaysApply, globs[], kitManaged, modifiedAt}, sorted by id, capped at 200; bodies never ship (1.10.0)",
+      rules: `Rules from ${KIT_PATHS.kit.rules}/*.mdc|*.md: {id, file, path, description, alwaysApply, globs[], kitManaged, modifiedAt}, sorted by id, capped at 200; bodies never ship (1.10.0)`,
       git: "Git repository state: branch, dirty status, commit, ahead/behind, bounded files[], promotion flow vs staging/main, graph lines, staging hygiene",
       devops:
         "Best-effort DevOps signal: pipeline ({available, runs[], reason?} recent gh run list rows; reason is 'budget' when the shared snapshot budget ran out before gh was attempted, or 'call-failed' when gh was attempted and missing/unauthenticated/timed out/errored; reason is only present when available is false; fetchedAt is the ISO time gh was last attempted, reused from serve.mjs for up to 60s) and deploy ({tags[], changelog} v* git tags + latest CHANGELOG release entry as a 'what shipped recently' proxy, not a live infra poll)",
       terminals:
         "Active Cursor terminal sessions with metadata, output line count, and capped lastOutput",
-      runLogs:
-        "Newest headless agent-kit run / tick logs from <state root>/loop-logs (AGENT_KIT_STATE_ROOT: .cursor by default, or .agent-kit; no ~/.cursor dependency): format, session id, capped last agent text, result, LOOP_TICK_RESULT line, HITL gate ids and reply stamps (1.5.0)",
-      gateExit:
-        "Pending operator tickets (read-only, never fetches): {marker: absent|ok|invalid, base, tickets[] (stamp, headline, askId, labels, trigger, openedAt, url, branch, branchState unmerged|merged|none, inMarker), skipped[] (latest launcher skip records), truncated} from .cursor/context/gate-exit.json and gate-exit/<stamp> branches; same contract as agent-kit ground-control status (1.6.0)",
+      runLogs: `Newest headless agent-kit run / tick logs from <state root>/loop-logs (AGENT_KIT_STATE_ROOT: ${KIT_DIR} by default, or .agent-kit; no ~/.cursor dependency): format, session id, capped last agent text, result, LOOP_TICK_RESULT line, HITL gate ids and reply stamps (1.5.0)`,
+      gateExit: `Pending operator tickets (read-only, never fetches): {marker: absent|ok|invalid, base, tickets[] (stamp, headline, askId, labels, trigger, openedAt, url, branch, branchState unmerged|merged|none, inMarker), skipped[] (latest launcher skip records), truncated} from ${KIT_PATHS.local.gateExit} and gate-exit/<stamp> branches; same contract as agent-kit ground-control status (1.6.0)`,
       chats:
         "Saved agent chats of this workspace: {withheld, vendors[]} with one envelope per vendor {vendor: claude|codex|cursor, status: ok|unsupported|none, projectDir, sessions[] ({id, title, titleSource: custom|ai|first-prompt|none, modified unix ms, sizeBytes}, newest first, capped at 200), total}; same contract as agent-kit sessions --json. withheld is true (vendors empty) in broadcast mode: chat titles never leave the machine (1.7.0)",
       shipLane:
         "Release ship lane for the Git e CI/CD section (read-only, copy-only next commands): {lane: factory|consumer|null, repo, publicRepo, local {latestTag, version, mainRef, stagingAheadOfMain, mainInStaging, tagOnMain}, remote ({available, reason?, fetchedAt?, repo, tag, prs[] (number, capped title, base, head, draft, mergeable, mergeState, stackedOn, checks {state, total, failing[], pending, signatureScan}), prsTotal, originRelease, tagCi {workflow, runId, jobs[]}, tagCommit {oid, committedDate}, compare {ahead, behind, total, commits[] (oid, capped headline, parents)} from Ref.compare of main and staging, promoted {number, title, mergedAt, mergeOid} the latest merged staging -> main PR, public {release, syncPrs[]}, npm {name, version}}; one gh api graphql call + one npm registry read, run alongside gh run list and reused from serve.mjs for up to 120s; reason budget|gh-missing|gh-auth|timeout|call-failed|no-remote|provider-unsupported), compare ({source: forge|local|null, fetchedAt, ahead, behind, pending, release, merge, sync, docs, examined, total, truncated}: staging vs main from the forge, else from the unfetched local origin/* refs marked local; a release is pending only when staging holds a commit that is not a merge, not the staging sync merge-back and not docs- or memory-only (1.11.0)), rows[] ({id, label, state: green|red|pending|unknown, detail, next {text, destination}|null}) mirroring the /kit-prod Done rows; the staging -> main row shows a merged promote PR while its tag or sync is still open} (1.8.0; compare 1.11.0)",
-      outcomeLedger:
-        "Verified-outcome ledger (read-only, product-neutral; ADR 2026-10-23 colony-game-canon-outcome-ledger-art-policy): {available, reason (budget|unreadable)|null, version, path (.cursor/context/outcome-ledger.json), entries, totals {logic, compute, rare}, byKind {todo, test, ci, releaseCut, plan, review, releasePublished}, recent[] ({key, kind, resource, at, label}, newest 20), flow {plan, streak, lastClosedAt, brokenAt}|null (from mission-timing.json; a failed, gated or stopped tick breaks it), tests {configured, lastRun {at, ok, head}|null}}. Folded on every snapshot, idempotent by event key, entries never removed; never rewards lines of code, commits, diff size, tokens or time (1.9.0)",
+      outcomeLedger: `Verified-outcome ledger (read-only, product-neutral; ADR 2026-10-23 colony-game-canon-outcome-ledger-art-policy): {available, reason (budget|unreadable)|null, version, path (${KIT_PATHS.local.outcomeLedger}), entries, totals {logic, compute, rare}, byKind {todo, test, ci, releaseCut, plan, review, releasePublished}, recent[] ({key, kind, resource, at, label}, newest 20), flow {plan, streak, lastClosedAt, brokenAt}|null (from mission-timing.json; a failed, gated or stopped tick breaks it), tests {configured, lastRun {at, ok, head}|null}}. Folded on every snapshot, idempotent by event key, entries never removed; never rewards lines of code, commits, diff size, tokens or time (1.9.0)`,
       processes:
         "Running process snapshots (node, serve.mjs, git operations) with elapsed time and a generated narration per process",
-      skills: "Available skills discovered in .cursor/skills/",
-      health:
-        "Aggregated health: status ok|warning|degraded|not-initialized (error only on the serve empty-checks path) and the fixed seven checks[] ({id, label, ok, severity: ok|warning|degraded|not-initialized, detail}); ok means severity === ok; not-initialized marks a fresh workspace (no plans, no HANDOFF, no memory entries); Commands, Config and Agents also read a Mission Kit Cursor or Claude Code plugin install (1.13.0); install ({generatedAt, status ok|warning, checks[] ({id: global-cli|node-manager|home-install|registry-pin, label, ok, severity: ok|warning, detail, fix|null})}|null) is the machine install health that `agent-kit doctor` last wrote to .cursor/context/install-health.json, read-only and outside checks[] and status; null when doctor has not run; broadcast keeps no paths and no fix (1.14.0); updateNotice ({generatedAt, cliVersion, npmLatest|null, cliBehind, installsBehind, oldest {kitVersion, path|null}|null, label, severity: warning, detail, fix|null}|null) is the machine update notice the sessionStart hook last wrote beside ~/.config/agent-kit/installs.json: registered repo/home installs behind the CLI and the CLI behind npm; check-only, null when current or off (CI, AGENT_KIT_NO_UPDATE_CHECK, NO_UPDATE_NOTIFIER, updateCheck.enabled false); broadcast keeps no path and no fix (1.15.0)",
+      skills: `Available skills discovered in ${KIT_PATHS.kit.skills}/`,
+      health: `Aggregated health: status ok|warning|degraded|not-initialized (error only on the serve empty-checks path) and the fixed seven checks[] ({id, label, ok, severity: ok|warning|degraded|not-initialized, detail}); ok means severity === ok; not-initialized marks a fresh workspace (no plans, no HANDOFF, no memory entries); Commands, Config and Agents also read a Mission Kit Cursor or Claude Code plugin install (1.13.0); install ({generatedAt, status ok|warning, checks[] ({id: global-cli|node-manager|home-install|registry-pin, label, ok, severity: ok|warning, detail, fix|null})}|null) is the machine install health that \`agent-kit doctor\` last wrote to ${KIT_PATHS.local.installHealth}, read-only and outside checks[] and status; null when doctor has not run; broadcast keeps no paths and no fix (1.14.0); updateNotice ({generatedAt, cliVersion, npmLatest|null, cliBehind, installsBehind, oldest {kitVersion, path|null}|null, label, severity: warning, detail, fix|null}|null) is the machine update notice the sessionStart hook last wrote beside ~/.config/agent-kit/installs.json: registered repo/home installs behind the CLI and the CLI behind npm; check-only, null when current or off (CI, AGENT_KIT_NO_UPDATE_CHECK, NO_UPDATE_NOTIFIER, updateCheck.enabled false); broadcast keeps no path and no fix (1.15.0)`,
       missionControl: "Normalized now/activity/attention/plans view model (source-backed; bounded)",
     },
   },
   generatedAt: new Date().toISOString(),
-  dashboardDataVersion: "1.15.0",
+  dashboardDataVersion: "1.16.0",
+  kitPaths: SNAPSHOT_KIT_PATHS,
   plans: [],
   system: {
     repoRoot: ROOT,
@@ -234,7 +234,7 @@ const SNAPSHOT = {
 };
 
 // 1. Plans
-const plansDir = join(ROOT, ".cursor", "plans");
+const plansDir = join(ROOT, KIT_PATHS.contract.plans);
 if (existsSync(plansDir)) {
   const files = readdirSync(plansDir).filter((f) => f.endsWith(".plan.md"));
   for (const file of files) {
@@ -273,7 +273,7 @@ if (existsSync(plansDir)) {
     SNAPSHOT.plans.push({
       id: name,
       file,
-      path: `.cursor/plans/${file}`,
+      path: `${KIT_PATHS.contract.plans}/${file}`,
       overview,
       agent,
       progress,
@@ -292,13 +292,13 @@ if (existsSync(plansDir)) {
 // 1b. Archived plans: only basenames are collected. A plan file present under
 // .cursor/plans/archive/ resolves as the terminal `archived` lifecycle, so
 // archiving a plan never promotes its review back into blocking attention.
-const plansArchiveDir = join(plansDir, "archive");
+const plansArchiveDir = join(ROOT, KIT_PATHS.contract.plansArchive);
 const archivedPlanFiles = existsSync(plansArchiveDir)
   ? readdirSync(plansArchiveDir).filter((f) => f.endsWith(".plan.md"))
   : [];
 
 // 2. HANDOFF (rich parse for Mission Control now/attention)
-const handoffPath = join(ROOT, ".cursor", "HANDOFF.md");
+const handoffPath = join(ROOT, KIT_PATHS.contract.handoff);
 if (existsSync(handoffPath)) {
   const content = readFileSync(handoffPath, "utf-8");
   const handoff = parseHandoffMarkdown(content);
@@ -306,7 +306,7 @@ if (existsSync(handoffPath)) {
 }
 
 // 3. Agents
-const agentsDir = join(ROOT, ".cursor", "agents");
+const agentsDir = join(ROOT, KIT_PATHS.kit.agents);
 if (existsSync(agentsDir)) {
   const files = readdirSync(agentsDir).filter((f) => f.endsWith(".md"));
   for (const file of files) {
@@ -316,19 +316,19 @@ if (existsSync(agentsDir)) {
     SNAPSHOT.agents.push({
       id: name,
       file,
-      path: `.cursor/agents/${file}`,
+      path: `${KIT_PATHS.kit.agents}/${file}`,
       description: descMatch ? descMatch[1].trim().slice(0, 120) : "",
     });
   }
 }
 
 // 4. Commands
-const commandsDir = join(ROOT, ".cursor", "commands");
+const commandsDir = join(ROOT, KIT_PATHS.kit.commands);
 if (existsSync(commandsDir)) {
   const files = readdirSync(commandsDir).filter((f) => f.endsWith(".md"));
   for (const file of files) {
     const name = file.replace(/\.md$/, "");
-    SNAPSHOT.commands.push({ id: name, file, path: `.cursor/commands/${file}` });
+    SNAPSHOT.commands.push({ id: name, file, path: `${KIT_PATHS.kit.commands}/${file}` });
   }
 }
 
@@ -353,7 +353,7 @@ if (existsSync(registryFile)) {
         typeof entry?.path === "string" &&
         entry.path.startsWith("registry/skills/")
       ) {
-        kitSkillDirs.add(entry.path.replace(/^registry\/skills\//, ".cursor/skills/"));
+        kitSkillDirs.add(entry.path.replace(/^registry\/skills\//, `${KIT_PATHS.kit.skills}/`));
       }
       if (entry?.kind === "agent" && typeof entry?.path === "string") {
         kitAgentPaths.add(entry.path);
@@ -377,8 +377,8 @@ if (existsSync(registryFile)) {
 // they're skipped). Only engages when the registry is absent or yielded no commands,
 // so factory behavior (registry present + populated) is unchanged.
 if (!registryHadCommands) {
-  const managedHashesFile = join(ROOT, ".cursor", "agent-kit.managed-hashes.json");
-  const agentKitConfigFile = join(ROOT, ".cursor", "agent-kit.json");
+  const managedHashesFile = join(ROOT, KIT_PATHS.contract.managedHashes);
+  const agentKitConfigFile = join(ROOT, KIT_PATHS.contract.manifest);
   const fallbackPaths = new Set();
   if (existsSync(managedHashesFile)) {
     try {
@@ -405,13 +405,13 @@ if (!registryHadCommands) {
     }
   }
   for (const path of fallbackPaths) {
-    if (path.startsWith(".cursor/commands/")) {
+    if (path.startsWith(`${KIT_PATHS.kit.commands}/`)) {
       kitCommandPaths.add(path);
-    } else if (path.startsWith(".cursor/agents/")) {
+    } else if (path.startsWith(`${KIT_PATHS.kit.agents}/`)) {
       kitAgentPaths.add(path);
-    } else if (path.startsWith(".cursor/rules/")) {
+    } else if (path.startsWith(`${KIT_PATHS.kit.rules}/`)) {
       kitRulePaths.add(path);
-    } else if (path.startsWith(".cursor/skills/") && path.endsWith("/SKILL.md")) {
+    } else if (path.startsWith(`${KIT_PATHS.kit.skills}/`) && path.endsWith("/SKILL.md")) {
       kitSkillDirs.add(path.slice(0, -"/SKILL.md".length));
     }
   }
@@ -427,15 +427,15 @@ for (const a of SNAPSHOT.agents) {
 SNAPSHOT.rules = collectRules(ROOT, { kitPaths: kitRulePaths });
 
 // 5. Memory
-const memoryErrorsDir = join(ROOT, ".cursor", "memory", "errors");
-const memoryDecisionsDir = join(ROOT, ".cursor", "memory", "decisions");
+const memoryErrorsDir = join(ROOT, KIT_PATHS.contract.memoryErrors);
+const memoryDecisionsDir = join(ROOT, KIT_PATHS.contract.memoryDecisions);
 const MAX_MEMORY_RECENT_ERRORS = 12; // cap parsed entries shipped per snapshot
 const MAX_MEMORY_ERROR_BYTES = 64 * 1024; // skip oversized entries, degrade quietly
 
 /** Parse one `.cursor/memory/errors/*.md` entry into the KPI-friendly shape. */
 function parseMemoryErrorFile(dir, file) {
   const id = file.replace(/\.md$/, "");
-  const path = `.cursor/memory/errors/${file}`;
+  const path = `${KIT_PATHS.contract.memoryErrors}/${file}`;
   const full = join(dir, file);
   let modifiedAt = null;
   try {
@@ -544,7 +544,7 @@ if (existsSync(memoryDecisionsDir)) {
     .reverse()
     .map((f) => ({
       id: f.replace(/\.md$/, ""),
-      path: `.cursor/memory/decisions/${f}`,
+      path: `${KIT_PATHS.contract.memoryDecisions}/${f}`,
     }));
   // Decision index (1.10.0): title, date, Status and tags of every record, for a host's
   // Decisions/ADR browser; the host opens the file by its path.
@@ -630,8 +630,14 @@ try {
 
   // Staging hygiene: untracked plan-monitor WIP (add-by-name only, never a
   // broad git add of .cursor/memory/; ADR 2026-07-29 staging hygiene R14/R15).
+  const monitorPrefix = `${KIT_PATHS.contract.memory}/plan-monitor-`;
   const monitorWip = parsed.files
-    .filter((f) => f.untracked && /^\.cursor\/memory\/plan-monitor-.+\.md$/.test(f.path))
+    .filter(
+      (f) =>
+        f.untracked &&
+        f.path.startsWith(monitorPrefix) &&
+        /^.+\.md$/.test(f.path.slice(monitorPrefix.length)),
+    )
     .map((f) => f.path);
 
   SNAPSHOT.git = {
@@ -666,7 +672,7 @@ function collectPipelineRuns() {
   // serve.mjs hands back the last attempted result; reuse it while fresh so a
   // snapshot every few seconds does not re-run the network call. Checked
   // before the budget guard so a fresh cache never reads as "budget".
-  const cached = readCachedPipeline(process.env[PIPELINE_CACHE_ENV], Date.now());
+  const cached = readCachedPipeline(readKitEnv(PIPELINE_CACHE_ENV), Date.now());
   if (cached) return cached;
   if (!withinSnapshotBudget(GH_RUN_LIST_TIMEOUT_MS + 400)) {
     // `gh` was never even attempted this snapshot — the shared budget ran out
@@ -1028,7 +1034,7 @@ function startShipLaneRemote(ship) {
   if (forge.provider !== "github") {
     return Promise.resolve({ available: false, reason: "provider-unsupported", repo: forge.slug });
   }
-  const cached = readCachedShipLaneRemote(process.env[SHIP_LANE_CACHE_ENV], Date.now(), {
+  const cached = readCachedShipLaneRemote(readKitEnv(SHIP_LANE_CACHE_ENV), Date.now(), {
     repo: forge.slug,
     tag: local.latestTag,
   });
@@ -1153,7 +1159,7 @@ SNAPSHOT.chats = collectChats({
 });
 
 // 8. Config
-const configPath = join(ROOT, ".cursor", "context", "config.json");
+const configPath = join(ROOT, KIT_PATHS.contract.config);
 if (existsSync(configPath)) {
   try {
     const rawConfig = JSON.parse(readFileSync(configPath, "utf-8"));
@@ -1176,14 +1182,14 @@ if (existsSync(pkgPath)) {
 }
 
 // 11. Context Packs
-const contextCurrentDir = join(ROOT, ".cursor", "context", "current");
+const contextCurrentDir = join(ROOT, KIT_PATHS.local.current);
 if (existsSync(contextCurrentDir)) {
   try {
     const contextFiles = readdirSync(contextCurrentDir).filter((f) => f.endsWith(".md"));
     SNAPSHOT.system.contextPacks = contextFiles.map((f) => ({
       id: f.replace(/\.md$/, ""),
       file: f,
-      path: `.cursor/context/current/${f}`,
+      path: `${KIT_PATHS.local.current}/${f}`,
     }));
   } catch {
     SNAPSHOT.system.contextPacks = [];
@@ -1191,7 +1197,7 @@ if (existsSync(contextCurrentDir)) {
 }
 
 // 12. Skills discovery
-const skillsDir = join(ROOT, ".cursor", "skills");
+const skillsDir = join(ROOT, KIT_PATHS.kit.skills);
 if (existsSync(skillsDir)) {
   try {
     function scanSkills(dir, category = "") {
@@ -1211,7 +1217,7 @@ if (existsSync(skillsDir)) {
             title: titleMatch ? titleMatch[1].trim() : relativeDir.split("/").pop(),
             description: descMatch ? descMatch[1].trim().slice(0, 150) : "",
             file: fullPath.replace(`${ROOT}/`, ""),
-            kitManaged: kitSkillDirs.has(`.cursor/skills/${relativeDir}`),
+            kitManaged: kitSkillDirs.has(`${KIT_PATHS.kit.skills}/${relativeDir}`),
           });
         }
       }
@@ -1487,18 +1493,30 @@ const plansCheck = workspaceFresh
         "plans",
         "Plans directory",
         "ok",
-        `${SNAPSHOT.plans.length} plan${SNAPSHOT.plans.length === 1 ? "" : "s"} under .cursor/plans/`,
+        `${SNAPSHOT.plans.length} plan${SNAPSHOT.plans.length === 1 ? "" : "s"} under ${KIT_PATHS.contract.plans}/`,
       )
-    : healthCheck("plans", "Plans directory", "warning", "No plan files under .cursor/plans/");
+    : healthCheck(
+        "plans",
+        "Plans directory",
+        "warning",
+        `No plan files under ${KIT_PATHS.contract.plans}/`,
+      );
 const handoffCheck = workspaceFresh
   ? healthCheck("handoff", "HANDOFF.md", "not-initialized", NOT_STARTED)
   : SNAPSHOT.system.handoff
-    ? healthCheck("handoff", "HANDOFF.md", "ok", ".cursor/HANDOFF.md is present and parseable")
+    ? healthCheck(
+        "handoff",
+        "HANDOFF.md",
+        "ok",
+        `${KIT_PATHS.contract.handoff} is present and parseable`,
+      )
     : healthCheck(
         "handoff",
         "HANDOFF.md",
         "warning",
-        healthHandoffExists ? ".cursor/HANDOFF.md does not parse" : "No .cursor/HANDOFF.md",
+        healthHandoffExists
+          ? `${KIT_PATHS.contract.handoff} does not parse`
+          : `No ${KIT_PATHS.contract.handoff}`,
       );
 const memoryCount = (SNAPSHOT.memory.errors || 0) + (SNAPSHOT.memory.decisions || 0);
 const memoryCheck = workspaceFresh
@@ -1515,14 +1533,14 @@ const memoryCheck = workspaceFresh
         "Memory (errors + decisions)",
         "warning",
         memoryCount > 0
-          ? "Only index files under .cursor/memory/"
-          : "No errors or decisions under .cursor/memory/",
+          ? `Only index files under ${KIT_PATHS.contract.memory}/`
+          : `No errors or decisions under ${KIT_PATHS.contract.memory}/`,
       );
 
 // Commands: workspace .cursor/commands, workspace .claude/commands, or a plugin install.
 const commandSources = [];
 if (SNAPSHOT.commands.length > 0) {
-  commandSources.push({ count: SNAPSHOT.commands.length, label: ".cursor/commands/" });
+  commandSources.push({ count: SNAPSHOT.commands.length, label: `${KIT_PATHS.kit.commands}/` });
 }
 const claudeCommandCount = healthMdFiles(join(ROOT, ".claude", "commands")).length;
 if (claudeCommandCount > 0) {
@@ -1545,12 +1563,12 @@ const commandsCheck = commandSources.length
       "commands",
       "Commands",
       "degraded",
-      "No commands in .cursor/commands/, .claude/commands/ or a Mission Kit plugin install",
+      `No commands in ${KIT_PATHS.kit.commands}/, .claude/commands/ or a Mission Kit plugin install`,
     );
 
 // Agents: optional in L0; warning names files without name + description frontmatter.
 const agentFiles = [];
-for (const rel of [".cursor/agents", ".claude/agents"]) {
+for (const rel of [KIT_PATHS.kit.agents, ".claude/agents"]) {
   for (const f of healthMdFiles(join(ROOT, rel))) {
     agentFiles.push({ full: join(ROOT, rel, f), shown: `${rel}/${f}` });
   }
@@ -1632,8 +1650,8 @@ const configCheck = !existsSync(configPath)
         : "Defaults (no config.json)",
     )
   : SNAPSHOT.system.config && !SNAPSHOT.system.config.error
-    ? healthCheck("config", "Config", "ok", ".cursor/context/config.json parses")
-    : healthCheck("config", "Config", "degraded", ".cursor/context/config.json does not parse");
+    ? healthCheck("config", "Config", "ok", `${KIT_PATHS.contract.config} parses`)
+    : healthCheck("config", "Config", "degraded", `${KIT_PATHS.contract.config} does not parse`);
 
 const checks = [
   plansCheck,
@@ -1651,7 +1669,7 @@ SNAPSHOT.health.checks = checks;
 // sibling of checks[] so the fixed seven ids and the aggregate stay unchanged.
 const INSTALL_HEALTH_IDS = new Set(["global-cli", "node-manager", "home-install", "registry-pin"]);
 function readInstallHealth() {
-  const raw = healthReadJson(join(ROOT, ".cursor", "context", "install-health.json"));
+  const raw = healthReadJson(join(ROOT, KIT_PATHS.local.installHealth));
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.checks)) return null;
   const items = raw.checks
     .filter((c) => c && typeof c === "object" && INSTALL_HEALTH_IDS.has(c.id))
@@ -1710,12 +1728,12 @@ function readUpdateNotice() {
   const env = process.env;
   if (
     envFlagOn(env.CI) ||
-    envFlagOn(env.AGENT_KIT_NO_UPDATE_CHECK) ||
+    envFlagOn(readKitEnv("NO_UPDATE_CHECK", env)) ||
     envFlagOn(env.NO_UPDATE_NOTIFIER)
   ) {
     return null;
   }
-  const cfg = healthReadJson(join(ROOT, ".cursor", "context", "config.json"));
+  const cfg = healthReadJson(join(ROOT, KIT_PATHS.contract.config));
   if (cfg && typeof cfg === "object" && cfg.updateCheck && cfg.updateCheck.enabled === false)
     return null;
   const raw = healthReadJson(updateNoticeFile(env));
@@ -1871,7 +1889,7 @@ const reviewOutcomes = [];
 let reviewOutcomesCollected = false;
 function collectExternalReports() {
   if (!withinSnapshotBudget(600)) return [];
-  const memoryDir = join(ROOT, ".cursor", "memory");
+  const memoryDir = join(ROOT, KIT_PATHS.contract.memory);
   if (!existsSync(memoryDir)) {
     reviewOutcomesCollected = true; // no reports at all: nothing open
     return [];
@@ -2022,7 +2040,7 @@ function collectSubagentRuns() {
 
 // 14. Mission Control semantic view model (now / activity / attention)
 let readinessPending = [];
-const readinessPath = join(ROOT, ".cursor", "context", "readiness.json");
+const readinessPath = join(ROOT, KIT_PATHS.local.readiness);
 if (existsSync(readinessPath)) {
   try {
     const readiness = JSON.parse(readFileSync(readinessPath, "utf-8"));
@@ -2052,7 +2070,7 @@ function collectOnboardingDeferredCheckIds() {
  * Path is gitignored like readiness.json; never carries transcript body.
  */
 function collectFieldReportDismissedIds() {
-  const dismissalsPath = join(ROOT, ".cursor", "context", "field-report-dismissals.json");
+  const dismissalsPath = join(ROOT, KIT_PATHS.local.fieldReportDismissals);
   if (!existsSync(dismissalsPath)) return [];
   try {
     const raw = JSON.parse(readFileSync(dismissalsPath, "utf-8"));
@@ -2165,7 +2183,7 @@ function persistFlightLogLedger(nextLedger) {
 
 /** Prior inventory baseline from serve.mjs (JSON); cold start → no inventory events. */
 function readPreviousInventory() {
-  const raw = process.env.AGENT_KIT_PREV_INVENTORY;
+  const raw = readKitEnv("PREV_INVENTORY");
   if (!raw || typeof raw !== "string") return null;
   try {
     const parsed = JSON.parse(raw);

@@ -7,6 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTempDir } from "../test-support/temp-dir.js";
+import { readKitEnv } from "../utils/kit-env.js";
 import {
   type AgentBackend,
   claudeBackend,
@@ -634,11 +635,19 @@ describe("run-plan driver mode end to end (fake claude, scripted client, no TTY)
     const handoffPath = path.join(root, ".cursor", "HANDOFF.md");
     const handoff = "# Handoff\n\n- **Queue status:** running (pass 3)\n";
     await writeFile(handoffPath, handoff);
+    // An inherited session under the new name: the run's own lease must win over it.
+    vi.stubEnv("MISSIONKIT_QUEUE_LEASE_SESSION", "s-outside");
+    vi.stubEnv("AGENT_KIT_QUEUE_LEASE_SESSION", undefined);
     const seen: string[] = [];
+    let session: { lease: string; child: string | undefined } | null = null;
     const client = scriptedClient(
       (gate) => JSON.stringify({ type: "hitl_reply", askId: gate.askId, reply: 1 }),
       (ev) => {
         if (ev.type === "tick_start" && ev.tick === 1) {
+          session = {
+            lease: JSON.parse(readFileSync(path.join(root, QUEUE_LEASE_RELPATH), "utf8")).session,
+            child: readKitEnv("QUEUE_LEASE_SESSION"),
+          };
           seen.push(
             (handoffSync(handoffPath).match(/^- \*\*Queue status:\*\*.*$/m) ?? [""])[0],
             String(leaseSync(path.join(root, QUEUE_LEASE_RELPATH))),
@@ -661,9 +670,57 @@ describe("run-plan driver mode end to end (fake claude, scripted client, no TTY)
       /^- \*\*Queue status:\*\* held \(by driver-fixture\.plan\.md, agent-kit run-plan session [0-9a-f-]+, .+; was running \(pass 3\)\)$/,
     );
     expect(seen[1]).toBe("true");
+    const during = session as unknown as { lease: string; child: string | undefined };
+    expect(during.child).toBe(during.lease);
+    expect(process.env.MISSIONKIT_QUEUE_LEASE_SESSION).toBe("s-outside");
+    expect(process.env.AGENT_KIT_QUEUE_LEASE_SESSION).toBeUndefined();
+    vi.unstubAllEnvs();
     expect(await readFile(handoffPath, "utf8")).toBe(handoff);
     expect(existsSync(path.join(root, QUEUE_LEASE_RELPATH))).toBe(false);
   }, 20_000);
+
+  it("names the queue cursor as the reason when it wins over the Plan field; a stopped queue does not win", async () => {
+    const { root, plan } = await fixtureWorkspace();
+    await writeFile(
+      path.join(root, ".cursor", "plans", "queued.plan.md"),
+      "---\nname: Q\ntodos:\n  - id: q1\n    content: q1\n    status: pending\n---\n",
+    );
+    const dryRun = async (status: string) => {
+      await writeFile(
+        path.join(root, ".cursor", "HANDOFF.md"),
+        [
+          "- **Plan:** `driver-fixture.plan.md`",
+          "- **Run queue:** [queued.plan.md]",
+          "- **Queue cursor:** 0 (current: queued.plan.md)",
+          `- **Queue status:** ${status}`,
+          "",
+        ].join("\n"),
+      );
+      const client = scriptedClient(() => null);
+      const code = await runPlanLoop({
+        root,
+        maxTicks: 5,
+        sleepSeconds: 0,
+        dryRun: true,
+        backend: fakeClaudeBackend(plan),
+        events: { input: client.input, write: client.write, writeErr: () => {} },
+      });
+      expect(code).toBe(0);
+      const events = client.events();
+      return {
+        plan: events.find((e) => e.type === "run_start")?.plan,
+        warnings: events.filter((e) => e.type === "log" && e.level === "warn"),
+      };
+    };
+    const running = await dryRun("running");
+    expect(running.plan).toBe("queued.plan.md");
+    expect(running.warnings).toHaveLength(1);
+    expect(String(running.warnings[0]?.message)).toContain("Queue cursor names `queued.plan.md`");
+    expect(await dryRun("stopped (operator)")).toEqual({
+      plan: "driver-fixture.plan.md",
+      warnings: [],
+    });
+  });
 
   it("completes a 3-to-do plan with one gate answered; stdout is NDJSON only", async () => {
     const { root, plan } = await fixtureWorkspace();

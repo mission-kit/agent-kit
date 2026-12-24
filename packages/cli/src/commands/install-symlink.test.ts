@@ -145,7 +145,7 @@ describe("performInstall --claude with a symlinked .claude/settings.json", () =>
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     let caught: unknown;
     try {
-      await performInstall({ cwd: consumer, registry: KIT_ROOT, claudeAdapters: true });
+      await performInstall({ cwd: consumer, registry: KIT_ROOT, harnesses: ["claude"] });
     } catch (err) {
       caught = err;
     } finally {
@@ -191,7 +191,7 @@ describe("performInstall Claude command adapter hint (#92)", () => {
     const result = await performInstall({
       cwd: consumer,
       registry: KIT_ROOT,
-      claudeAdapters: true,
+      harnesses: ["claude"],
     });
     expect(result.claudeAdapterHint).toBeUndefined();
     await expect(

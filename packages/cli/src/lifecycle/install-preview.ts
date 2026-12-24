@@ -5,6 +5,8 @@
  */
 import { access } from "node:fs/promises";
 import path from "node:path";
+import type { HarnessPlan } from "../harness/types.js";
+import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
 import type { ApplyStats } from "./apply.js";
 
 export interface InstallPreviewEntry {
@@ -23,16 +25,16 @@ export interface InstallPreview {
   cursorTotal: number;
   /** Root files and folders outside `.cursor/`. */
   root: InstallPreviewEntry[];
-  /** `.claude/` writes. */
-  claude: string[];
+  /** Writes into the folders of the coding agents, one row per folder. */
+  harnesses: HarnessPlan[];
 }
 
 export interface BuildInstallPreviewInput {
   projectRoot: string;
   /** Project-relative (posix) targets of the kit files the apply will copy. */
   targets: readonly string[];
-  /** Claude Code detected or `--claude`: command adapters and `.claude/settings.json` hooks are written too. */
-  claudeAdapters?: boolean;
+  /** What each selected harness writes (`Harness.plan`). */
+  harnesses?: readonly HarnessPlan[];
   /** `--claude-statusline`: the kit statusLine goes into `.claude/settings.json` too. */
   claudeStatusline?: boolean;
   /** Detected IDE before the install: `vscode` adds the VS Code files personalization writes. */
@@ -43,6 +45,7 @@ export interface BuildInstallPreviewInput {
 /** Files personalization and safe fixes add next to the kit files when missing (or merge into). */
 const CREATE_IF_MISSING = ["AGENTS.md", "CLAUDE.md"] as const;
 const MERGED = [".gitignore"] as const;
+const CLAUDE_DIR = ".claude/";
 const CLAUDE_KIT_LOAD = ".claude/commands/agent-kit.md";
 /** Written by the VS Code generator when missing (existing files are left alone). */
 const VSCODE_FILES = [
@@ -62,9 +65,9 @@ async function defaultExists(p: string): Promise<boolean> {
 
 /** Area of a `.cursor/...` target: its second segment (`hooks.json` counts as hooks). */
 export function cursorArea(target: string): string {
-  const rest = target.slice(".cursor/".length);
+  const rest = target.slice(KIT_DIR.length + 1);
   const first = rest.split("/")[0] ?? rest;
-  if (!rest.includes("/")) return first === "hooks.json" ? "hooks" : "other";
+  if (!rest.includes("/")) return target === KIT_PATHS.kit.hooksConfig ? "hooks" : "other";
   return first;
 }
 
@@ -79,7 +82,7 @@ export async function buildInstallPreview(
   const rootDirs = new Map<string, number>();
   const rootFiles: string[] = [];
   for (const target of unique) {
-    if (target.startsWith(".cursor/")) {
+    if (target.startsWith(`${KIT_DIR}/`)) {
       const area = cursorArea(target);
       areas.set(area, (areas.get(area) ?? 0) + 1);
     } else if (target.includes("/")) {
@@ -108,22 +111,31 @@ export async function buildInstallPreview(
     }
   }
 
-  const claude: string[] = [];
-  if (!(await has(CLAUDE_KIT_LOAD))) claude.push(`${CLAUDE_KIT_LOAD} (create)`);
-  if (input.claudeAdapters) {
-    claude.push(".claude/commands/<command>.md (one adapter per kit command)");
-    claude.push(".claude/settings.json (SessionStart and PreToolUse(Bash) hooks, permission rows)");
+  // Kit-load comes with every install, the statusLine from its own flag; both share the
+  // `.claude/` row with the Claude Code harness.
+  const rows: HarnessPlan[] = [];
+  if (!(await has(CLAUDE_KIT_LOAD))) {
+    rows.push({ where: CLAUDE_DIR, writes: [`${CLAUDE_KIT_LOAD} (create)`] });
   }
+  rows.push(...(input.harnesses ?? []));
   if (input.claudeStatusline) {
-    claude.push(".claude/settings.json statusLine (unless a settings level already sets one)");
+    rows.push({
+      where: CLAUDE_DIR,
+      writes: [".claude/settings.json statusLine (unless a settings level already sets one)"],
+    });
   }
+  const byFolder = new Map<string, string[]>();
+  for (const { where, writes } of rows) {
+    byFolder.set(where, [...(byFolder.get(where) ?? []), ...writes]);
+  }
+  const harnesses = [...byFolder].map(([where, writes]) => ({ where, writes }));
 
   const cursorAreas = [...areas]
     .filter(([, count]) => count > 0)
     .map(([area, count]) => ({ area, count }))
     .sort((a, b) => b.count - a.count || a.area.localeCompare(b.area));
   const cursorTotal = cursorAreas.reduce((n, a) => n + a.count, 0);
-  return { projectRoot: input.projectRoot, cursorAreas, cursorTotal, root, claude };
+  return { projectRoot: input.projectRoot, cursorAreas, cursorTotal, root, harnesses };
 }
 
 function rootLabel(entry: InstallPreviewEntry): string {
@@ -137,10 +149,12 @@ export function formatInstallPreview(preview: InstallPreview): string[] {
   const areas = preview.cursorAreas.map((a) => `${a.count} ${a.area}`).join(", ");
   const lines = [
     `Agent Kit will write into ${preview.projectRoot}:`,
-    `  .cursor/  ${preview.cursorTotal} kit files (${areas}), plus .cursor/agent-kit.json, project context and readiness snapshot`,
+    `  ${KIT_DIR}/  ${preview.cursorTotal} kit files (${areas}), plus ${KIT_PATHS.contract.manifest}, project context and readiness snapshot`,
   ];
   if (preview.root.length > 0) lines.push(`  root      ${preview.root.map(rootLabel).join(", ")}`);
-  if (preview.claude.length > 0) lines.push(`  .claude/  ${preview.claude.join("; ")}`);
+  for (const { where, writes } of preview.harnesses) {
+    if (writes.length > 0) lines.push(`  ${where.padEnd(8)}  ${writes.join("; ")}`);
+  }
   lines.push("  Files you changed are kept; protected paths are skipped.");
   return lines;
 }
@@ -149,7 +163,7 @@ export function formatInstallPreview(preview: InstallPreview): string[] {
 export function summarizeWrites(stats: Pick<ApplyStats, "written" | "unchanged">): string {
   const areas = new Map<string, number>();
   for (const target of stats.written) {
-    const key = target.startsWith(".cursor/") ? cursorArea(target) : `${target.split("/")[0]}`;
+    const key = target.startsWith(`${KIT_DIR}/`) ? cursorArea(target) : `${target.split("/")[0]}`;
     areas.set(key, (areas.get(key) ?? 0) + 1);
   }
   const parts = [...areas]

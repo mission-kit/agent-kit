@@ -2,6 +2,7 @@ import { defineCommand } from "citty";
 import { diffAgainstRegistry, summarizeDiff } from "../lifecycle/diff.js";
 import { REGISTRY_CLI_ARGS, resolveRegistryFromCli } from "../lifecycle/resolve-cli.js";
 import { loadAgentKitManifest } from "../manifest/index.js";
+import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { canonicalizePackIds } from "../registry/client.js";
 import { formatUnknownPack } from "../registry/pack-aliases.js";
 import { logger } from "../utils/logger.js";
@@ -26,7 +27,7 @@ export const diffCommand = defineCommand({
   async run({ args }) {
     const manifest = await loadAgentKitManifest(args.cwd, { onWarning: logger.warn });
     if (!manifest) {
-      logger.warn("No .cursor/agent-kit.json — run agent-kit install first.");
+      logger.warn(`No ${MANIFEST_RELATIVE_PATH} — run agent-kit install first.`);
       return;
     }
 

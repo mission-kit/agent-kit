@@ -1,3 +1,5 @@
+import { KIT_PATHS } from "../utils/kit-paths.js";
+
 /**
  * HANDOFF excerpt for the sessionStart hook: a line cap plus a byte budget.
  *
@@ -58,7 +60,7 @@ export function collapseIndexedPlanLists(
   const flush = () => {
     if (hidden > 0) {
       out.push(
-        `  - …[${hidden} ${hidden === 1 ? "line" : "lines"}: see Pending plans (index) below, or read .cursor/HANDOFF.md]`,
+        `  - …[${hidden} ${hidden === 1 ? "line" : "lines"}: see Pending plans (index) below, or read ${KIT_PATHS.contract.handoff}]`,
       );
     }
     hidden = 0;
@@ -306,7 +308,7 @@ function capMachineLines(
 }
 
 function droppedMarker(dropped: number): string {
-  return `…[${dropped} prose ${dropped === 1 ? "line" : "lines"} omitted by the excerpt byte cap; read .cursor/HANDOFF.md]`;
+  return `…[${dropped} prose ${dropped === 1 ? "line" : "lines"} omitted by the excerpt byte cap; read ${KIT_PATHS.contract.handoff}]`;
 }
 
 /**

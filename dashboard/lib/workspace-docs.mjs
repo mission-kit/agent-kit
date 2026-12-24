@@ -11,6 +11,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { KIT_PATHS } from "./kit-paths.mjs";
 
 export const RULES_CAP = 200;
 export const DECISION_INDEX_CAP = 600;
@@ -75,7 +76,7 @@ export function parseRuleFile(file, raw) {
   const out = {
     id,
     file,
-    path: `.cursor/rules/${file}`,
+    path: `${KIT_PATHS.kit.rules}/${file}`,
     description: "",
     alwaysApply: false,
     globs: [],
@@ -122,7 +123,7 @@ export function parseRuleFile(file, raw) {
  * @param {{ kitPaths?: Set<string> }} [opts] - repo-relative paths owned by kit updates
  */
 export function collectRules(root, opts = {}) {
-  const dir = join(root, ".cursor", "rules");
+  const dir = join(root, KIT_PATHS.kit.rules);
   if (!existsSync(dir)) return [];
   let files = [];
   try {
@@ -173,7 +174,7 @@ export function parseDecisionFile(file, raw) {
   const id = file.replace(/\.md$/, "");
   const out = {
     id,
-    path: `.cursor/memory/decisions/${file}`,
+    path: `${KIT_PATHS.contract.memoryDecisions}/${file}`,
     title: id,
     date: (id.match(/^(\d{4}-\d{2}-\d{2})/) || [])[1] || "",
     status: "unknown",
@@ -210,7 +211,7 @@ export function parseDecisionFile(file, raw) {
  * @param {string} root - repository root
  */
 export function collectDecisionIndex(root) {
-  const dir = join(root, ".cursor", "memory", "decisions");
+  const dir = join(root, KIT_PATHS.contract.memoryDecisions);
   if (!existsSync(dir)) return [];
   let files = [];
   try {

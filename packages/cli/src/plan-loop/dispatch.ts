@@ -2,7 +2,7 @@ import type { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileExists } from "../utils/fs.js";
-import { ensureLoopLogsDir, runnerStatePaths } from "../utils/kit-paths.js";
+import { ensureLoopLogsDir, KIT_PATHS, runnerStatePaths } from "../utils/kit-paths.js";
 import type {
   AgentBackend,
   BackendId,
@@ -103,7 +103,7 @@ export function rewriteRootArgvToRun(argv: string[]): string[] {
 }
 
 export function commandMarkdownPath(root: string, name: string): string {
-  return path.join(root, ".cursor", "commands", `${normalizeSlashName(name)}.md`);
+  return path.join(root, KIT_PATHS.kit.commands, `${normalizeSlashName(name)}.md`);
 }
 
 /** Heading of the `--note` block appended after the L0 body (ADR 2026-10-26 driver chat, point 4). */
@@ -179,7 +179,7 @@ export async function readCommandFile(
   if (!(await fileExists(filePath))) {
     return {
       ok: false,
-      message: `Command file not found: ${filePath}. Install or refresh Agent Kit L0 so .cursor/commands/${normalizeSlashName(name)}.md exists.`,
+      message: `Command file not found: ${filePath}. Install or refresh Agent Kit L0 so ${KIT_PATHS.kit.commands}/${normalizeSlashName(name)}.md exists.`,
     };
   }
   const body = await readFile(filePath, "utf8");

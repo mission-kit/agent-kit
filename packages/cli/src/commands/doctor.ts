@@ -1,6 +1,7 @@
 import path from "node:path";
 import { confirm, isCancel } from "@clack/prompts";
 import { defineCommand } from "citty";
+import { type RecordedHarnessesReport, reportRecordedHarnesses } from "../harness/selection.js";
 import { feedInstallsRegistry } from "../installs/index.js";
 import { assessEnvFile, type EnvFileReport } from "../invariants/env-file-guard.js";
 import {
@@ -11,12 +12,13 @@ import {
   listGitHooksInstallDrift,
 } from "../invariants/hooks-health.js";
 import {
-  CLI_NPM_PACKAGES,
   type CliNpmLatest,
   fetchLatestCliNpmVersion,
   warnIfRunningCliBehindNpm,
 } from "../lifecycle/check-updates.js";
 import { loadContextConfig } from "../lifecycle/context-config.js";
+import { findKitCliOnPath } from "../lifecycle/kit-bin.js";
+import { refuseNextLayout } from "../lifecycle/next-layout.js";
 import { cachedCliNpmLatest } from "../lifecycle/update-notice.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { loadAgentKitManifest } from "../manifest/index.js";
@@ -27,6 +29,11 @@ import {
   readBinVersion,
   resolveBinOnPath,
 } from "../readiness/env-checks.js";
+import {
+  assessForgeEmail,
+  type ForgeEmailReport,
+  forgeEmailWarningLines,
+} from "../readiness/forge-email.js";
 import {
   assessInstallHealth,
   type InstallHealthGatherOptions,
@@ -45,6 +52,7 @@ import {
 } from "../scanner/workspace-parent.js";
 import type { ReadinessReport, SafeReadinessChange } from "../types.js";
 import { readJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import { isNonInteractive } from "../utils/terminal.js";
 import { withCliProgress } from "../welcome/visual-kit.js";
@@ -53,6 +61,8 @@ export interface DoctorResult {
   report: ReadinessReport;
   safeChanges: SafeReadinessChange[];
   hooks: HooksHealthReport;
+  /** Harnesses the manifest records, against the files here. Absent without a manifest. */
+  harnesses?: RecordedHarnessesReport;
   env: EnvironmentReport;
   /** `.env` hygiene: tracked / not gitignored → error; absent with `.env.example` → hint. */
   envFile: EnvFileReport;
@@ -62,6 +72,11 @@ export interface DoctorResult {
    * written to `.cursor/context/install-health.json` for Mission Control.
    */
   install: InstallHealthReport;
+  /**
+   * Whether the GitHub account's primary e-mail is public (visibility only, never
+   * the address). Present only when the check ran.
+   */
+  forgeEmail?: ForgeEmailReport;
   /** Present only when `--refresh-profile` ran: whether the on-disk profile changed. */
   profileRefreshed?: boolean;
   /**
@@ -93,7 +108,7 @@ async function readDeferredEssentials(
   report: ReadinessReport,
 ): Promise<Array<{ checkId: string; reason: string }>> {
   const config = await readJson<OnboardingConfigShape>(
-    path.join(rootDir, ".cursor", "context", "config.json"),
+    path.join(rootDir, KIT_PATHS.contract.config),
   );
   const deferredItems = config?.onboarding?.deferredItems;
   if (!Array.isArray(deferredItems)) return [];
@@ -123,6 +138,11 @@ export interface DoctorOptions {
    * command passes the real fetcher unless CI or `updateCheck.enabled: false`.
    */
   fetchNpmLatest?: () => Promise<CliNpmLatest | null>;
+  /**
+   * GitHub account e-mail visibility lookup. Absent = not checked, for the same
+   * reason and under the same opt-outs as `fetchNpmLatest`.
+   */
+  assessForgeEmail?: () => Promise<ForgeEmailReport>;
   /** Test seams for the install checks (env, platform, home, fs readers). */
   installHealth?: Partial<
     Pick<
@@ -138,23 +158,20 @@ export interface DoctorOptions {
   >;
 }
 
-/** Global CLI on PATH under any of its binary names (`agent-kit`, then `missionkit`). */
+/** Global CLI on PATH under either of its binary names. */
 async function resolveCliBin(
   env: EnvironmentReport,
   procEnv: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
 ): Promise<{ binPath: string | null; binVersion: string | null }> {
-  // The environment pillar already resolved `agent-kit` against the real PATH.
+  // The environment pillar already resolved it against the real PATH.
   if (procEnv === process.env && env.binPath) {
     return { binPath: env.binPath, binVersion: env.binVersion };
   }
-  for (const pkg of CLI_NPM_PACKAGES) {
-    const hit = await resolveBinOnPath(pkg.bin, procEnv, platform).catch(() => null);
-    if (hit) {
-      return { binPath: hit, binVersion: await readBinVersion(hit).catch(() => null) };
-    }
-  }
-  return { binPath: null, binVersion: null };
+  const hit = await findKitCliOnPath((bin) => resolveBinOnPath(bin, procEnv, platform)).catch(
+    () => null,
+  );
+  return { binPath: hit, binVersion: hit ? await readBinVersion(hit).catch(() => null) : null };
 }
 
 async function runInstallHealth(
@@ -222,6 +239,11 @@ export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promi
   // self-heal (that's the future setup-global command), it just reports.
   const env = await assessEnvironment();
   const install = await runInstallHealth(rootDir, env, options);
+  const forgeEmail = await options.assessForgeEmail?.();
+  const manifest = await loadAgentKitManifest(rootDir).catch(() => null);
+  const harnesses = manifest
+    ? await reportRecordedHarnesses(rootDir, manifest.harnesses)
+    : undefined;
   await writeInstallHealthSnapshot(rootDir, install, options.generatedAt).catch(() => undefined);
   if (options.fixSafe) {
     const execution = await executeSafeReadinessFixes(rootDir, {
@@ -233,9 +255,11 @@ export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promi
       report: execution.after,
       safeChanges: execution.changes,
       hooks,
+      harnesses,
       env,
       envFile,
       install,
+      forgeEmail,
       deferredEssentials: await readDeferredEssentials(rootDir, execution.after),
     };
   }
@@ -255,9 +279,11 @@ export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promi
       report,
       safeChanges: [],
       hooks,
+      harnesses,
       env,
       envFile,
       install,
+      forgeEmail,
       profileRefreshed: refresh.changed,
       deferredEssentials: await readDeferredEssentials(rootDir, report),
     };
@@ -273,9 +299,11 @@ export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promi
     report,
     safeChanges: [],
     hooks,
+    harnesses,
     env,
     envFile,
     install,
+    forgeEmail,
     deferredEssentials: await readDeferredEssentials(rootDir, report),
   };
 }
@@ -336,6 +364,11 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
     }
   }
 
+  if (result.harnesses) {
+    console.log(`harnesses: ${result.harnesses.summary}`);
+    for (const line of result.harnesses.advisories) console.log(`  - ${line}`);
+  }
+
   printEnvFile(result.envFile);
 
   console.log("environment:");
@@ -344,7 +377,7 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
     : result.env.npxRun
       ? "not installed (this run is npx, from the npm cache)"
       : "MISSING";
-  console.log(`  - bin on PATH (agent-kit): ${pathLabel}`);
+  console.log(`  - bin on PATH (missionkit or agent-kit): ${pathLabel}`);
   console.log(
     `  - npm prefix writable: ${result.env.npmPrefixWritable ? "ok" : "BLOCKED"}${
       result.env.npmPrefix.prefix ? ` (${result.env.npmPrefix.prefix})` : ""
@@ -363,6 +396,8 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
   );
 
   printInstallHealth(result.install);
+
+  for (const line of forgeEmailWarningLines(result.forgeEmail)) console.log(line);
 
   // Check for ALLOW_MAIN_PUSH environment variable
   if (process.env.ALLOW_MAIN_PUSH === "1") {
@@ -455,12 +490,13 @@ export const doctorCommand = defineCommand({
     },
     "refresh-profile": {
       type: "boolean",
-      description:
-        "Reconcile .cursor/agent-kit.config.json with current scanner facts: fresh values win on shared keys, unrecognized existing keys are preserved",
+      description: `Reconcile ${KIT_PATHS.contract.profile} with current scanner facts: fresh values win on shared keys, unrecognized existing keys are preserved`,
       default: false,
     },
   },
   async run({ args }) {
+    // doctor writes its reports into the kit folder, and --fix-safe more than that.
+    if (await refuseNextLayout(args.cwd)) return;
     if (!args.json) {
       // npm latest comes from the machine notice cache (one lookup a day); no
       // config.json stamp, so a consumer repo gains no new file.
@@ -487,6 +523,7 @@ export const doctorCommand = defineCommand({
         fixSafe: args["fix-safe"],
         refreshProfile: args["refresh-profile"],
         fetchNpmLatest: npmAllowed ? () => fetchLatestCliNpmVersion() : undefined,
+        assessForgeEmail: npmAllowed ? () => assessForgeEmail() : undefined,
       });
     const result = args.json ? await run() : await withCliProgress("doctor", run);
     // Silent and fail-open; adds a row only when this folder holds a kit manifest.

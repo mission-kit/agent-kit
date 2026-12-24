@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { Harness } from "../harness/types.js";
 import { type ApplyStats, emptyStats, mergeStats } from "../lifecycle/apply.js";
-import { cliCommand } from "../lifecycle/npx-run.js";
 import type { AgentKitManifest } from "../manifest/types.js";
 import { allPacks, allSkills } from "../registry/client.js";
 import {
@@ -23,16 +23,9 @@ import type {
   RepositoryPurpose,
 } from "../types.js";
 import { ensureDir, fileExists, writeJson } from "../utils/fs.js";
-import { logger } from "../utils/logger.js";
-import { generateClaudeCommandAdapters } from "./claude-command-adapters.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { generateClaudeKitLoadArtifacts } from "./claude-kit-load.js";
-import {
-  formatMergeAllowFailClosed,
-  formatMergeAllowNoCli,
-  formatPermissionsChanged,
-  type MergeAllowGate,
-  writeClaudeSessionStartHook,
-} from "./claude-session-start-hook.js";
+import type { MergeAllowGate } from "./claude-session-start-hook.js";
 import { generateVSCodeArtifacts } from "./vscode.js";
 
 export const PERSONALIZATION_CONTRACT_VERSION = 1 as const;
@@ -60,7 +53,7 @@ export interface PersonalizationResult {
   items: PersonalizationItem[];
   protectedPaths: string[];
   /**
-   * Set only when `claudeAdapters` was requested and an existing
+   * Set only when the Claude Code harness was written and an existing
    * `.claude/settings.json` could not be parsed: never silently skipped,
    * the caller (install epilogue) must print this so the operator can add
    * the SessionStart hook by hand.
@@ -68,9 +61,9 @@ export interface PersonalizationResult {
   claudeSessionStartInstructions?: string;
 }
 
-const CONTEXT_PATH = ".cursor/project-context.md";
+const CONTEXT_PATH = KIT_PATHS.contract.projectContext;
 const AGENTS_PATH = "AGENTS.md";
-const RESULT_PATH = ".cursor/context/personalization.json";
+const RESULT_PATH = KIT_PATHS.contract.personalization;
 
 function uniqueEvidence(evidence: DetectionEvidence[]): DetectionEvidence[] {
   const seen = new Set<string>();
@@ -239,7 +232,9 @@ export function installedSkillItems(
       kind: "skill",
       id,
       status: "applied",
-      evidence: [{ source: "configuration", value: `.cursor/agent-kit.json skills[]:${id}` }],
+      evidence: [
+        { source: "configuration", value: `${KIT_PATHS.contract.manifest} skills[]:${id}` },
+      ],
     });
   }
   return rows.sort((left, right) => left.id.localeCompare(right.id));
@@ -286,7 +281,7 @@ export function renderProjectContext(
     "",
     "## Relevant skills",
     "",
-    "Installed and project-owned skills for this repository. Prefer `.cursor/agent-kit.json` `skills[]` as the install index; project-only domain skills may live under `.cursor/skills/domain/`.",
+    `Installed and project-owned skills for this repository. Prefer \`${KIT_PATHS.contract.manifest}\` \`skills[]\` as the install index; project-only domain skills may live under \`${KIT_PATHS.kit.skillsDomain}/\`.`,
     "",
     "| Skill / path | Role | Evidence |",
     "|--------------|------|----------|",
@@ -354,14 +349,10 @@ export async function applyPersonalization(input: {
   manifest: AgentKitManifest;
   generatorVersion: string;
   /**
-   * Off for Cursor-only consumers: generates both `.claude/commands/<name>.md` thin pointer
-   * adapters for every installed `.cursor/commands/*.md`, and a SessionStart
-   * hook merged into `.claude/settings.json` (ADR
-   * 2026-08-13_claude-cli-kit-load-bootstrap.md, amended 2026-08-21 and
-   * 2026-12-19). One switch for the whole Claude Code consumer surface; the
-   * install command sets it from detection, `--claude` or `--no-claude`.
+   * Harnesses to write (`harness/registry.ts`); none by default. The install command
+   * selects them from detection, `--<harness>` or `--no-<harness>`.
    */
-  claudeAdapters?: boolean;
+  harnesses?: readonly Harness[];
   /** Asks before the merge allow rows land while no CLI resolves for the guard hook. */
   mergeAllowGate?: MergeAllowGate;
 }): Promise<{
@@ -449,7 +440,7 @@ export async function applyPersonalization(input: {
     createOwnedFile(
       input.rootDir,
       AGENTS_PATH,
-      "# Repository Agent Guidance\n\nUse `.cursor/project-context.md` for verified repository facts. Preserve existing project-owned guidance and request confirmation before adding optional integrations.\n",
+      `# Repository Agent Guidance\n\nUse \`${CONTEXT_PATH}\` for verified repository facts. Preserve existing project-owned guidance and request confirmation before adding optional integrations.\n`,
       profileEvidence,
     ),
   ]);
@@ -468,76 +459,21 @@ export async function applyPersonalization(input: {
     };
   });
 
-  const claudeCommandItems: PersonalizationItem[] = [];
+  const harnessItems: PersonalizationItem[] = [];
   let claudeSessionStartInstructions: string | undefined;
   let mergeAllowWithoutCli: string[] | undefined;
-  if (input.claudeAdapters) {
-    const adapterResults = await generateClaudeCommandAdapters(input.rootDir);
-    for (const artifact of adapterResults) {
-      protectedPaths.add(artifact.relativePath);
-      claudeCommandItems.push({
-        kind: "file",
-        id: artifact.relativePath,
-        path: artifact.relativePath,
-        // Overlay statuses (applied/unchanged/refreshed/preserved-customized)
-        // fold onto the shared PersonalizationStatus union: anything written
-        // or already current reads as "applied"; a hand-edited adapter left
-        // alone reads as "skipped-customized" (same meaning as elsewhere in
-        // this file — never silently clobbered).
-        status:
-          artifact.status === "skipped-symlink"
-            ? "unavailable"
-            : artifact.status === "preserved-customized"
-              ? "skipped-customized"
-              : "applied",
-        evidence: profileEvidence,
-      });
-      if (artifact.status === "skipped-symlink") stats.skippedSymlink.push(artifact.relativePath);
-    }
-
-    const hookResult = await writeClaudeSessionStartHook(input.rootDir, {
+  for (const harness of input.harnesses ?? []) {
+    const written = await harness.write({
+      rootDir: input.rootDir,
       mergeAllowGate: input.mergeAllowGate,
     });
-    protectedPaths.add(hookResult.relativePath);
-    claudeCommandItems.push({
-      kind: "file",
-      id: hookResult.relativePath,
-      path: hookResult.relativePath,
-      // "unavailable" (existing .claude/settings.json unparseable) is a real
-      // PersonalizationStatus value already; every other hook status folds
-      // onto "applied" the same way the command-adapter statuses do above.
-      status:
-        hookResult.status === "unavailable" || hookResult.status === "skipped-symlink"
-          ? "unavailable"
-          : "applied",
-      evidence: profileEvidence,
-    });
-    if (hookResult.status === "skipped-symlink") stats.skippedSymlink.push(hookResult.relativePath);
-    // Same block as `update --claude`: install changes permissions too, and says which (issue #172).
-    const permissionLines = formatPermissionsChanged(hookResult.permissionChanges ?? [], {
-      mergeAllowWithoutGuard: hookResult.mergeAllowWithoutGuard ?? [],
-      mergeAllowDropped: hookResult.mergeAllowDropped,
-      hookCliMissing: hookResult.hookCliMissing,
-    });
-    for (const line of permissionLines) console.log(line);
-    for (const line of formatMergeAllowFailClosed(hookResult)) logger.warn(line);
-    for (const line of formatMergeAllowNoCli(hookResult, cliCommand("update --claude"))) {
-      logger.warn(line);
+    for (const file of written.files) {
+      protectedPaths.add(file.path);
+      harnessItems.push({ kind: "file", id: file.path, ...file, evidence: profileEvidence });
     }
-    if (hookResult.mergeAllowWithoutCli) mergeAllowWithoutCli = hookResult.mergeAllowWithoutCli;
-    if (hookResult.ledgerPath) {
-      protectedPaths.add(hookResult.ledgerPath);
-      claudeCommandItems.push({
-        kind: "file",
-        id: hookResult.ledgerPath,
-        path: hookResult.ledgerPath,
-        status: "applied",
-        evidence: profileEvidence,
-      });
-    }
-    if (hookResult.status === "unavailable" && hookResult.instructions) {
-      claudeSessionStartInstructions = hookResult.instructions;
-    }
+    stats.skippedSymlink.push(...written.skippedSymlink);
+    if (written.manualSteps) claudeSessionStartInstructions = written.manualSteps;
+    if (written.mergeAllowWithoutCli) mergeAllowWithoutCli = written.mergeAllowWithoutCli;
   }
 
   const ideDetection = await detectIde(input.rootDir);
@@ -586,7 +522,7 @@ export async function applyPersonalization(input: {
     contractVersion: PERSONALIZATION_CONTRACT_VERSION,
     generatorVersion: input.generatorVersion,
     repositoryFingerprint: input.report.repositoryFingerprint,
-    items: [...fileResults, ...claudeItems, ...claudeCommandItems, ...componentResults],
+    items: [...fileResults, ...claudeItems, ...harnessItems, ...componentResults],
     protectedPaths: [...protectedPaths].sort(),
     ...(claudeSessionStartInstructions ? { claudeSessionStartInstructions } : {}),
   };

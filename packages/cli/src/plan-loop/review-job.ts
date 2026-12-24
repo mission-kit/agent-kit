@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ensurePathIgnored } from "../utils/git-local-exclude.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import type { BackendId, BackendRunResult, SpawnInfo } from "./backends.js";
 import { redactSecrets } from "./backends.js";
 import { ensureDispatchLogPath, readCommandFile, runHeadlessDispatch } from "./dispatch.js";
@@ -93,7 +94,7 @@ export function reviewBackendMessage(backendId: string): string {
 }
 
 /** Gitignored ledger of reviewed branch tips, next to the gate-exit marker (KIT_OWNED_IGNORE_PATTERNS). */
-export const REVIEW_LEDGER_RELPATH = ".cursor/context/review-ledger.json";
+export const REVIEW_LEDGER_RELPATH = KIT_PATHS.local.reviewLedger;
 export const REVIEW_LEDGER_SCHEMA = 1;
 /** First line of a review reply with nothing to report: nothing lands. */
 export const REVIEW_CLEAN_SENTINEL = "REVIEW: clean";

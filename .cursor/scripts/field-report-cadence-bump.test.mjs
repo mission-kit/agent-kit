@@ -31,8 +31,7 @@ function sandbox() {
   return { base, repo, bin };
 }
 
-function fakeCli(base, bin, semanticModel) {
-  const pkg = join(base, "cli-pkg");
+function fakeCli(base, bin, semanticModel, pkg = join(base, "cli-pkg")) {
   mkdirSync(join(pkg, "dist"), { recursive: true });
   writeFileSync(join(pkg, "dist/index.js"), "#!/usr/bin/env node\n");
   if (semanticModel === "real") {
@@ -58,6 +57,19 @@ test("consumer without dashboard/ resolves semantic-model from the installed CLI
   const res = run(sb, "classify");
   assert.equal(res.status, 0, res.stderr);
   assert.doesNotMatch(res.stderr, /ERR_MODULE_NOT_FOUND|warning/);
+  assert.equal(JSON.parse(res.stdout).action, "classify");
+});
+
+test("a missionkit binary alone finds the CLI package nested under its wrapper", () => {
+  const sb = sandbox();
+  const wrapper = join(sb.base, "lib/node_modules/missionkit");
+  const unused = join(sb.base, "unused");
+  mkdirSync(unused, { recursive: true });
+  fakeCli(sb.base, unused, "real", join(wrapper, "node_modules/@dadado/agent-kit-cli"));
+  writeFileSync(join(wrapper, "bin.js"), "#!/usr/bin/env node\n");
+  symlinkSync(join(wrapper, "bin.js"), join(sb.bin, "missionkit"));
+  const res = run(sb, "classify");
+  assert.equal(res.status, 0, res.stderr);
   assert.equal(JSON.parse(res.stdout).action, "classify");
 });
 

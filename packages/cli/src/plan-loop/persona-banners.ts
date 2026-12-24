@@ -12,6 +12,7 @@ import {
   yellow,
 } from "kolorist";
 import { readJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
 /** Config mode key for headless `agent-kit run-plan`. */
 export const CLI_RUN_PLAN_MODE = "cli-run-plan";
@@ -77,9 +78,7 @@ interface PersonaConfigFile {
  */
 export async function resolveCliPersonaId(root: string): Promise<string> {
   try {
-    const cfg = await readJson<PersonaConfigFile>(
-      path.join(root, ".cursor", "context", "config.json"),
-    );
+    const cfg = await readJson<PersonaConfigFile>(path.join(root, KIT_PATHS.contract.config));
     const modes = cfg?.agentPersona?.modes ?? cfg?.workspaceSkin?.modes;
     const id = modes?.[CLI_RUN_PLAN_MODE];
     if (typeof id === "string" && id.trim()) return id.trim();

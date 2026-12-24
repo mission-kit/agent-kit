@@ -148,7 +148,7 @@ The table below lists **subcommands**. Prefix each one with `npx missionkit@late
 |------------|-------------|
 | `install [profile]` | Install the base kit, run readiness, apply safe local fixes |
 | `init` | Compatibility entry that runs the same install and readiness workflow |
-| `doctor` | Print or repair repository readiness (`--json`, `--fix-safe`); `--json` includes an `env` pillar (bin-on-PATH, npm prefix writability, Node version, shell profile) |
+| `doctor` | Print or repair repository readiness (`--json`, `--fix-safe`); `--json` includes an `env` pillar (bin-on-PATH, npm prefix writability, Node version, shell profile). With `gh` logged in, it warns when the primary e-mail of your GitHub account is public, because merges made on GitHub then record it in the commit; it reads the visibility only, stays silent when it cannot read it, and is off with the update-check opt-outs |
 | `setup-global` | Self-heal a root-owned npm global prefix: relocate to `~/.npm-global`, fix `PATH`, reinstall globally (`--dry-run`, `--yes`/`-y`) |
 | `add <id>` | Add one skill or pack later |
 | `status` | Show install state, readiness summary, and profile origin |
@@ -237,6 +237,7 @@ Details: [external plan review](external-plan-review.md). Routing ADR: `2026-08-
 - **Manual check:** `npx missionkit@latest update --check --json`.
 - **Apply:** upgrade the CLI first if it is behind the target release (`npm i -g @dadado/agent-kit-cli@<latest>`) — `agent-kit update` stamps the manifest with the version of the CLI running it, so a stale binary re-applies the old version. Then run `/update` and confirm with Ask questions (or an explicit terminal `agent-kit update`). An apply whose registry is newer than the binary refuses with the pinned remedy. Never silent L0 overwrite; `updateApply.auto` defaults to `false`.
 - **Every repo at once:** `agent-kit installs scan` fills the install index; then, in your own terminal, `agent-kit update --all`. It refuses inside an agent session and without a TTY, stops when the CLI is not the npm `latest`, prints one plan table (current and target version, pre-prod branch and how far behind, dirty kit files, queue lease, skip reason), and asks once. Each repo then gets its pre-prod branch fast-forwarded, a fresh `chore/kit-X.Y.Z` branch with only the kit files committed, a push and one PR (`gh`) or MR (`glab -R host/group/repo`). A repo without a remote gets the branch and commit only. Worktrees, fixtures, the kit's own repo, the home install, a live writer, a diverged pre-prod branch, dirty kit files and a major jump (for example v5 to v6, which needs a single-repo `update`) are skipped with a reason. It never merges: the PRs/MRs are yours to review and merge, and a rerun skips the ones already open.
+- **Repository on the Mission Kit 7 layout:** when it has `.missionkit/manifest.json`, a 6.x `install`, `init`, `update`, `add` or `doctor` stops with exit code 1 before it writes anything; run `npx missionkit@7 update` instead. `update --all` skips it. The Bash guard of a 6.x CLI still works there; the session context carries the hard rules only.
 - Not the same as public sync (factory publish) or remote-cache refresh on resolve.
 
 ### Agent Personas
@@ -303,7 +304,7 @@ Install writes a thin root `CLAUDE.md` and `.claude/commands/agent-kit.md` so Cl
 2. `CLAUDE.md` loads automatically. Mid-session refresh: type `/agent-kit`.
 3. `/agent-kit` prefers `agent-kit mission-control --once` (styled ASCII snapshot of Mission, Flight Log, Checklist, Crew Monitor) and falls back to reading `.cursor/HANDOFF.md`, `.cursor/project-context.md`, and `.cursor/commands/` if the CLI is missing. Do not start a live TUI loop from that slash (Claude Code cannot sustain one across turns).
 
-If Claude Code was not detected at install time (or you passed `--no-claude`), it only knows `/agent-kit`: `/run-plan`, `/handoff` and the other kit commands are not recognized. `agent-kit doctor` says so, and `npx missionkit@latest update` adds them once Claude Code is detected; `update --claude` adds them without detection. Without adapters you can still run any command headless: `agent-kit run <command>` or `agent-kit run-plan --backend claude`.
+If Claude Code was not detected at install time (or you passed `--no-claude`), it only knows `/agent-kit`: `/run-plan`, `/handoff` and the other kit commands are not recognized. `agent-kit doctor` says so, and `npx missionkit@latest update --claude` adds them. Without adapters you can still run any command headless: `agent-kit run <command>` or `agent-kit run-plan --backend claude`.
 
 HITL in Claude Code is a numbered-list fallback (the Grok Build Ask questions tool is not available). Never `/git-prod` from kit-load.
 
@@ -311,11 +312,13 @@ Pack contract: [claude-cli-kit-load.md](claude-cli-kit-load.md). This is **not**
 
 #### Slash commands and auto-loaded session context
 
-The session kit-load above is always on. Two more Claude Code surfaces are written when `install` or `update` detects Claude Code: a `claude` executable on your PATH, or files of your own in `.claude/` (the kit's `.claude/commands/agent-kit.md` alone does not count). The command prints which signal it found.
+The session kit-load above is always on. Two more Claude Code surfaces are written when `install` detects Claude Code: a `claude` executable on your PATH, or files of your own in `.claude/` (the kit's `.claude/commands/agent-kit.md` alone does not count). The command prints which signal it found. Grok Build reads the same files, so `install` also writes them when only `grok` is on your PATH.
 
 - `--claude` writes them without detection.
-- `--no-claude` leaves them out. It is not remembered: pass it on each `install` or `update`.
+- `--no-claude` leaves them out.
+- The choice is stored in `.cursor/agent-kit.json` (`harnesses`) and `update` follows it. If you install Claude Code later, run `update --claude` once.
 - With no sign of Claude Code, nothing extra is written.
+- Qwen Code works the same way with `--qwen` and `--no-qwen`: [Qwen Code surface](qwen-code-surface.md).
 
 This generates `.claude/commands/<name>.md` for every `.cursor/commands/*.md` you actually have installed (thin pointers, not copies — each one just tells Claude Code to read the matching `.cursor/commands/` file), and merges a SessionStart hook into `.claude/settings.json` so the same session context the Grok Build desktop app gets from `sessionStart` loads automatically in Claude Code too. The same merge adds the PreToolUse(Bash) `agent-kit guard shell` hook, allow rows for `gh pr merge` and `glab mr merge` (the guard denies a merge into main/master/prod), and deny rows for pushes to main/master and force pushes; the command prints every permission row it adds or removes. The guard hook calls the `agent-kit` CLI, so put it on PATH (`npm i -g @dadado/agent-kit-cli`) or in the project (`npm i -D @dadado/agent-kit-cli`): without it the hook checks nothing, and install asks before writing the merge allow rows (a non-interactive run leaves them out). Re-running `install` is idempotent: unedited generated files refresh, files you hand-edited are preserved, and the hook entry is never duplicated. If an existing `.claude/settings.json` cannot be parsed as JSON, install prints the hook entry for you to paste in by hand instead of guessing at the file.
 

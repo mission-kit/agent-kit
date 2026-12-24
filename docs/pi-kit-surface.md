@@ -21,9 +21,9 @@ The CLI npm package is also a pi package. It ships one extension, `pi/agent-kit.
 | Footer | `agent-kit statusline` | The plan in progress, its finished and total to-dos and the run state in color, in pi's footer. Refreshed at session start, after each turn and when pi goes idle. Silent on any failure (an older CLI without `statusline` shows nothing). Not shown in `pi --print`. |
 | `/agent-kit [path]` | the given folder (default: pi's working folder) | Re-points the bridge. pi has no `/cd`, and a `cd` in its bash tool does not change pi's folder. Run `/reload` afterwards to load that folder's commands. |
 
-Where the kit lives comes from `agent-kit paths --json`, so the extension does not name the kit's folders. The extension runs only the `agent-kit` binary on PATH, never code from the repository.
+Where the kit lives comes from `agent-kit paths --json`, so the extension does not name the kit's folders. The extension runs only the CLI on PATH, `missionkit` or else `agent-kit`, never code from the repository. A `missionkit` that does not answer `paths --json` as this CLI does is not used.
 
-The extension is fail-open. If `agent-kit` is missing, too old to have `paths`, exits with an error or times out, pi keeps working without kit context and shows one warning. In `pi --print` there is no UI, so that warning is not shown.
+The extension is fail-open. If the CLI is missing, too old to have `paths`, exits with an error or times out, pi keeps working without kit context and shows one warning. In `pi --print` there is no UI, so that warning is not shown.
 
 Removing the extension leaves the repository unchanged.
 

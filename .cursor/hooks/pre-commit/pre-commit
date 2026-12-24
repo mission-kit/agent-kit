@@ -7,7 +7,9 @@ set -e
 
 GIT_HOOKS="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$GIT_HOOKS/../.." && pwd)"
-PRE_COMMIT_DIR="$REPO_ROOT/.cursor/hooks/pre-commit"
+# The kit folder. When it is missing, the checks below are skipped without a message.
+KIT_DIR=".cursor"
+PRE_COMMIT_DIR="$REPO_ROOT/$KIT_DIR/hooks/pre-commit"
 
 if [ -d "$PRE_COMMIT_DIR" ]; then
   "$PRE_COMMIT_DIR/validate-all-json.sh" || exit 1

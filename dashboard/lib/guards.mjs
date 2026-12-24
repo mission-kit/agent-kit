@@ -3,7 +3,8 @@
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { networkInterfaces } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { KIT_PATHS } from "./kit-paths.mjs";
 
 export const DEFAULT_HOST = "127.0.0.1";
 /** Env key for the opt-in LAN broadcast session token. */
@@ -601,7 +602,7 @@ export function parseGitStatusShort(output) {
 }
 
 /** Repo-relative path for session prefs written by Mission Control Config. */
-export const CONTEXT_CONFIG_REL = ".cursor/context/config.json";
+export const CONTEXT_CONFIG_REL = KIT_PATHS.contract.config;
 
 /** Builtin Agent Persona ids accepted by the Config write API. */
 export const CONFIG_PERSONA_IDS = Object.freeze(["autopilot", "night-shift", "ghost-runner"]);
@@ -945,9 +946,9 @@ export function resolveContextConfigPath(repoRoot, fsHooks = {}) {
     return { ok: false, error: "invalid repo root" };
   }
   const abs = resolve(repoRoot, CONTEXT_CONFIG_REL);
-  const contextDir = resolve(repoRoot, ".cursor", "context");
+  const contextDir = dirname(abs);
   const absNorm = abs.replace(/\\/g, "/");
-  if (!absNorm.endsWith("/.cursor/context/config.json")) {
+  if (!absNorm.endsWith(`/${CONTEXT_CONFIG_REL}`)) {
     return { ok: false, error: "path escape" };
   }
   try {
@@ -960,7 +961,7 @@ export function resolveContextConfigPath(repoRoot, fsHooks = {}) {
       if (!fileReal.startsWith(`${rootReal}/`)) {
         return { ok: false, error: "path escape" };
       }
-      if (!fileReal.endsWith("/.cursor/context/config.json")) {
+      if (!fileReal.endsWith(`/${CONTEXT_CONFIG_REL}`)) {
         return { ok: false, error: "path escape" };
       }
       return { ok: true, path: realpath(abs) };

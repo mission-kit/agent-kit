@@ -1,7 +1,7 @@
 /**
  * Claude Code SessionStart hook delivery: idempotent JSON merge into
  * `.claude/settings.json`. Written when Claude Code is detected or `--claude`
- * is passed (`scanner/detect-claude.ts`); this module has no gate of its own.
+ * is passed (`harness/claude-detect.ts`); this module has no gate of its own.
  *
  * Decision (ADR 2026-08-13_claude-cli-kit-load-bootstrap.md, amended
  * 2026-08-21; Phase 3 of claude-code-consumer-adapters.plan.md): merge with
@@ -40,8 +40,8 @@
  * silent either.
  *
  * Command line: resolution reuses the existing L0-installed
- * `.cursor/hooks/agent/resolve-agent-kit.sh` (`AGENT_KIT_HOOK_BIN` ->
- * `node_modules/.bin/agent-kit` -> factory `packages/cli/dist` -> PATH),
+ * `.cursor/hooks/agent/resolve-agent-kit.sh` (`HOOK_BIN` variables ->
+ * `node_modules/.bin` -> factory `packages/cli/dist` -> PATH; lifecycle/kit-bin.ts),
  * addressed via Claude Code's `${CLAUDE_PROJECT_DIR}` placeholder so the
  * command resolves correctly regardless of session cwd or worktree (live
  * docs: "${CLAUDE_PROJECT_DIR}: the project root where the session
@@ -65,6 +65,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
 import { ensureDir } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import {
   INTERACTIVE_ALLOW_RULES,
   INTERACTIVE_DENY_RULES,
@@ -81,7 +82,7 @@ import {
 } from "./claude-settings-ledger.js";
 
 export const CLAUDE_SETTINGS_REL = ".claude/settings.json";
-export const RESOLVE_AGENT_KIT_REL = ".cursor/hooks/agent/resolve-agent-kit.sh";
+export const RESOLVE_AGENT_KIT_REL = `${KIT_PATHS.kit.hooksAgent}/resolve-agent-kit.sh`;
 
 /** Present in every kit-generated SessionStart command; identifies the kit-owned entry for merge/idempotency/removal. */
 export const SESSION_START_HOOK_MARKER = "hook session-start --format claude";
@@ -89,11 +90,39 @@ export const SESSION_START_HOOK_MARKER = "hook session-start --format claude";
 export const SESSION_START_DEGRADED_TEXT =
   "Agent Kit hooks are running in degraded fail-open mode: the agent-kit CLI could not be resolved (checked AGENT_KIT_HOOK_BIN, node_modules/.bin/agent-kit, PATH), it resolved to a node script and node is not on PATH, or it ran and exited non-zero with no output (a mise or asdf shim does this when the Node version active in this workspace has no agent-kit installed). Slash command adapters still work; session-context injection and the Bash shell guard are inactive. Fix: install the CLI (npm i -D @dadado/agent-kit-cli, or npm i -g @dadado/agent-kit-cli then mise reshim under mise), put node on PATH, or set AGENT_KIT_HOOK_BIN.";
 
-export function buildSessionStartHookCommand(): string {
+/** A hook command of one coding agent. */
+export interface HookCommandSpec {
+  /** Variable the agent sets to the project folder. */
+  projectDirVar: string;
+  /** CLI arguments; also the marker that identifies the entry as the kit's. */
+  marker: string;
+}
+
+/** Resolve the CLI and run `marker` with it. Continues after `;` only when no CLI answered. */
+function resolveAndRun({ projectDirVar, marker }: HookCommandSpec, clear = ""): string {
   // run_agent_kit quotes args (repo paths with spaces); an older resolver lacks it.
-  const run = `{ if command -v run_agent_kit >/dev/null 2>&1; then run_agent_kit ${SESSION_START_HOOK_MARKER}; else exec $AGENT_KIT_RESOLVED ${SESSION_START_HOOK_MARKER}; fi; }`;
+  const run = `{ if command -v run_agent_kit >/dev/null 2>&1; then run_agent_kit ${marker}; else exec $AGENT_KIT_RESOLVED ${marker}; fi; }`;
+  return `_AGENT_KIT_HOOK_ROOT="\${${projectDirVar}}"; ${clear}. "\${${projectDirVar}}/${RESOLVE_AGENT_KIT_REL}" 2>/dev/null && resolve_agent_kit && ${run};`;
+}
+
+/** SessionStart command that prints `degradedText` when no CLI answers. */
+export function buildContextHookCommand(spec: HookCommandSpec, degradedText: string): string {
   // AGENT_KIT_RUN_FAILURE is cleared first so only this run's resolver reason is printed.
-  return `_AGENT_KIT_HOOK_ROOT="\${CLAUDE_PROJECT_DIR}"; AGENT_KIT_RUN_FAILURE=; . "\${CLAUDE_PROJECT_DIR}/${RESOLVE_AGENT_KIT_REL}" 2>/dev/null && resolve_agent_kit && ${run}; printf '%s%s' ${shellSingleQuote(SESSION_START_DEGRADED_TEXT)} "\${AGENT_KIT_RUN_FAILURE:+ Cause: $AGENT_KIT_RUN_FAILURE.}"`;
+  return `${resolveAndRun(spec, "AGENT_KIT_RUN_FAILURE=; ")} printf '%s%s' ${shellSingleQuote(degradedText)} "\${AGENT_KIT_RUN_FAILURE:+ Cause: $AGENT_KIT_RUN_FAILURE.}"`;
+}
+
+/** Pre-tool command: prints nothing when no CLI answers (see `buildGuardShellHookCommand`). */
+export function buildGuardHookCommand(spec: HookCommandSpec): string {
+  return `${resolveAndRun(spec)} :`;
+}
+
+const CLAUDE_PROJECT_DIR_VAR = "CLAUDE_PROJECT_DIR";
+
+export function buildSessionStartHookCommand(): string {
+  return buildContextHookCommand(
+    { projectDirVar: CLAUDE_PROJECT_DIR_VAR, marker: SESSION_START_HOOK_MARKER },
+    SESSION_START_DEGRADED_TEXT,
+  );
 }
 
 /** Present in every kit-generated PreToolUse(Bash) command; identifies the kit-owned group for merge/idempotency. */
@@ -110,8 +139,10 @@ export const GUARD_SHELL_HOOK_MARKER = "guard shell --format claude";
  * forces exit 0 there.
  */
 export function buildGuardShellHookCommand(): string {
-  const run = `{ if command -v run_agent_kit >/dev/null 2>&1; then run_agent_kit ${GUARD_SHELL_HOOK_MARKER}; else exec $AGENT_KIT_RESOLVED ${GUARD_SHELL_HOOK_MARKER}; fi; }`;
-  return `_AGENT_KIT_HOOK_ROOT="\${CLAUDE_PROJECT_DIR}"; . "\${CLAUDE_PROJECT_DIR}/${RESOLVE_AGENT_KIT_REL}" 2>/dev/null && resolve_agent_kit && ${run}; :`;
+  return buildGuardHookCommand({
+    projectDirVar: CLAUDE_PROJECT_DIR_VAR,
+    marker: GUARD_SHELL_HOOK_MARKER,
+  });
 }
 
 export interface ClaudeGuardShellHookEntry {
@@ -144,12 +175,12 @@ export function buildSessionStartHookEntry(): ClaudeSessionStartHookEntry {
   };
 }
 
-interface HookGroup {
+export interface HookGroup {
   hooks?: unknown;
   [key: string]: unknown;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -224,8 +255,45 @@ export interface SettingsMergeOptions {
   withholdMergeAllow?: boolean;
 }
 
-const SESSION_START_EVENT = "SessionStart";
-const PRE_TOOL_USE_EVENT = "PreToolUse";
+export const SESSION_START_EVENT = "SessionStart";
+export const PRE_TOOL_USE_EVENT = "PreToolUse";
+
+/** One hook group the kit wants in a settings file, with the entries already there. */
+export interface LedgerAwareGroup {
+  arr: unknown[];
+  group: HookGroup;
+  event: string;
+  marker: string;
+}
+
+/**
+ * Add or refresh one kit hook group in place and record what happened in `additions` or
+ * `pending`. A group the ledger says the kit wrote and that is gone was deleted by the user
+ * and stays out.
+ */
+export function upsertLedgerAwareGroup(
+  g: LedgerAwareGroup,
+  { ledger, authorized }: { ledger: ClaudeSettingsLedger | null; authorized: boolean },
+  additions: Pick<ClaudeLedgerAdditions, "hookEntriesWritten">,
+  pending: Pick<ClaudeSettingsPending, "hookEntries">,
+  upsert: typeof upsertMarkedGroup = upsertMarkedGroup,
+): UpsertGroupStatus {
+  const record = { event: g.event, marker: g.marker };
+  if (g.arr.some((x) => groupHasMarker(x, g.marker))) {
+    additions.hookEntriesWritten.push(record);
+    return upsert(g.arr, g.group, g.marker);
+  }
+  // Marker absent: the operator deleted it (ledger says the kit wrote it), or it was never written.
+  if (ledger?.hookEntriesWritten.some((h) => h.event === g.event && h.marker === g.marker)) {
+    return "unchanged";
+  }
+  if (ledger === null && !authorized) {
+    pending.hookEntries.push(record);
+    return "unchanged";
+  }
+  additions.hookEntriesWritten.push(record);
+  return upsert(g.arr, g.group, g.marker);
+}
 
 /**
  * Pure merge: given the existing `.claude/settings.json` text (or null when
@@ -269,46 +337,26 @@ export function mergeSessionStartHookIntoSettings(
   const sessionStart = Array.isArray(hooks.SessionStart) ? [...hooks.SessionStart] : [];
   const preToolUse = Array.isArray(hooks.PreToolUse) ? [...hooks.PreToolUse] : [];
 
-  const upserts: UpsertGroupStatus[] = [
-    upsertLedgerAwareGroup({
+  const groups: LedgerAwareGroup[] = [
+    {
       arr: sessionStart,
       group: newGroup,
       event: SESSION_START_EVENT,
       marker: SESSION_START_HOOK_MARKER,
-    }),
-    upsertLedgerAwareGroup({
+    },
+    {
       arr: preToolUse,
       group: { matcher: "Bash", hooks: [buildGuardShellHookEntry()] },
       event: PRE_TOOL_USE_EVENT,
       marker: GUARD_SHELL_HOOK_MARKER,
-    }),
+    },
   ];
+  const upserts = groups.map((g) =>
+    upsertLedgerAwareGroup(g, { ledger, authorized }, additions, pending),
+  );
   hooks.SessionStart = sessionStart;
   hooks.PreToolUse = preToolUse;
   root.hooks = hooks;
-
-  function upsertLedgerAwareGroup(g: {
-    arr: unknown[];
-    group: HookGroup;
-    event: string;
-    marker: string;
-  }): UpsertGroupStatus {
-    const record = { event: g.event, marker: g.marker };
-    if (g.arr.some((x) => groupHasMarker(x, g.marker))) {
-      additions.hookEntriesWritten.push(record);
-      return upsertMarkedGroup(g.arr, g.group, g.marker);
-    }
-    // Marker absent: the operator deleted it (ledger says the kit wrote it), or it was never written.
-    if (ledger?.hookEntriesWritten.some((h) => h.event === g.event && h.marker === g.marker)) {
-      return "unchanged";
-    }
-    if (ledger === null && !authorized) {
-      pending.hookEntries.push(record);
-      return "unchanged";
-    }
-    additions.hookEntriesWritten.push(record);
-    return upsertMarkedGroup(g.arr, g.group, g.marker);
-  }
 
   const status = upserts.reduce<UpsertGroupStatus>(
     (acc, next, i) => (i === 0 ? next : combineStatus(acc, next)),
@@ -698,7 +746,10 @@ export async function writeClaudeSessionStartHook(
   return result;
 }
 
-function ledgerGrows(ledger: ClaudeSettingsLedger | null, add: ClaudeLedgerAdditions): boolean {
+export function ledgerGrows(
+  ledger: ClaudeSettingsLedger | null,
+  add: ClaudeLedgerAdditions,
+): boolean {
   if (ledger === null) return true;
   const rows = new Set(ledger.denyRowsWritten);
   const allowRows = new Set(ledger.allowRowsWritten);
@@ -798,7 +849,7 @@ export async function planClaudeSettingsDrift(
 
 export function formatClaudeSettingsDrift(
   report: ClaudeSettingsDriftReport,
-  opts: { protectedPath: boolean },
+  opts: { protectedPath: boolean; applyCommand?: string },
 ): string[] {
   const rows = [...report.denyRows, ...report.ambiguousDenyRows];
   const lines = [
@@ -828,6 +879,6 @@ export function formatClaudeSettingsDrift(
     lines.push("Missing hook entries (add by hand or use the command below):");
     for (const e of report.hookEntries) lines.push(`  ${e.event}: ${e.marker}`);
   }
-  lines.push("Apply with: agent-kit update --claude");
+  lines.push(`Apply with: agent-kit ${opts.applyCommand ?? "update --claude"}`);
   return lines;
 }

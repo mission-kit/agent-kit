@@ -448,6 +448,16 @@ describe("plugin-ux-validation: narrow shell + a11y chrome", () => {
     );
   });
 
+  it("ends with one plain Sponsor link and loads nothing for it", () => {
+    const footers = dashboardHtml.match(/<footer\b[\s\S]*?<\/footer>/g) ?? [];
+    expect(footers).toHaveLength(1);
+    expect(footers[0].replace(/\s+/g, " ")).toBe(
+      '<footer class="mc-footer"> <a href="https://github.com/sponsors/agent-kit-startup" target="_blank" rel="noopener noreferrer">Sponsor</a> </footer>',
+    );
+    // The link is the only mention: no fetch, badge or count from the network.
+    expect(dashboardHtml.match(/github\.com\/sponsors/g)).toHaveLength(1);
+  });
+
   it("exposes Bare Metal (default) and Legacy dashboard skins in the More menu with local persistence", () => {
     // Interface Skins group lives in the More menu, separate from Agent Persona packs.
     expect(dashboardHtml).toContain('id="navSkinsLabel"');
@@ -723,9 +733,9 @@ describe("plugin-ux-validation: narrow shell + a11y chrome", () => {
     // Empty CTA button labels stay clipboard-honest (no Open wording).
     const emptyCtaLabels = [
       "Copy /start-project",
-      "Copy .cursor/agents/ path",
-      "Copy .cursor/commands/ path",
-      "Copy .cursor/skills/ path",
+      "Copy ${kitPath('agents')}/ path",
+      "Copy ${kitPath('commands')}/ path",
+      "Copy ${kitPath('skills')}/ path",
       "Copy serve command",
     ];
     for (const label of emptyCtaLabels) {
@@ -3929,10 +3939,10 @@ describe("plugin-ux-validation: Healthcenter (More → Health)", () => {
       /git:\s*\{[\s\S]*?autofix:\s*\{\s*text:\s*'git init && git commit --allow-empty -m "init"'[\s\S]*?destination:\s*'terminal'[\s\S]*?label:\s*'Autofix'/,
     );
     expect(metaBlock).toMatch(
-      /memory:\s*\{[\s\S]*?autofix:\s*\{\s*text:\s*'\.cursor\/memory\/'[\s\S]*?label:\s*'Copy path'/,
+      /memory:\s*\{[\s\S]*?get autofix\(\) \{\s*return \{\s*text:\s*`\$\{kitPath\('memory'\)\}\/`[\s\S]*?label:\s*'Copy path'/,
     );
     expect(metaBlock).toMatch(
-      /commands:\s*\{[\s\S]*?autofix:\s*\{\s*text:\s*'\.cursor\/commands\/'[\s\S]*?label:\s*'Copy path'/,
+      /commands:\s*\{[\s\S]*?get autofix\(\) \{\s*return \{\s*text:\s*`\$\{kitPath\('commands'\)\}\/`[\s\S]*?label:\s*'Copy path'/,
     );
     // Hygiene F/G: native button needs no keydown shim; dead legacy helpers gone.
     expect(dashboardHtml).not.toContain("healthCheckKeydown");
@@ -4099,7 +4109,7 @@ describe("plugin-ux-validation: Healthcenter (More → Health)", () => {
       /autofix:\s*\{\s*text:\s*'agent-kit doctor'[\s\S]*?destination:\s*'terminal'/,
     );
     expect(dashboardHtml).toMatch(
-      /autofix:\s*\{\s*text:\s*'\.cursor\/commands\/'[\s\S]*?destination:\s*'filePicker'/,
+      /get autofix\(\) \{\s*return \{\s*text:\s*`\$\{kitPath\('commands'\)\}\/`[\s\S]*?destination:\s*'filePicker'/,
     );
     const healthBlock = dashboardHtml.match(
       /\/\/ ===== Healthcenter \(More → Health\) =====[\s\S]*?(?=\n {2}\/\/ ===== Git =====)/,
@@ -4301,7 +4311,7 @@ describe("plugin-ux-validation: Git tab (promotion flow + graph + staging hygien
     expect(dataSource).toContain('"--graph"');
     expect(dataSource).toContain('"--date-order"');
     expect(dataSource).toContain("MAX_GIT_GRAPH_LINES");
-    expect(dataSource).toContain("/^\\.cursor\\/memory\\/plan-monitor-.+\\.md$/");
+    expect(dataSource).toContain("${KIT_PATHS.contract.memory}/plan-monitor-");
     expect(dataSource).toContain("hygiene: { monitorWip }");
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { claudeHarness } from "../harness/claude.js";
 import {
   buildInstallPreview,
   cursorArea,
@@ -42,26 +43,32 @@ describe("install preview", () => {
       { path: "autogit/", state: "update", files: 2 },
       { path: "git-hooks/", state: "create", files: 1 },
     ]);
-    expect(preview.claude).toEqual([".claude/commands/agent-kit.md (create)"]);
+    expect(preview.harnesses).toEqual([
+      { where: ".claude/", writes: [".claude/commands/agent-kit.md (create)"] },
+    ]);
   });
 
   it("names the .claude writes when --claude applies", async () => {
     const preview = await buildInstallPreview({
       projectRoot: "/r",
       targets: TARGETS,
-      claudeAdapters: true,
+      harnesses: [await claudeHarness.plan("/r")],
       existsImpl: async () => false,
     });
-    expect(preview.claude.join("\n")).toContain(".claude/settings.json");
-    expect(preview.claude.join("\n")).toContain("one adapter per kit command");
+    expect(formatInstallPreview(preview).filter((l) => l.startsWith("  .claude/"))).toEqual([
+      "  .claude/  .claude/commands/agent-kit.md (create); .claude/commands/<command>.md (one adapter per kit command); .claude/settings.json (SessionStart and PreToolUse(Bash) hooks, permission rows)",
+    ]);
   });
 
   it("names the statusLine only with --claude-statusline", async () => {
     const base = { projectRoot: "/r", targets: TARGETS, existsImpl: async () => false };
-    const without = await buildInstallPreview({ ...base, claudeAdapters: true });
-    expect(without.claude.join("\n")).not.toContain("statusLine");
+    const without = await buildInstallPreview({
+      ...base,
+      harnesses: [await claudeHarness.plan("/r")],
+    });
+    expect(formatInstallPreview(without).join("\n")).not.toContain("statusLine");
     const withFlag = await buildInstallPreview({ ...base, claudeStatusline: true });
-    expect(withFlag.claude.join("\n")).toContain(".claude/settings.json statusLine");
+    expect(formatInstallPreview(withFlag).join("\n")).toContain(".claude/settings.json statusLine");
   });
 
   it("lists the VS Code files when VS Code is detected", async () => {

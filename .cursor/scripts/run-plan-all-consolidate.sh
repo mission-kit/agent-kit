@@ -49,10 +49,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-HANDOFF="$ROOT/.cursor/HANDOFF.md"
-PLANS_DIR="$ROOT/.cursor/plans"
+# The kit folder. Every other path in this file is built from it.
+KIT_DIR=".cursor"
+HANDOFF="$ROOT/$KIT_DIR/HANDOFF.md"
+PLANS_DIR="$ROOT/$KIT_DIR/plans"
 ARCHIVE_DIR="$PLANS_DIR/archive"
-LAUNCHER_REL=".cursor/scripts/run-plan-all-consolidate.sh"
+LAUNCHER_REL="$KIT_DIR/scripts/run-plan-all-consolidate.sh"
 
 DRY_RUN=1
 APPLY=0
@@ -150,7 +152,7 @@ assert_plan_live() {
   local basename="$1"
   local path
   path="$(plan_live_path "$basename")"
-  [[ -f "$path" ]] || die "plan not found under .cursor/plans/: $basename"
+  [[ -f "$path" ]] || die "plan not found under $KIT_DIR/plans/: $basename"
   if [[ -f "$(plan_archive_path "$basename")" ]]; then
     warn "also present under archive/ (live copy takes precedence for mutations): $basename"
   fi
@@ -301,7 +303,7 @@ cmd_drop() {
     rm -f "$dst"
   fi
   mv "$src" "$dst"
-  info "moved $basename -> .cursor/plans/archive/"
+  info "moved $basename -> $KIT_DIR/plans/archive/"
 }
 
 # Upsert "- **Label:** value" inside a working copy (never mutates HANDOFF directly).

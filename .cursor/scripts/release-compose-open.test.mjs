@@ -29,6 +29,22 @@ test("an unattended run or a machine without a desktop opens nothing", () => {
     desktopBlocker({ ...wayland, AGENT_KIT_QUEUE_LEASE_SESSION: "abc" }, "linux"),
     "run-plan-all ship lane",
   );
+  // Either name of a kit variable blocks, also beside an empty or off value of the other.
+  for (const [name, label] of [
+    ["HEADLESS", "headless Agent Kit run"],
+    ["QUEUE_LEASE_SESSION", "run-plan-all ship lane"],
+  ]) {
+    const [current, old] = [`MISSIONKIT_${name}`, `AGENT_KIT_${name}`];
+    for (const env of [
+      { [current]: "1" },
+      { [current]: "", [old]: "1" },
+      { [current]: "0", [old]: "1" },
+      { [current]: "1", [old]: "" },
+    ]) {
+      assert.equal(desktopBlocker({ ...wayland, ...env }, "linux"), label, JSON.stringify(env));
+    }
+    assert.equal(desktopBlocker({ ...wayland, [current]: "", [old]: "0" }, "linux"), null);
+  }
   assert.equal(desktopBlocker({}, "linux"), "no desktop session");
   assert.equal(desktopBlocker({ CI: "0", ...wayland }, "linux"), null);
   assert.equal(desktopBlocker({ DISPLAY: ":0" }, "linux"), null);

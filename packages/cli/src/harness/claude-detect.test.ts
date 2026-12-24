@@ -2,7 +2,10 @@ import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { makeTempDir } from "../test-support/temp-dir.js";
-import { detectClaudeCode, resolveClaudeSurface } from "./detect-claude.js";
+import { claudeHarness } from "./claude.js";
+import { detectClaudeCode } from "./claude-detect.js";
+import { selectHarnesses } from "./selection.js";
+import type { HarnessDetectOptions } from "./types.js";
 
 const NO_CLAUDE = { env: { PATH: "" }, platform: "linux" as const };
 
@@ -58,37 +61,52 @@ describe("detectClaudeCode", () => {
   });
 });
 
-describe("resolveClaudeSurface", () => {
+/** What a run without a recorded list decides for Claude Code, and its line. */
+async function decide(root: string, flag: boolean | undefined, detect: HarnessDetectOptions) {
+  const { decisions, notices } = await selectHarnesses(root, {
+    command: "install",
+    flags: { claude: flag },
+    detect,
+    harnesses: [claudeHarness],
+  });
+  const found = decisions.find((d) => d.harness.id === "claude");
+  if (!found) throw new Error("claude is not registered");
+  return { selected: found.selected, notice: notices[0]?.text, warn: notices[0]?.warn };
+}
+
+describe("Claude Code decision", () => {
   it("writes the set and names the signal when Claude Code is detected", async () => {
     const root = await makeTempDir("ak-claude-surface-");
     await put(root, ".claude/settings.local.json", "{}\n");
-    const decision = await resolveClaudeSurface(root, undefined, NO_CLAUDE);
-    expect(decision.enabled).toBe(true);
+    const decision = await decide(root, undefined, NO_CLAUDE);
+    expect(decision.selected).toBe(true);
     expect(decision.notice).toContain("found .claude/settings.local.json");
     expect(decision.notice).toContain("--no-claude");
   });
 
-  it("stays silent and off for a Cursor-only repository", async () => {
+  it("stays off for a Cursor-only repository and names the flag", async () => {
     const root = await makeTempDir("ak-claude-surface-");
-    expect(await resolveClaudeSurface(root, undefined, NO_CLAUDE)).toEqual({ enabled: false });
+    const decision = await decide(root, undefined, NO_CLAUDE);
+    expect(decision.selected).toBe(false);
+    expect(decision.notice).toMatch(/^No supported coding agent detected: .* --claude\.$/);
   });
 
   it("lets the flags win over detection, without a notice", async () => {
     const root = await makeTempDir("ak-claude-surface-");
-    expect(await resolveClaudeSurface(root, true, NO_CLAUDE)).toEqual({ enabled: true });
+    expect(await decide(root, true, NO_CLAUDE)).toEqual({ selected: true });
     await put(root, ".claude/settings.json", "{}\n");
-    expect(await resolveClaudeSurface(root, false, NO_CLAUDE)).toEqual({ enabled: false });
+    expect(await decide(root, false, NO_CLAUDE)).toEqual({ selected: false });
   });
 
   it("leaves protected settings alone unless the kit's own ledger is there", async () => {
     const root = await makeTempDir("ak-claude-surface-");
     await put(root, ".claude/settings.json", "{}\n");
     const options = { ...NO_CLAUDE, protectedGlobs: [".claude/**"] };
-    const decision = await resolveClaudeSurface(root, undefined, options);
-    expect(decision.enabled).toBe(false);
+    const decision = await decide(root, undefined, options);
+    expect(decision.selected).toBe(false);
     expect(decision.notice).toContain("is protected in .cursor/agent-kit.json");
     await put(root, ".cursor/agent-kit.claude-settings.json", "{}\n");
-    expect((await resolveClaudeSurface(root, undefined, options)).enabled).toBe(true);
+    expect((await decide(root, undefined, options)).selected).toBe(true);
   });
 
   it.skipIf(process.platform === "win32").each([
@@ -101,9 +119,9 @@ describe("resolveClaudeSurface", () => {
     await mkdir(path.dirname(path.join(root, link)), { recursive: true });
     const target = link === ".claude" ? outside : path.join(outside, "settings.json");
     await symlink(target, path.join(root, link));
-    const decision = await resolveClaudeSurface(root, undefined, NO_CLAUDE);
-    expect(decision).toMatchObject({ enabled: false, blocked: true });
+    const decision = await decide(root, undefined, NO_CLAUDE);
+    expect(decision).toMatchObject({ selected: false, warn: true });
     expect(decision.notice).toContain(named);
-    expect((await resolveClaudeSurface(root, true, NO_CLAUDE)).enabled).toBe(true);
+    expect((await decide(root, true, NO_CLAUDE)).selected).toBe(true);
   });
 });

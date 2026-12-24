@@ -59,7 +59,7 @@ WAIT_BACKEND_STAMP="claude"
 WAIT_IMPLEMENTER_MODEL=""
 WAIT_REVIEWER_MODEL=""
 DRY_RUN=0
-unset CI GITHUB_ACTIONS GITLAB_CI AGENT_KIT_HEADLESS
+unset CI GITHUB_ACTIONS GITLAB_CI AGENT_KIT_HEADLESS MISSIONKIT_HEADLESS
 MOCK_TIME=1000
 date() { echo "$MOCK_TIME"; }
 ${fns}
@@ -110,7 +110,7 @@ test("launcher wait_for_monitors uses persisted state and slice timeout", () => 
   assert.match(SRC, /wait_effective_timeout/);
   assert.match(SRC, /wait_state_finish ready/);
   assert.match(SRC, /wait_state_finish timeout/);
-  assert.match(SRC, /WAIT_STATE_DIR_REL="\.cursor\/context\/audit-wait"/);
+  assert.match(SRC, /WAIT_STATE_DIR_REL="\$KIT_DIR\/context\/audit-wait"/);
   assert.match(SRC, /--wait-slice/);
   assert.match(SRC, /waitSliceSeconds/);
 });
@@ -511,4 +511,25 @@ test("--gc-wait-state combined with a plan argument is a documented no-op (locks
     true,
     "gc_wait_state_sweep must still exist and be called somewhere",
   );
+});
+
+test("a headless run is recognised under either variable name", () => {
+  const room = mkdtempSync(join(tmpdir(), "ak-headless-"));
+  try {
+    const cases = [
+      ["", "no"],
+      ["AGENT_KIT_HEADLESS=1", "yes"],
+      ["MISSIONKIT_HEADLESS=1", "yes"],
+      ["MISSIONKIT_HEADLESS=1 AGENT_KIT_HEADLESS=1", "yes"],
+      ["MISSIONKIT_HEADLESS= AGENT_KIT_HEADLESS=1", "yes"],
+      ["MISSIONKIT_HEADLESS= AGENT_KIT_HEADLESS=", "no"],
+    ];
+    for (const [vars, expected] of cases) {
+      const result = runBash(room, `${vars}\nif is_headless_env; then echo yes; else echo no; fi`);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout.trim(), expected, vars || "neither set");
+    }
+  } finally {
+    rmSync(room, { recursive: true, force: true });
+  }
 });

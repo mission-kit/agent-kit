@@ -30,8 +30,9 @@ import {
   updateCheckAllowed,
 } from "../lifecycle/check-updates.js";
 import { writeJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
-export const INSTALL_HEALTH_SNAPSHOT_RELATIVE_PATH = ".cursor/context/install-health.json";
+export const INSTALL_HEALTH_SNAPSHOT_RELATIVE_PATH = KIT_PATHS.local.installHealth;
 
 /**
  * The working mise tool entry (checked 2026-11-24, mise 2026.11.10, Linux).
@@ -97,8 +98,17 @@ export function homeRelative(p: string, homeDir: string): string {
   return p;
 }
 
-/** npm package that owns a CLI binary name (`agent-kit` → `@dadado/agent-kit-cli`). */
-export function packageForBin(binName: string | null): string {
+/**
+ * npm package that owns a CLI binary: the one its real path is in, else by name
+ * (`agent-kit` → `@dadado/agent-kit-cli`). One package installs both names, so the name
+ * alone does not say which package to reinstall.
+ */
+export function packageForBin(binName: string | null, realPath: string | null = null): string {
+  const owner =
+    /[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)[\\/](?:dist[\\/]index|bin)\.js$/.exec(
+      realPath ?? "",
+    )?.[1];
+  if (owner) return owner.replace(/\\/g, "/");
   const base = (binName ?? "").replace(/\.(cmd|exe|bat|ps1)$/i, "");
   return CLI_NPM_PACKAGES.find((pkg) => pkg.bin === base)?.name ?? CLI_NPM_PACKAGES[0].name;
 }
@@ -304,7 +314,7 @@ export function assessNodeManager(input: NodeManagerInput): InstallHealthCheck {
     ? classifyNodeManagerPath(input.nodeExecPath, input.platform)
     : null;
   const runningVersion = running && running.manager === match.manager ? running.nodeVersion : null;
-  const packageName = packageForBin(path.basename(input.binPath));
+  const packageName = packageForBin(path.basename(input.binPath), input.binRealPath);
   const remedy = nodeManagerFix(match.manager, packageName, match.nodeVersion, runningVersion);
   const drift =
     runningVersion && runningVersion !== match.nodeVersion
@@ -393,7 +403,7 @@ export interface RegistryPinInput {
 
 export function assessRegistryPin(input: RegistryPinInput): InstallHealthCheck {
   if (!input.hasManifest) {
-    return check("registry-pin", "ok", "No .cursor/agent-kit.json in this repo");
+    return check("registry-pin", "ok", `No ${KIT_PATHS.contract.manifest} in this repo`);
   }
   if (!input.registryRef) {
     return check("registry-pin", "ok", "No registry.ref pin");
@@ -418,7 +428,7 @@ export function assessRegistryPin(input: RegistryPinInput): InstallHealthCheck {
   return check(
     "registry-pin",
     "warning",
-    `registry.ref ${input.registryRef} in .cursor/agent-kit.json is older than v${newest}; update would re-apply the v${pin} tree`,
+    `registry.ref ${input.registryRef} in ${KIT_PATHS.contract.manifest} is older than v${newest}; update would re-apply the v${pin} tree`,
     `agent-kit update --ref v${newest}`,
     "command",
   );

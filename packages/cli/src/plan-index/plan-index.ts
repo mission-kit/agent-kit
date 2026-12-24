@@ -2,17 +2,17 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ensureDir } from "../utils/fs.js";
 import { ensurePathIgnored, gitAt } from "../utils/git-local-exclude.js";
-import { HANDOFF_REL } from "../utils/kit-paths.js";
+import { HANDOFF_REL, KIT_PATHS } from "../utils/kit-paths.js";
 
 /**
  * Generated artifact; same gitignore class as other `.cursor/context/*.json`
  * locals (KIT_OWNED_IGNORE_PATTERNS, with a clone-local `.git/info/exclude`
  * fallback before each write).
  */
-export const PLAN_INDEX_REL = ".cursor/context/plan-index.json";
+export const PLAN_INDEX_REL = KIT_PATHS.local.planIndex;
 
 /** Banned as a scan glob. Named single-file reads of a known basename remain OK. */
-export const FORBIDDEN_PLANS_SCAN_GLOB = ".cursor/plans/*.plan.md";
+export const FORBIDDEN_PLANS_SCAN_GLOB = `${KIT_PATHS.contract.plans}/*.plan.md`;
 
 export { HANDOFF_REL };
 
@@ -103,8 +103,8 @@ export function namedPlanCandidatePaths(root: string, basename: string): string[
   const safe = path.basename(basename);
   if (!/^[A-Za-z0-9._-]+\.plan\.md$/i.test(safe)) return [];
   return [
-    path.join(root, ".cursor", "plans", safe),
-    path.join(root, ".cursor", "plans", "archive", safe),
+    path.join(root, KIT_PATHS.contract.plans, safe),
+    path.join(root, KIT_PATHS.contract.plansArchive, safe),
   ];
 }
 

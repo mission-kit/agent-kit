@@ -1,3 +1,4 @@
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import type { ApplyStats } from "./apply.js";
 import { summarizeWrites } from "./install-preview.js";
@@ -36,7 +37,7 @@ export function logApplyStats(stats: ApplyStats, options: LogApplyStatsOptions =
     );
     for (const p of stats.preservedCustomized) logger.info(`  ! ${p}`);
     logger.info(
-      "  Run `agent-kit diff` to see the kit body; send the change upstream (`agent-kit contribute` for agents/skills/commands/hooks, a factory PR for scripts); or add the path to `protected` in .cursor/agent-kit.json to keep it pinned on purpose.",
+      `  Run \`agent-kit diff\` to see the kit body; send the change upstream (\`agent-kit contribute\` for agents/skills/commands/hooks, a factory PR for scripts); or add the path to \`protected\` in ${KIT_PATHS.contract.manifest} to keep it pinned on purpose.`,
     );
   }
   if (stats.skippedProtected.length > 0) {

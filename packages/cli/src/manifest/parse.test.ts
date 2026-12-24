@@ -36,6 +36,23 @@ describe("parseAgentKitManifest", () => {
     expect(m.personalization?.origin).toBe("repository-profile");
   });
 
+  it("reads the harness list, empty and unknown ids included, without a warning", () => {
+    const warnings: string[] = [];
+    for (const harnesses of [[], ["claude", "some-later-agent"]]) {
+      const raw = { schemaVersion: 1, version: "3.0.0", harnesses };
+      expect(parseAgentKitManifest(raw, warnings).harnesses).toEqual(harnesses);
+    }
+    expect(warnings).toEqual([]);
+    expect(parseAgentKitManifest({ schemaVersion: 1, version: "3.0.0" })).not.toHaveProperty(
+      "harnesses",
+    );
+    for (const harnesses of ["claude", ["Claude Code"]]) {
+      expect(() =>
+        parseAgentKitManifest({ schemaVersion: 1, version: "3.0.0", harnesses }),
+      ).toThrow(ManifestValidationError);
+    }
+  });
+
   it("rejects bad semver", () => {
     expect(() => parseAgentKitManifest({ schemaVersion: 1, version: "v3" })).toThrow(
       ManifestValidationError,

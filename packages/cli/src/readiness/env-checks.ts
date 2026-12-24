@@ -15,6 +15,7 @@
 import { access, constants, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { findKitCliOnPath } from "../lifecycle/kit-bin.js";
 import { type CliInvocation, isNpxCachePath, isNpxRun } from "../lifecycle/npx-run.js";
 
 /** Minimum supported Node.js version (major.minor); matches `engines.node`. */
@@ -35,9 +36,9 @@ export interface NpmPrefixReport {
 }
 
 export interface EnvironmentReport {
-  /** True when a bare `agent-kit` resolves on PATH. */
+  /** True when this CLI is on PATH, as `missionkit` or `agent-kit`. */
   binOnPath: boolean;
-  /** Absolute path of the first PATH hit, or null when missing. */
+  /** Absolute path of that binary, or null when missing. */
   binPath: string | null;
   /**
    * Semver of that PATH binary from its package.json (never by executing it).
@@ -78,7 +79,7 @@ export interface AssessEnvironmentOptions {
   homeDir?: string;
   /** Defaults to process.execPath. Used for the npm-prefix heuristic fallback. */
   execPath?: string;
-  /** Defaults to "agent-kit". */
+  /** One name to look up. Default: this CLI under either name (`findKitCliOnPath`). */
   binName?: string;
   /** Injectable for tests; defaults to fs/promises readFile. */
   readFileImpl?: (filePath: string) => Promise<string>;
@@ -117,6 +118,18 @@ function packageJsonFromDistIndex(distIndex: string): string {
   return path.join(path.dirname(distIndex), "..", "package.json");
 }
 
+/** Entry of the npm package `missionkit`: a wrapper that depends on the CLI package. */
+const WRAPPER_RE = /(?:\$\{basedir\}|\$basedir)?[^'"\s;]*missionkit\/bin\.js/g;
+
+/** package.json of the CLI the wrapper runs: nested under it, or beside it when hoisted. */
+function cliPackageJsonsFromWrapper(binJs: string): string[] {
+  const dir = path.dirname(binJs);
+  return CLI_PACKAGE_SEGMENTS.flatMap(([scope, name]) => [
+    path.join(dir, "node_modules", scope, name, "package.json"),
+    path.join(dir, "..", scope, name, "package.json"),
+  ]);
+}
+
 function parsePackageVersion(contents: string): string | null {
   try {
     const parsed = JSON.parse(contents) as { version?: unknown };
@@ -127,9 +140,9 @@ function parsePackageVersion(contents: string): string | null {
 }
 
 /**
- * Read the CLI version that a PATH `agent-kit` would run, without executing it.
- * Spawning the bin loads the whole CLI graph and can stall; the shim always
- * points at dist/index.js next to package.json.
+ * Read the CLI version that a PATH `agent-kit` or `missionkit` would run, without
+ * executing it. Spawning the bin loads the whole CLI graph and can stall; the shim always
+ * points at dist/index.js next to package.json, or at the `missionkit` package's bin.js.
  */
 export async function readBinVersion(
   binPath: string,
@@ -149,6 +162,9 @@ export async function readBinVersion(
   if (path.basename(realBin) === "index.js" && path.basename(path.dirname(realBin)) === "dist") {
     candidates.push(packageJsonFromDistIndex(realBin));
   }
+  if (/[\\/]missionkit[\\/]bin\.js$/.test(realBin)) {
+    candidates.push(...cliPackageJsonsFromWrapper(realBin));
+  }
   for (const [scope, name] of CLI_PACKAGE_SEGMENTS) {
     candidates.push(
       path.join(binDir, "..", "lib", "node_modules", scope, name, "package.json"),
@@ -162,6 +178,10 @@ export async function readBinVersion(
       for (const raw of extractDistIndexFromBinScript(contents)) {
         const distIndex = path.resolve(binDir, expandBinDirVars(raw, binDir));
         candidates.push(packageJsonFromDistIndex(distIndex));
+      }
+      for (const [raw] of contents.replace(/\\/g, "/").matchAll(WRAPPER_RE)) {
+        const binJs = path.resolve(binDir, expandBinDirVars(raw, binDir));
+        candidates.push(...cliPackageJsonsFromWrapper(await realpath(binJs).catch(() => binJs)));
       }
     }
   } catch {
@@ -381,10 +401,10 @@ export async function assessEnvironment(
   const platform = options.platform ?? process.platform;
   const nodeVersion = options.nodeVersion ?? process.version;
   const homeDir = options.homeDir ?? homedir();
-  const binName = options.binName ?? "agent-kit";
+  const lookup = (bin: string) => resolveBinOnPath(bin, env, platform);
 
   const [binPath, npmPrefix] = await Promise.all([
-    resolveBinOnPath(binName, env, platform).catch(() => null),
+    (options.binName ? lookup(options.binName) : findKitCliOnPath(lookup)).catch(() => null),
     checkNpmPrefixWritable(options).catch(
       (): NpmPrefixReport => ({
         prefix: null,

@@ -1,3 +1,5 @@
+import { KIT_PATHS } from "../utils/kit-paths.js";
+
 export interface PreCompactPayload {
   context_usage_percent?: number;
   trigger?: string;
@@ -19,7 +21,7 @@ export function buildPreCompactUserMessage(payload: PreCompactPayload = {}): {
   const pctTxt = pct !== undefined && pct !== null ? `~${pct}%` : "high";
   const overCap = pct === undefined || pct === null || pct >= CONTEXT_USAGE_CAP_PERCENT;
   const msg = overCap
-    ? `Context compacting (${trigger}, usage ${pctTxt}) — over the ${CONTEXT_USAGE_CAP_PERCENT}% per-agent context-usage cap. Update \`.cursor/HANDOFF.md\` now (forced checkpoint) and open a new chat with \`/continue-plan\` so the next agent starts fresh.`
-    : `Context compacting (${trigger}, usage ${pctTxt}). Update \`.cursor/HANDOFF.md\` and open a new chat with \`/continue-plan\` so the next agent starts fresh.`;
+    ? `Context compacting (${trigger}, usage ${pctTxt}) — over the ${CONTEXT_USAGE_CAP_PERCENT}% per-agent context-usage cap. Update \`${KIT_PATHS.contract.handoff}\` now (forced checkpoint) and open a new chat with \`/continue-plan\` so the next agent starts fresh.`
+    : `Context compacting (${trigger}, usage ${pctTxt}). Update \`${KIT_PATHS.contract.handoff}\` and open a new chat with \`/continue-plan\` so the next agent starts fresh.`;
   return { user_message: msg };
 }

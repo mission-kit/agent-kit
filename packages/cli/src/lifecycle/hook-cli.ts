@@ -1,47 +1,22 @@
-import { access } from "node:fs/promises";
-import path from "node:path";
 import { confirm, isCancel } from "@clack/prompts";
 import type { MergeAllowGate } from "../generator/claude-session-start-hook.js";
 import { assessEnvironment } from "../readiness/env-checks.js";
+import { resolveProjectHookCli } from "./kit-bin.js";
 import { KIT_VERSION, pinnedCliSpec } from "./version.js";
 
 /**
- * Whether the installed hooks can find a CLI to run. Mirrors
- * `.cursor/hooks/agent/resolve-agent-kit.sh`: `AGENT_KIT_HOOK_BIN`, then
- * `<root>/node_modules/.bin/agent-kit`, then `<root>/packages/cli/dist/index.js`,
- * then `agent-kit` on PATH. `binOnPath` comes from `assessEnvironment()`, which does
- * not count the bin directory npx puts on PATH for its own child only. With none of
- * them (an npx-only run) the Claude Code SessionStart and Bash guard hooks, and the
- * Grok Build hooks, fail open and check nothing.
+ * Whether the installed hooks can find a CLI to run (`kit-bin.ts` has the steps, which are
+ * those of `resolve-agent-kit.sh`). `binOnPath` comes from `assessEnvironment()`, which does
+ * not count the bin directory npx puts on PATH for its own child only. With none (an
+ * npx-only run) the Claude Code SessionStart and Bash guard hooks, and the Grok Build hooks,
+ * fail open and check nothing. A file without the execute bit does not count: the shell
+ * cannot run it.
  */
 export async function hookCliResolvable(
   projectRoot: string,
-  options: {
-    binOnPath: boolean;
-    env?: NodeJS.ProcessEnv;
-    existsImpl?: (p: string) => Promise<boolean>;
-  },
+  options: { binOnPath: boolean; env?: NodeJS.ProcessEnv },
 ): Promise<boolean> {
-  if (options.binOnPath) return true;
-  const exists = options.existsImpl ?? defaultExists;
-  const hookBin = (options.env ?? process.env).AGENT_KIT_HOOK_BIN;
-  if (hookBin && (await exists(hookBin).catch(() => false))) return true;
-  for (const rel of [
-    path.join("node_modules", ".bin", "agent-kit"),
-    path.join("packages", "cli", "dist", "index.js"),
-  ]) {
-    if (await exists(path.join(projectRoot, rel)).catch(() => false)) return true;
-  }
-  return false;
-}
-
-async function defaultExists(p: string): Promise<boolean> {
-  try {
-    await access(p);
-    return true;
-  } catch {
-    return false;
-  }
+  return options.binOnPath || (await resolveProjectHookCli(projectRoot, options.env)) !== null;
 }
 
 /**
@@ -60,7 +35,7 @@ export function buildMergeAllowGate(
       ? null
       : async (rows) => {
           const answer = await confirm({
-            message: `No agent-kit CLI resolves for the guard hook here, so nothing would deny a merge into main. Allow ${rows.join(", ")} in .claude/settings.json anyway?`,
+            message: `No missionkit or agent-kit CLI resolves for the guard hook here, so nothing would deny a merge into main. Allow ${rows.join(", ")} in .claude/settings.json anyway?`,
             initialValue: false,
           });
           return !isCancel(answer) && Boolean(answer);
@@ -75,14 +50,22 @@ export function buildMergeAllowGate(
 export function formatHooksOffBlock(
   mergeAllowWithoutCli: readonly string[],
   runtimeVersion: string = KIT_VERSION,
+  { qwen = false }: { qwen?: boolean } = {},
 ): string[] {
   const spec = pinnedCliSpec(runtimeVersion);
   const divider = "─".repeat(60);
   const lines = [
     divider,
-    "Hooks are off: no `agent-kit` CLI for them to run",
-    "The Claude Code and Grok Build hooks call the `agent-kit` CLI, and none",
-    "resolves in this project (npx leaves nothing behind). Until one does,",
+    "Hooks are off: no `missionkit` or `agent-kit` CLI for them to run",
+    ...(qwen
+      ? [
+          "The Claude Code, Grok Build and Qwen Code hooks call the Agent Kit CLI,",
+          "and none resolves in this project (npx leaves nothing behind). Until one does,",
+        ]
+      : [
+          "The Claude Code and Grok Build hooks call the Agent Kit CLI, and none",
+          "resolves in this project (npx leaves nothing behind). Until one does,",
+        ]),
     "the Bash guard checks nothing and no session context loads.",
   ];
   if (mergeAllowWithoutCli.length > 0) {

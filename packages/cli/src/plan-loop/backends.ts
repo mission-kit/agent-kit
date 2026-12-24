@@ -5,6 +5,7 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { HEADLESS_DENY_RULES } from "../generator/claude-permissions.js";
 import { findOnPath } from "../utils/find-on-path.js";
+import { readKitEnv } from "../utils/kit-env.js";
 import { codexBackend } from "./codex.js";
 import { cursorAcpBackend } from "./cursor-acp.js";
 import {
@@ -493,13 +494,13 @@ export interface ClaudeRunCaps {
 export function claudeRunCaps(env: NodeJS.ProcessEnv): { caps: ClaudeRunCaps; invalid: string[] } {
   const caps: ClaudeRunCaps = {};
   const invalid: string[] = [];
-  const turnsRaw = env[CLAUDE_MAX_TURNS_ENV];
+  const turnsRaw = readKitEnv("CLAUDE_MAX_TURNS", env);
   if (turnsRaw !== undefined && turnsRaw !== "") {
     const n = Number(turnsRaw);
     if (Number.isInteger(n) && n > 0) caps.maxTurns = n;
     else invalid.push(`${CLAUDE_MAX_TURNS_ENV} (want a positive integer)`);
   }
-  const budgetRaw = env[CLAUDE_MAX_BUDGET_USD_ENV];
+  const budgetRaw = readKitEnv("CLAUDE_MAX_BUDGET_USD", env);
   if (budgetRaw !== undefined && budgetRaw !== "") {
     const n = Number(budgetRaw);
     if (Number.isFinite(n) && n > 0) caps.maxBudgetUsd = n;

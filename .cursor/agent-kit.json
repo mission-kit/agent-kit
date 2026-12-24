@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "6.36.0",
+  "version": "6.37.0",
   "protected": [
     ".claude/commands/agent-kit.md",
     ".cursor/HANDOFF.md",

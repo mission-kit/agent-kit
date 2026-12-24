@@ -9,6 +9,9 @@ import {
   resolveRegistryRoot,
 } from "../registry/resolve.js";
 import { readJson, writeJson } from "../utils/fs.js";
+import { readKitEnv } from "../utils/kit-env.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
+import { kitSlash } from "../utils/qwen-commands.js";
 import { contextConfigPath, intervalElapsed, loadContextConfig } from "./context-config.js";
 import { diffAgainstRegistry, summarizeDiff } from "./diff.js";
 import { KIT_PACKAGE_SPEC, KIT_PACKAGE_SPEC_RENAMED, KIT_VERSION } from "./version.js";
@@ -78,7 +81,10 @@ export function updateCheckOptOut(
   config: unknown,
 ): "ci" | "env" | "config" | null {
   if (envFlagSet(env.CI)) return "ci";
-  if (envFlagSet(env[UPDATE_CHECK_OPT_OUT_ENV]) || envFlagSet(env[UPDATE_NOTIFIER_OPT_OUT_ENV])) {
+  if (
+    envFlagSet(readKitEnv("NO_UPDATE_CHECK", env)) ||
+    envFlagSet(env[UPDATE_NOTIFIER_OPT_OUT_ENV])
+  ) {
     return "env";
   }
   if (config && typeof config === "object" && !Array.isArray(config)) {
@@ -106,7 +112,7 @@ function updateCheckOptOutMessage(reason: "ci" | "env" | "config"): string {
     case "env":
       return `Update check is off (${UPDATE_CHECK_OPT_OUT_ENV} or ${UPDATE_NOTIFIER_OPT_OUT_ENV} is set).`;
     default:
-      return "updateCheck.enabled is false in .cursor/context/config.json (the check is on by default and only notifies).";
+      return `updateCheck.enabled is false in ${KIT_PATHS.contract.config} (the check is on by default and only notifies).`;
   }
 }
 
@@ -505,7 +511,7 @@ export async function checkForUpdates(
       registryUrl: null,
       registryRef: null,
       applyRecommended: false,
-      message: "No .cursor/agent-kit.json — run agent-kit install first.",
+      message: `No ${KIT_PATHS.contract.manifest} — run agent-kit install first.`,
     };
   }
 
@@ -524,8 +530,7 @@ export async function checkForUpdates(
       registryUrl,
       registryRef,
       applyRecommended: false,
-      message:
-        "Factory/dev registry detected — skipping public update check. Use /update only with explicit consumer intent.",
+      message: `Factory/dev registry detected — skipping public update check. Use ${kitSlash("update", options.env)} only with explicit consumer intent.`,
     };
   }
 
@@ -627,9 +632,10 @@ export async function checkForUpdates(
     // KIT_VERSION. Name the binary upgrade first so following this message
     // verbatim cannot leave the operator on the old version.
     const cliBehind = compareSemver(KIT_VERSION, latest) < 0;
+    const slash = kitSlash("update", options.env);
     const remedy = cliBehind
-      ? `This CLI is v${KIT_VERSION}, older than v${latest} — upgrade the binary first (\`npm i -g ${KIT_PACKAGE_SPEC}@${latest}\`), then run /update (Ask confirm); /update alone would re-apply v${KIT_VERSION}.`
-      : "Run /update (Ask confirm) to apply; never silent.";
+      ? `This CLI is v${KIT_VERSION}, older than v${latest} — upgrade the binary first (\`npm i -g ${KIT_PACKAGE_SPEC}@${latest}\`), then run ${slash} (Ask confirm); ${slash} alone would re-apply v${KIT_VERSION}.`
+      : `Run ${slash} (Ask confirm) to apply; never silent.`;
     return {
       status: "update-available",
       installedVersion: installed,

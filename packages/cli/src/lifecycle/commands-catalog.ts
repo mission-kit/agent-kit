@@ -20,6 +20,7 @@ import {
   discoverInstalledCommands,
 } from "../generator/claude-command-adapters.js";
 import { RUN_CATALOG, RUN_PROMOTE_BLOCKED } from "../plan-loop/dispatch.js";
+import { KIT_PATHS, KIT_SOURCE_PATHS } from "../utils/kit-paths.js";
 import { L0_ARTIFACTS } from "./l0.js";
 import { KIT_VERSION } from "./version.js";
 
@@ -29,7 +30,8 @@ export const COMMANDS_CATALOG_VERSION = "1.1.0";
 /** Catalog names are untrusted repo text: rows that do not match are dropped (ADR Decision 6). */
 export const COMMAND_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-const COMMANDS_PREFIX = ".cursor/commands/";
+/** L0 rows are matched by registry source, not by install target. */
+const COMMANDS_PREFIX = `${KIT_SOURCE_PATHS.commands}/`;
 
 /**
  * Registry `kind: command` rows that are not L0: pack members (L1) and curated rows (L2). The CLI
@@ -150,7 +152,9 @@ export async function buildCommandsCatalog(rootDir: string): Promise<CommandsCat
 }
 
 export function renderCommandsCatalog(catalog: CommandsCatalog): string {
-  if (catalog.commands.length === 0) return "No slash commands found in .cursor/commands/.";
+  if (catalog.commands.length === 0) {
+    return `No slash commands found in ${KIT_PATHS.kit.commands}/.`;
+  }
   const width = Math.max(...catalog.commands.map((c) => c.name.length)) + 1;
   return catalog.commands
     .map((c) => {

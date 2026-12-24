@@ -264,6 +264,7 @@ export function buildManifest(input: {
   profile?: string;
   packs?: string[];
   skills?: string[];
+  harnesses?: readonly string[];
   protected?: string[];
   personalization?: AgentKitManifest["personalization"];
   registryUrl?: string;
@@ -277,6 +278,7 @@ export function buildManifest(input: {
   if (input.profile) manifest.profile = input.profile;
   if (input.packs?.length) manifest.packs = [...new Set(input.packs)].sort();
   if (input.skills?.length) manifest.skills = [...new Set(input.skills)].sort();
+  if (input.harnesses) manifest.harnesses = [...input.harnesses];
   if (input.personalization) manifest.personalization = input.personalization;
   if (input.registryUrl || input.registryRef) {
     manifest.registry = {};

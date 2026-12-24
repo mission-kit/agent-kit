@@ -1,8 +1,8 @@
 /** Ambient types for dashboard/lib/outcome-ledger.mjs (consumed by CLI TypeScript). */
 
-export const OUTCOME_LEDGER_REL: ".cursor/context/outcome-ledger.json";
-export const TEST_RESULTS_REL: ".cursor/context/test-results.json";
-export const REPOSITORY_PROFILE_REL: ".cursor/agent-kit.config.json";
+export const OUTCOME_LEDGER_REL: string;
+export const TEST_RESULTS_REL: string;
+export const REPOSITORY_PROFILE_REL: string;
 export const OUTCOME_LEDGER_VERSION: 1;
 export const MAX_LEDGER_ENTRIES: number;
 export const MAX_TEST_RESULTS: number;

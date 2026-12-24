@@ -427,6 +427,17 @@ describe("helpers", () => {
     expect(packageForBin("missionkit.cmd")).toBe("@missionkit/agent-kit");
   });
 
+  it("packageForBin takes the package from the real path when there is one", () => {
+    const lib = `${HOME}/.nvm/versions/node/v24.1.0/lib/node_modules`;
+    expect(packageForBin("missionkit", `${lib}/@dadado/agent-kit-cli/dist/index.js`)).toBe(
+      "@dadado/agent-kit-cli",
+    );
+    expect(packageForBin("missionkit", `${lib}/missionkit/bin.js`)).toBe("missionkit");
+    expect(packageForBin("agent-kit", "/src/kit/packages/cli/dist/index.js")).toBe(
+      "@dadado/agent-kit-cli",
+    );
+  });
+
   it("homeRelative handles both separators", () => {
     expect(homeRelative("/home/op/x", "/home/op")).toBe("~/x");
     expect(homeRelative("C:\\Users\\op\\x", "C:\\Users\\op")).toBe("~/x");

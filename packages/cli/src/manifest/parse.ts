@@ -117,6 +117,7 @@ export function parseAgentKitManifest(raw: unknown, warnings: string[] = []): Ag
 
   const packs = assertKebabIdArray("packs", rest.packs, issues);
   const skills = assertKebabIdArray("skills", rest.skills, issues);
+  const harnesses = assertKebabIdArray("harnesses", rest.harnesses, issues);
   const protectedPaths = assertStringArray("protected", rest.protected, issues);
   const overrides = parseOverrides(rest.overrides, issues);
 
@@ -174,6 +175,7 @@ export function parseAgentKitManifest(raw: unknown, warnings: string[] = []): Ag
     "profile",
     "packs",
     "skills",
+    "harnesses",
     "protected",
     "overrides",
     "registry",
@@ -199,6 +201,7 @@ export function parseAgentKitManifest(raw: unknown, warnings: string[] = []): Ag
   if (typeof rest.profile === "string") manifest.profile = rest.profile;
   if (packs) manifest.packs = packs;
   if (skills) manifest.skills = skills;
+  if (harnesses) manifest.harnesses = harnesses;
   if (protectedPaths) manifest.protected = protectedPaths;
   if (overrides) manifest.overrides = overrides;
   if (registry) manifest.registry = registry;

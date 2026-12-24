@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { executeRun } from "../commands/run.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
+import { readKitEnv } from "../utils/kit-env.js";
 import { type AgentBackend, claudeBackend, resetClaudeVersionCache } from "./backends.js";
 import {
   createQueueStateWatcher,
@@ -157,9 +158,10 @@ describe("run-plan-all driver mode: queue owner lease", () => {
       return replyTo(gate, 1);
     });
     const childEnv: Array<string | undefined> = [];
+    vi.stubEnv("MISSIONKIT_QUEUE_LEASE_SESSION", "s-outside");
     const inner = fakeSpawn("gate");
     const spawnFn = ((cmd: string, args: string[], opts: Parameters<SpawnFn>[2]) => {
-      childEnv.push(opts?.env?.AGENT_KIT_QUEUE_LEASE_SESSION);
+      childEnv.push(readKitEnv("QUEUE_LEASE_SESSION", opts?.env));
       return inner(cmd, args, opts as never);
     }) as unknown as SpawnFn;
     const code = await runDispatchDriver({
@@ -179,6 +181,8 @@ describe("run-plan-all driver mode: queue owner lease", () => {
     // The agent sees its own session, so `agent-kit queue lease` answers "own" inside it.
     expect(childEnv).toEqual([held.session]);
     expect(process.env.AGENT_KIT_QUEUE_LEASE_SESSION).toBeUndefined();
+    expect(process.env.MISSIONKIT_QUEUE_LEASE_SESSION).toBe("s-outside");
+    vi.unstubAllEnvs();
     expect(existsSync(lockFile)).toBe(false);
   });
 });

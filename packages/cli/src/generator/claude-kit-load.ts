@@ -3,6 +3,7 @@ import path from "node:path";
 import { isFactoryCheckout } from "../installs/inspect.js";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
 import { ensureDir, fileExists } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { CLAUDE_HITL_FALLBACK } from "./claude-command-adapters.js";
 
 export const CLAUDE_MD_REL = "CLAUDE.md";
@@ -32,9 +33,9 @@ This repository uses Agent Kit / Mission Control. Before rediscovering the tree,
 ## Read first
 
 1. \`AGENTS.md\` - cross-IDE contract
-2. \`.cursor/project-context.md\` - verified repository facts (derived; prefer code, tests, SHAs when docs conflict)
-3. \`.cursor/HANDOFF.md\` - if present: active plan, next to-do, queue fields
-4. \`.cursor/commands/\` - slash catalog (Cursor). Follow the same HITL contracts here.
+2. \`${KIT_PATHS.contract.projectContext}\` - verified repository facts (derived; prefer code, tests, SHAs when docs conflict)
+3. \`${KIT_PATHS.contract.handoff}\` - if present: active plan, next to-do, queue fields
+4. \`${KIT_PATHS.kit.commands}/\` - slash catalog (Cursor). Follow the same HITL contracts here.
 
 Mid-session refresh: \`/agent-kit\`.
 
@@ -59,9 +60,9 @@ Read these files if they exist. Prefer a one-shot ASCII Mission Control snapshot
 1. Run \`agent-kit mission-control --once\` (or \`npx @dadado/agent-kit-cli mission-control --once\`) in the project root and paste the stdout frame as the snapshot. Do not start a live loop: Claude Code cannot sustain one across turns.
 2. If that command is missing or fails, fall back to reading:
    - \`AGENTS.md\`
-   - \`.cursor/project-context.md\`
-   - \`.cursor/HANDOFF.md\`
-   - The plan file named in HANDOFF \`- **Plan:**\` under \`.cursor/plans/\`
+   - \`${KIT_PATHS.contract.projectContext}\`
+   - \`${KIT_PATHS.contract.handoff}\`
+   - The plan file named in HANDOFF \`- **Plan:**\` under \`${KIT_PATHS.contract.plans}/\`
 
 If HANDOFF is missing, say so and point at \`/agent-kit-onboard\` or \`/start-project\` rather than inventing a plan.
 

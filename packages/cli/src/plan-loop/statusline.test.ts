@@ -77,7 +77,18 @@ describe("deriveStatuslineView: one test per state", () => {
     expect(deriveStatuslineView(input(QUEUE("running"), { lease: "stale" }))?.state).toBe(
       "stopped",
     );
-    expect(deriveStatuslineView(input(QUEUE("stopped")))?.state).toBe("stopped");
+    const onCursor = QUEUE("stopped").replace("gamma", "beta");
+    expect(deriveStatuslineView(input(onCursor))?.state).toBe("stopped");
+  });
+
+  it("a stopped queue: the Plan field's plan, and its to-dos decide the state", () => {
+    const other = QUEUE("stopped").replace("gamma", "alpha");
+    expect(deriveStatuslineView(input(other))).toEqual({
+      plan: "alpha",
+      done: 1,
+      total: 3,
+      state: "running",
+    });
   });
 
   it("no queue: in_progress to-do is running, open to-dos without one are stopped", () => {

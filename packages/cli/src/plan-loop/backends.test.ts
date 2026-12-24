@@ -332,6 +332,13 @@ describe("claudeRunCaps", () => {
     expect(
       claudeRunCaps({ [CLAUDE_MAX_TURNS_ENV]: "25", [CLAUDE_MAX_BUDGET_USD_ENV]: "1.5" }),
     ).toEqual({ caps: { maxTurns: 25, maxBudgetUsd: 1.5 }, invalid: [] });
+    expect(
+      claudeRunCaps({
+        MISSIONKIT_CLAUDE_MAX_TURNS: "5",
+        MISSIONKIT_CLAUDE_MAX_BUDGET_USD: "0.5",
+        [CLAUDE_MAX_TURNS_ENV]: "25",
+      }),
+    ).toEqual({ caps: { maxTurns: 5, maxBudgetUsd: 0.5 }, invalid: [] });
     const bad = claudeRunCaps({
       [CLAUDE_MAX_TURNS_ENV]: "lots",
       [CLAUDE_MAX_BUDGET_USD_ENV]: "-1",

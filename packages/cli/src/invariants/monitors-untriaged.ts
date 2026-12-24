@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { HANDOFF_REL, KIT_PATHS } from "../utils/kit-paths.js";
 import { TRIAGE_HEADING_RE } from "./triage-heading.js";
 
 const execFileAsync = promisify(execFile);
@@ -58,7 +59,7 @@ async function gitFreshMonitorNames(rootDir: string): Promise<Set<string>> {
   try {
     const { stdout } = await execFileAsync(
       "git",
-      ["status", "--porcelain", "--", ".cursor/memory"],
+      ["status", "--porcelain", "--", KIT_PATHS.contract.memory],
       { cwd: rootDir, maxBuffer: 2 * 1024 * 1024 },
     );
     for (const line of stdout.split("\n")) {
@@ -124,7 +125,7 @@ async function loadEntry(
  */
 export async function selectUntriagedMonitors(rootDir: string): Promise<UntriagedMonitorsResult> {
   const root = path.resolve(rootDir);
-  const memoryDir = path.join(root, ".cursor", "memory");
+  const memoryDir = path.join(root, KIT_PATHS.contract.memory);
   const allNames = await listMonitorFiles(memoryDir);
   const selectionOrder = ["git-fresh", "handoff-aligned", "untriaged-scan"] as const;
 
@@ -149,7 +150,7 @@ export async function selectUntriagedMonitors(rootDir: string): Promise<Untriage
 
   let handoff = "";
   try {
-    handoff = await readFile(path.join(root, ".cursor", "HANDOFF.md"), "utf8");
+    handoff = await readFile(path.join(root, HANDOFF_REL), "utf8");
   } catch {
     handoff = "";
   }
@@ -204,7 +205,7 @@ export async function readMonitorEntry(
 ): Promise<MonitorEntry | null> {
   return loadEntry(
     rootDir,
-    path.join(path.resolve(rootDir), ".cursor", "memory"),
+    path.join(path.resolve(rootDir), KIT_PATHS.contract.memory),
     fileName,
     bucket,
   );

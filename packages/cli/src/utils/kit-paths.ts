@@ -1,13 +1,24 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { KIT_DIR, KIT_PATHS } from "../../../../dashboard/lib/kit-paths.mjs";
+import { readKitEnv } from "./kit-env.js";
 
 /**
- * Shared relative paths for kit session / project files used across slim CLI.
- * POSIX literals so protected globs, joins, and messages stay stable across OS.
+ * Kit paths for the CLI. The table itself is `dashboard/lib/kit-paths.mjs`, plain `.mjs` so
+ * the dashboard and the repository scripts read the same one (its header says how each
+ * consumer gets it). CLI code imports from here, never a folder literal:
+ * `scripts/check-kit-paths.mjs` fails on a new one.
  */
+export {
+  KIT_DIR,
+  KIT_PATHS,
+  KIT_SOURCE_DIR,
+  KIT_SOURCE_PATHS,
+  NEXT_LAYOUT_MANIFEST_REL,
+} from "../../../../dashboard/lib/kit-paths.mjs";
 
 /** Active handoff file (inventory SoT with plan-index). */
-export const HANDOFF_REL = ".cursor/HANDOFF.md";
+export const HANDOFF_REL = KIT_PATHS.contract.handoff;
 
 /**
  * Skill directories that hold `<name>/SKILL.md` folders, in discovery order: kit core skills,
@@ -16,9 +27,9 @@ export const HANDOFF_REL = ".cursor/HANDOFF.md";
  * `agent-kit paths` so a host adapter (the pi extension) never names these paths itself.
  */
 export const SKILL_DIRS_REL = [
-  ".cursor/skills/core",
-  ".cursor/skills/domain",
-  ".cursor/skills/community",
+  KIT_PATHS.kit.skillsCore,
+  KIT_PATHS.kit.skillsDomain,
+  KIT_PATHS.kit.skillsCommunity,
 ] as const;
 
 /**
@@ -33,7 +44,7 @@ export const SKILL_DIRS_REL = [
  * separate worktree-safe-state work.
  */
 export const STATE_ROOT_ENV = "AGENT_KIT_STATE_ROOT";
-export const STATE_ROOT_DIRS = [".cursor", ".agent-kit"] as const;
+export const STATE_ROOT_DIRS = [KIT_DIR, ".agent-kit"] as const;
 export type StateRootDir = (typeof STATE_ROOT_DIRS)[number];
 
 export interface RunnerStatePaths {
@@ -44,16 +55,16 @@ export interface RunnerStatePaths {
   invalid?: string;
 }
 
-/** Validated runner state dir from the environment (default `.cursor`). */
+/** Validated runner state dir from the environment (default: the kit folder). */
 export function resolveStateDir(env: NodeJS.ProcessEnv = process.env): {
   stateDir: StateRootDir;
   invalid?: string;
 } {
-  const raw = (env[STATE_ROOT_ENV] ?? "").trim().replace(/\/+$/, "");
-  if (!raw) return { stateDir: ".cursor" };
+  const raw = (readKitEnv("STATE_ROOT", env) ?? "").trim().replace(/\/+$/, "");
+  if (!raw) return { stateDir: KIT_DIR };
   if ((STATE_ROOT_DIRS as readonly string[]).includes(raw))
     return { stateDir: raw as StateRootDir };
-  return { stateDir: ".cursor", invalid: raw };
+  return { stateDir: KIT_DIR, invalid: raw };
 }
 
 /** Absolute runner paths under `root` for the resolved state dir. */
@@ -62,11 +73,11 @@ export function runnerStatePaths(
   env: NodeJS.ProcessEnv = process.env,
 ): RunnerStatePaths {
   const { stateDir, invalid } = resolveStateDir(env);
-  const base = path.join(root, stateDir);
+  const own = stateDir === KIT_DIR;
   return {
     stateDir,
-    loopLogsDir: path.join(base, "loop-logs"),
-    stopFile: path.join(base, "loop.stop"),
+    loopLogsDir: path.join(root, own ? KIT_PATHS.local.loopLogs : `${stateDir}/loop-logs`),
+    stopFile: path.join(root, own ? KIT_PATHS.local.loopStop : `${stateDir}/loop.stop`),
     ...(invalid !== undefined ? { invalid } : {}),
   };
 }

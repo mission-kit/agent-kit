@@ -32,6 +32,8 @@
 import { execFileSync } from "node:child_process";
 import { access } from "node:fs/promises";
 import path from "node:path";
+import { readKitEnv } from "../utils/kit-env.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import {
   type AgentBackend,
   type BackendRunResult,
@@ -86,7 +88,7 @@ export type CodexAuth =
  * environment only (never `~/.codex`).
  */
 export function resolveCodexAuth(env: NodeJS.ProcessEnv): CodexAuth {
-  if (env[CODEX_CHATGPT_LOGIN_ENV] === "1") return { mode: "chatgpt-login", env };
+  if (readKitEnv("CODEX_CHATGPT_LOGIN", env) === "1") return { mode: "chatgpt-login", env };
   const key = env.CODEX_API_KEY || env.OPENAI_API_KEY;
   if (!key) {
     return {
@@ -100,10 +102,10 @@ export function resolveCodexAuth(env: NodeJS.ProcessEnv): CodexAuth {
 /** Pointer that stands in for a Claude Code command adapter (same contract, codex wording). */
 export function codexSlashPointer(name: string): string {
   return [
-    `Read \`.cursor/commands/${name}.md\` now and follow that contract exactly — it is the source of truth for /${name}; this paragraph is only a thin adapter for the Codex CLI.`,
+    `Read \`${KIT_PATHS.kit.commands}/${name}.md\` now and follow that contract exactly — it is the source of truth for /${name}; this paragraph is only a thin adapter for the Codex CLI.`,
     "",
     "Adapter rules (Codex CLI, headless):",
-    "- Ask questions is unavailable here: print one line `HITL_GATE: <ask-id> | <label 1> | <label 2> | ...` immediately followed by the same labels as one numbered list, one list per message, then end your turn and WAIT for the answer (ask-id and labels: `.cursor/skills/core/hitl-gates/SKILL.md`). The answer arrives as your next prompt, `HITL_REPLY: <ask-id> | operator reply <n> | <label>`; cite that line as the Ask provenance.",
+    `- Ask questions is unavailable here: print one line \`HITL_GATE: <ask-id> | <label 1> | <label 2> | ...\` immediately followed by the same labels as one numbered list, one list per message, then end your turn and WAIT for the answer (ask-id and labels: \`${KIT_PATHS.kit.skillsCore}/hitl-gates/SKILL.md\`). The answer arrives as your next prompt, \`HITL_REPLY: <ask-id> | operator reply <n> | <label>\`; cite that line as the Ask provenance.`,
     "- Skip or cancel means stop.",
     "- Never `/git-prod` without an explicit operator yes.",
     "- Do not clone Cursor hooks or invent behavior beyond the SoT file.",
@@ -123,7 +125,7 @@ export async function codexPrompt(
 ): Promise<{ ok: true; prompt: string } | { ok: false; missing: string }> {
   const m = /^\/([A-Za-z0-9][A-Za-z0-9_-]*)/.exec(prompt.trimStart());
   if (!m?.[1]) return { ok: true, prompt };
-  const rel = path.join(".cursor", "commands", `${m[1]}.md`);
+  const rel = path.join(KIT_PATHS.kit.commands, `${m[1]}.md`);
   try {
     await access(path.join(workspace, rel));
   } catch {

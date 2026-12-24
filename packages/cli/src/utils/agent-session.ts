@@ -9,6 +9,7 @@
 
 import { CLAUDE_NESTED_SESSION_KEYS } from "../plan-loop/backends.js";
 import { QUEUE_LEASE_SESSION_ENV } from "../plan-loop/queue-lease.js";
+import { KIT_ENV_PREFIX } from "./kit-env.js";
 
 /** Set by the kit on headless children (external review, plan-loop spawns). */
 export const AGENT_KIT_HEADLESS_ENV = "AGENT_KIT_HEADLESS";
@@ -22,8 +23,11 @@ export const AGENT_KIT_HEADLESS_ENV = "AGENT_KIT_HEADLESS";
 export const AGENT_SESSION_MARKERS: readonly { key: string; label: string }[] = [
   ...CLAUDE_NESTED_SESSION_KEYS.map((key) => ({ key, label: "Claude Code agent session" })),
   { key: "CURSOR_AGENT", label: "Cursor agent session" },
+  // Both names count, not `readKitEnv`: an empty new name must not hide a marker.
   { key: AGENT_KIT_HEADLESS_ENV, label: "headless Agent Kit run" },
+  { key: `${KIT_ENV_PREFIX}HEADLESS`, label: "headless Agent Kit run" },
   { key: QUEUE_LEASE_SESSION_ENV, label: "Agent Kit plan loop" },
+  { key: `${KIT_ENV_PREFIX}QUEUE_LEASE_SESSION`, label: "Agent Kit plan loop" },
 ];
 
 function markerSet(value: string | undefined): boolean {

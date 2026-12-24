@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { KIT_PATHS } from "../../dashboard/lib/kit-paths.mjs";
 
 const KINDS = new Set(["recap", "release", "contributor-ask"]);
 const CHANNELS = new Set(["x", "medium", "substack", "hn", "github", "site"]);
@@ -82,7 +83,7 @@ export function renderDraft(opts, day) {
 }
 
 export function draftsDir(repoRoot) {
-  return join(repoRoot, ".cursor", "comms-drafts");
+  return join(repoRoot, KIT_PATHS.local.commsDrafts);
 }
 
 export function writeDraft(repoRoot, draft, { forceNew = false } = {}) {

@@ -1,0 +1,131 @@
+.claude/commands/agent-kit.md: sha256 88c642e904a1adb5b6002d75af27b823d9ec71de9ee0e51ec7f5b205e423c142
+.cursor/agent-kit.config.json: sha256 f02c924973bfba6ca321d2e95024c2a92802556e870542347bc917f6ba7676d9
+.cursor/agent-kit.json: sha256 b0eec26bdc8d4c6b8a4ea7910b80bf66efe94b667e87e237925a951f5202771d
+.cursor/agent-kit.managed-hashes.json: sha256 ebcc1083565672e9eceb3dc6d9a34c6a77897d27a629d779acd8d929c55714c6
+.cursor/agent-kit.qwen-settings.json: sha256 a6126fb55b2b01d77c2f3a02facbc3bbd130d52e06e98bdf3c6d45101ac111fe
+.cursor/agents/fixture-agent.md: copy registry/packs/devops/agents/fixture-agent.md
+.cursor/commands/agent-kit-onboard.md: copy .cursor/commands/agent-kit-onboard.md
+.cursor/commands/archive-plan.md: copy .cursor/commands/archive-plan.md
+.cursor/commands/backlog-add.md: copy .cursor/commands/backlog-add.md
+.cursor/commands/backlog-cancel.md: copy .cursor/commands/backlog-cancel.md
+.cursor/commands/backlog-delete.md: copy .cursor/commands/backlog-delete.md
+.cursor/commands/backlog-edit.md: copy .cursor/commands/backlog-edit.md
+.cursor/commands/cancel-plan.md: copy .cursor/commands/cancel-plan.md
+.cursor/commands/continue-plan.md: copy .cursor/commands/continue-plan.md
+.cursor/commands/cursor-update-awareness.md: copy .cursor/commands/cursor-update-awareness.md
+.cursor/commands/dashboard-broadcast.md: copy .cursor/commands/dashboard-broadcast.md
+.cursor/commands/dashboard.md: copy .cursor/commands/dashboard.md
+.cursor/commands/dogfood.md: copy .cursor/commands/dogfood.md
+.cursor/commands/field-report-resolve.md: copy .cursor/commands/field-report-resolve.md
+.cursor/commands/fixture-command.md: copy registry/packs/devops/commands/fixture-command.md
+.cursor/commands/git-prod.md: copy .cursor/commands/git-prod.md
+.cursor/commands/git-staging.md: copy .cursor/commands/git-staging.md
+.cursor/commands/handoff.md: copy .cursor/commands/handoff.md
+.cursor/commands/hotfix.md: copy .cursor/commands/hotfix.md
+.cursor/commands/plan-external-review.md: copy .cursor/commands/plan-external-review.md
+.cursor/commands/plan-review-triage.md: copy .cursor/commands/plan-review-triage.md
+.cursor/commands/qa.md: copy .cursor/commands/qa.md
+.cursor/commands/resolve-conflicts.md: copy .cursor/commands/resolve-conflicts.md
+.cursor/commands/review-pack.md: copy .cursor/commands/review-pack.md
+.cursor/commands/run-plan-all.md: copy .cursor/commands/run-plan-all.md
+.cursor/commands/run-plan-loop.md: copy .cursor/commands/run-plan-loop.md
+.cursor/commands/run-plan-orchestrated.md: copy .cursor/commands/run-plan-orchestrated.md
+.cursor/commands/run-plan.md: copy .cursor/commands/run-plan.md
+.cursor/commands/start-project.md: copy .cursor/commands/start-project.md
+.cursor/commands/summary.md: copy .cursor/commands/summary.md
+.cursor/commands/update.md: copy .cursor/commands/update.md
+.cursor/context/config.example.json: copy .cursor/context/config.example.json
+.cursor/context/config.json: sha256 6aebe802814940f3efdbcd69f218f5191a5dfbf05df3d2e1a390c65323543d89
+.cursor/context/personalization.json: sha256 d87b9f8e8f948ac4e2730e4df4ba5d98c32069431f86561fb01a0ba978fe1833
+.cursor/context/readiness.json: present
+.cursor/context/templates/adr.md: copy .cursor/context/templates/adr.md
+.cursor/context/templates/command-worker-prompt.md: copy .cursor/context/templates/command-worker-prompt.md
+.cursor/context/templates/context-pack.md: copy .cursor/context/templates/context-pack.md
+.cursor/context/templates/fixture-context.md: copy registry/packs/context-management/templates/fixture-context.md
+.cursor/context/templates/handoff.md: copy .cursor/context/templates/handoff.md
+.cursor/context/templates/memory-entry.md: copy .cursor/context/templates/memory-entry.md
+.cursor/context/templates/plan-external-review-prompt.md: copy .cursor/context/templates/plan-external-review-prompt.md
+.cursor/context/templates/plan-monitor.md: copy .cursor/context/templates/plan-monitor.md
+.cursor/context/templates/plan.md: copy .cursor/context/templates/plan.md
+.cursor/context/templates/task-brief.md: copy .cursor/context/templates/task-brief.md
+.cursor/hooks.json: copy .cursor/hooks.json
+.cursor/hooks/agent/after-edit-schema.sh +x: copy .cursor/hooks/agent/after-edit-schema.sh
+.cursor/hooks/agent/guard-shell.sh +x: copy .cursor/hooks/agent/guard-shell.sh
+.cursor/hooks/agent/pre-compact.sh +x: copy .cursor/hooks/agent/pre-compact.sh
+.cursor/hooks/agent/resolve-agent-kit.sh +x: copy .cursor/hooks/agent/resolve-agent-kit.sh
+.cursor/hooks/agent/secrets-prompt.sh +x: copy .cursor/hooks/agent/secrets-prompt.sh
+.cursor/hooks/agent/session-start.sh +x: copy .cursor/hooks/agent/session-start.sh
+.cursor/hooks/fixture-hook.sh +x: copy registry/packs/devops/hooks/fixture-hook.sh
+.cursor/hooks/pre-commit/check-secrets.sh +x: copy .cursor/hooks/pre-commit/check-secrets.sh
+.cursor/project-context.md: sha256 dc48eaeecaad900935e2a7818c5a5e9253486fdb4b073e17d4c0e1f46d9a44b4
+.cursor/rules/agent-output-hygiene.mdc: copy .cursor/rules/agent-output-hygiene.mdc
+.cursor/rules/config-secret-hygiene.mdc: copy .cursor/rules/config-secret-hygiene.mdc
+.cursor/rules/context-guardian.mdc: copy .cursor/rules/context-guardian.mdc
+.cursor/rules/cursor-plan-handoff.mdc: copy .cursor/rules/cursor-plan-handoff.mdc
+.cursor/rules/cursor-skills-general.mdc: copy .cursor/rules/cursor-skills-general.mdc
+.cursor/rules/cursor-skills-git-workflow.mdc: copy .cursor/rules/cursor-skills-git-workflow.mdc
+.cursor/rules/docs-professional-standard.mdc: copy .cursor/rules/docs-professional-standard.mdc
+.cursor/rules/fixture-rule.mdc: copy registry/packs/devops/rules/fixture-rule.mdc
+.cursor/rules/git-secrets-safety.mdc: copy registry/rules/git-secrets-safety.mdc
+.cursor/rules/hitl-ask-questions.mdc: copy .cursor/rules/hitl-ask-questions.mdc
+.cursor/rules/memory-loop.mdc: copy .cursor/rules/memory-loop.mdc
+.cursor/rules/ux-tone.mdc: copy .cursor/rules/ux-tone.mdc
+.cursor/scripts/field-report-cadence-bump.sh +x: copy .cursor/scripts/field-report-cadence-bump.sh
+.cursor/scripts/plan-external-review.sh +x: copy .cursor/scripts/plan-external-review.sh
+.cursor/scripts/run-plan-all-consolidate.sh +x: copy .cursor/scripts/run-plan-all-consolidate.sh
+.cursor/skills/community/fixture-community/SKILL.md: copy registry/skills/quality/fixture-community/SKILL.md
+.cursor/skills/community/fixture-community/reference.md: copy registry/skills/quality/fixture-community/reference.md
+.cursor/skills/core/agent-kit-onboard/procedure.md: copy .cursor/skills/core/agent-kit-onboard/procedure.md
+.cursor/skills/core/backlog-add/procedure.md: copy .cursor/skills/core/backlog-add/procedure.md
+.cursor/skills/core/dashboard-broadcast/SKILL.md: copy .cursor/skills/core/dashboard-broadcast/SKILL.md
+.cursor/skills/core/field-report-resolve/procedure.md: copy .cursor/skills/core/field-report-resolve/procedure.md
+.cursor/skills/core/fixture-core/SKILL.md: copy registry/skills/core/fixture-core/SKILL.md
+.cursor/skills/core/fixture-core/reference.md: copy registry/skills/core/fixture-core/reference.md
+.cursor/skills/core/hitl-gates/SKILL.md: copy .cursor/skills/core/hitl-gates/SKILL.md
+.cursor/skills/core/hitl-gates/pending-ticket.md: copy .cursor/skills/core/hitl-gates/pending-ticket.md
+.cursor/skills/core/hitl-gates/procedures.md: copy .cursor/skills/core/hitl-gates/procedures.md
+.cursor/skills/core/hitl-gates/promote-merge-wait.md: copy .cursor/skills/core/hitl-gates/promote-merge-wait.md
+.cursor/skills/core/hitl-gates/run-plan-all-queue.md: copy .cursor/skills/core/hitl-gates/run-plan-all-queue.md
+.cursor/skills/core/hitl-gates/run-plan-tick-contract.md: copy .cursor/skills/core/hitl-gates/run-plan-tick-contract.md
+.cursor/skills/core/hitl-gates/start-project-intake.md: copy .cursor/skills/core/hitl-gates/start-project-intake.md
+.cursor/skills/core/plan-external-review/procedure.md: copy .cursor/skills/core/plan-external-review/procedure.md
+.cursor/skills/core/plan-review-triage/procedure.md: copy .cursor/skills/core/plan-review-triage/procedure.md
+.cursor/skills/core/qa/SKILL.md: copy .cursor/skills/core/qa/SKILL.md
+.gitignore: sha256 97b27bb12dd7ccab894ac492ece0c0005d75184c0a4f0000459bad80ba810a42
+.qwen/commands/agent-kit-onboard.md: sha256 2c70ee7f41f09d9844495fd417080d44e1dbdf4fddb6d4c53dc2fd29a8bb59c9
+.qwen/commands/agent-kit-summary.md: sha256 eb2d3826f5d0d5aa721d74d425980d52c3ade498ef1ad55cee9dc1f8c5a4f713
+.qwen/commands/agent-kit-update.md: sha256 12e389b40f1f85a321dab88039b67130adfbd88912e996f0d018dd0d5bbcc134
+.qwen/commands/archive-plan.md: sha256 22044a74783b7bef224f965093c578e22decf3d6806ea37e23b1dad182599ba6
+.qwen/commands/backlog-add.md: sha256 c6ced491d728bd4322df6d09e2a4e0f7c40626d30d6cd1c76c82686ee71fad00
+.qwen/commands/backlog-cancel.md: sha256 c4256212f0aaa5d84f160a6f947e6c413ab48ffa7f6d368490752a3a92407975
+.qwen/commands/backlog-delete.md: sha256 d7a8ce2e133330c15968fb58dcc16162ebf152e6d3c4babcbf94a921600fe03d
+.qwen/commands/backlog-edit.md: sha256 f29550371420db31d20da7b122a5a356a12977017ddce34ac6e3426dc14d3bc5
+.qwen/commands/cancel-plan.md: sha256 1588fb2c49a784bbc00fca5afbe0a15f90c8c46c301ae9039a5941b2cae55224
+.qwen/commands/continue-plan.md: sha256 5ca278710f7f1a03547e8c3d3757e78037295e1a921821d54d3870d1884cd613
+.qwen/commands/cursor-update-awareness.md: sha256 5da4e6fae60afe301dd9dc88e6a65d39d07d113835e192be89d6f1c266035245
+.qwen/commands/dashboard-broadcast.md: sha256 7d4e23a403798574b81552f98e1bfd6a2cb9238e701565a13ebc3bb2bc91f2af
+.qwen/commands/dashboard.md: sha256 4f962435eebc7045ca53d60c0e80d85e8dc1f6642f4596cfaec71ea4ac75266e
+.qwen/commands/dogfood.md: sha256 902622f183eb23b2e6922a7a1a180330f2c15071d9cce8bdfe696f73e08c4408
+.qwen/commands/field-report-resolve.md: sha256 cec91b48dce36f80d5c2c4a12b30108acb6d9e628f4d41ca688dcd3213ac71cc
+.qwen/commands/fixture-command.md: sha256 154ee8bcc55fa19c5e9756f530a326e94f6d66d002f4b58847772e65c33077a6
+.qwen/commands/git-prod.md: sha256 b0f1844b09f7a2ff390786a7c8cc165280791266c847b10866012d1fdf5d6ea3
+.qwen/commands/git-staging.md: sha256 ba0f8fc8d7adb47200a5874708692c4bdb8749d92bfa6309721577a554582c42
+.qwen/commands/handoff.md: sha256 6178bdbe427746d9f744548160af0650bcd1a17b2e45d4a605d9176a92c02f87
+.qwen/commands/hotfix.md: sha256 de4e5d753f390b8324a8aaa228b45d1c0018c8c094aac2bc725d7bf06e3044be
+.qwen/commands/plan-external-review.md: sha256 497fd6f8b7b42c9592a32e8a4af5f4c689a6ae94a76c753bfdda46605fa3c36f
+.qwen/commands/plan-review-triage.md: sha256 90865b5b8a61719f050f1651d7c40aba7fd2c0e90be92cf713fcb403cf983c73
+.qwen/commands/qa.md: sha256 4cc58542a8e73dff66ccaf6a15de4d300ee86b86aad4058f5215b2eae06f8461
+.qwen/commands/resolve-conflicts.md: sha256 7feab02a8842df65a058801319b9f91956405a2c44087ba1e06a1c4f27f5f5cf
+.qwen/commands/review-pack.md: sha256 b398b179ff4e20d450fc87a1fb14c2419d1ecc2a56cd0d9194c014b9c6fd6d33
+.qwen/commands/run-plan-all.md: sha256 ed438ad6b7e6f38c5fdba26311a88ff370efb2b7181dfe77c3b73eff5810d7f2
+.qwen/commands/run-plan-loop.md: sha256 ed645cb3dd1d245aedfbec4a850aa7123f88372a4db4a45c62c84527b04c24de
+.qwen/commands/run-plan-orchestrated.md: sha256 b11151a6cedd23c98573b568cc90af14d34e9664b69b3e410a8a1609152b39c8
+.qwen/commands/run-plan.md: sha256 5beac1eb5ebce2f740541488aac24b4723fc5f3ca3242001e0cc38d9b24df3ba
+.qwen/commands/start-project.md: sha256 2ace26dc88ae7fbb1fca42f42c3559aec76a053c3a3f489062c764ba6969802c
+.qwen/settings.json: sha256 2ecd7492cd1ec4981f206442b8679537bdc29f216fe0532353449b4e6d3d1697
+AGENTS.md: sha256 befa6341c6ce1159c84431c2abbd1de8b3407613be56a1699fe06d075bef3a40
+CLAUDE.md: sha256 3ecb26922322dbf23811efa1525f04a0b4b89beaa43dbf3ecf850abedf9c654c
+autogit/gitupdate.md: copy autogit/gitupdate.md
+autogit/plan-routine.md: copy autogit/plan-routine.md
+git-hooks/prepare-commit-msg: copy git-hooks/prepare-commit-msg
+templates/fixture-ci.yml: copy registry/packs/devops/templates/fixture-ci.yml

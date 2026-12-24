@@ -9,6 +9,8 @@ import {
   normalizePreferredBrowser,
   readPreferredBrowserFromConfig,
 } from "../../../../dashboard/lib/open-browser.mjs";
+import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
+import { readKitEnv } from "../utils/kit-env.js";
 import { logger } from "../utils/logger.js";
 import { negatedFlag } from "./negated-flag.js";
 
@@ -121,9 +123,8 @@ export async function findDashboardStart(
     dir = parent;
   }
 
-  for (const key of ["MISSION_CONTROL_KIT_ROOT", "AGENT_KIT_HOME"] as const) {
-    const base = env[key];
-    if (!base || typeof base !== "string" || !base.trim()) continue;
+  for (const base of [env.MISSION_CONTROL_KIT_ROOT, readKitEnv("HOME", env)]) {
+    if (!base?.trim()) continue;
     const candidate = path.join(path.resolve(base.trim()), "dashboard", "start.mjs");
     try {
       await access(candidate);
@@ -157,7 +158,7 @@ export function resolveDashboardSnapshotRoot(cwd: string): string {
   const abs = path.resolve(cwd);
   let dir = abs;
   for (;;) {
-    if (existsSync(path.join(dir, ".cursor", "agent-kit.json"))) {
+    if (existsSync(path.join(dir, MANIFEST_RELATIVE_PATH))) {
       return dir;
     }
     const parent = path.dirname(dir);
@@ -198,8 +199,7 @@ export const dashboardCommand = defineCommand({
     cwd: {
       type: "string",
       default: process.cwd(),
-      description:
-        "Workspace to snapshot (nearest .cursor/agent-kit.json, else git root); also searched upward for dashboard/start.mjs",
+      description: `Workspace to snapshot (nearest ${MANIFEST_RELATIVE_PATH}, else git root); also searched upward for dashboard/start.mjs`,
     },
     "no-open": {
       type: "boolean",

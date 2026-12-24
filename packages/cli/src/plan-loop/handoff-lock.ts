@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { ensurePathIgnored, gitAt } from "../utils/git-local-exclude.js";
+import { readKitEnv } from "../utils/kit-env.js";
 import { HANDOFF_REL } from "../utils/kit-paths.js";
 import {
   CLAIMS_RELDIR,
@@ -12,7 +13,7 @@ import {
   readClaims,
   releaseClaims,
 } from "./path-claims.js";
-import { procParent, procStart, QUEUE_LEASE_SESSION_ENV } from "./queue-lease.js";
+import { procParent, procStart } from "./queue-lease.js";
 
 /**
  * HANDOFF write lock (ADR 2026-12-19_parallel-sessions-isolation-model,
@@ -67,7 +68,7 @@ export interface HandoffLockOptions {
 
 function selfOwner(env: NodeJS.ProcessEnv): ClaimOwner {
   const sessionId =
-    env.CLAUDE_CODE_SESSION_ID?.trim() || env[QUEUE_LEASE_SESSION_ENV]?.trim() || null;
+    env.CLAUDE_CODE_SESSION_ID?.trim() || readKitEnv("QUEUE_LEASE_SESSION", env)?.trim() || null;
   return { pid: process.pid, start: procStart(process.pid), sessionId };
 }
 

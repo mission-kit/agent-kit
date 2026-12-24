@@ -2,7 +2,7 @@
  * Claude Code command adapters: `.claude/commands/<name>.md` thin pointer
  * files, one per installed `.cursor/commands/<name>.md`, so Claude Code's
  * slash catalog mirrors whatever the consumer actually installed. Written when
- * Claude Code is detected or `--claude` is passed (`scanner/detect-claude.ts`);
+ * Claude Code is detected or `--claude` is passed (`harness/claude-detect.ts`);
  * this module has no gate of its own.
  *
  * Thin adapters, single SoT (ADR 2026-08-13_claude-cli-kit-load-bootstrap.md,
@@ -33,8 +33,9 @@ import {
 } from "../lifecycle/overlay.js";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
 import { ensureDir, fileExists } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
-export const CURSOR_COMMANDS_DIR_REL = ".cursor/commands";
+export const CURSOR_COMMANDS_DIR_REL = KIT_PATHS.kit.commands;
 export const CLAUDE_COMMANDS_DIR_REL = ".claude/commands";
 
 /** The kit-load `/agent-kit` refresh command; never fought by generation. */
@@ -109,7 +110,7 @@ export function parseCommandFrontmatter(name: string, raw: string): SourceComman
 }
 
 /** Numbered-list HITL fallback shared by every Claude Code adapter and the kit-load CLAUDE.md. */
-export const CLAUDE_HITL_FALLBACK = `Cursor "Ask questions" is unavailable here: use AskUserQuestion when possible, else print one line \`HITL_GATE: <ask-id> | <label 1> | <label 2> | ...\` immediately followed by the same labels as one numbered list, one list per message, and WAIT for the answer (ask-id and labels: \`.cursor/skills/core/hitl-gates/SKILL.md\`). A headless reply arrives as \`HITL_REPLY: <ask-id> | operator reply <n> | <label>\`; cite that line as the Ask provenance.`;
+export const CLAUDE_HITL_FALLBACK = `Cursor "Ask questions" is unavailable here: use AskUserQuestion when possible, else print one line \`HITL_GATE: <ask-id> | <label 1> | <label 2> | ...\` immediately followed by the same labels as one numbered list, one list per message, and WAIT for the answer (ask-id and labels: \`${KIT_PATHS.kit.skillsCore}/hitl-gates/SKILL.md\`). A headless reply arrives as \`HITL_REPLY: <ask-id> | operator reply <n> | <label>\`; cite that line as the Ask provenance.`;
 
 /**
  * Production promote, destructive, and multi-plan commands: rendered with
@@ -129,6 +130,9 @@ export const MODEL_INVOCATION_DISABLED = new Set([
   "run-plan-all",
 ]);
 
+/** In every rendered adapter; tells one apart from a command the user wrote. */
+export const CLAUDE_ADAPTER_MARKER = "this file is only a thin adapter for Claude Code";
+
 export function renderClaudeCommandAdapter(command: SourceCommand): string {
   const invocation = MODEL_INVOCATION_DISABLED.has(command.name)
     ? "disable-model-invocation: true\n"
@@ -137,7 +141,7 @@ export function renderClaudeCommandAdapter(command: SourceCommand): string {
 description: ${yamlScalar(command.description)}
 ${invocation}---
 
-Read \`.cursor/commands/${command.name}.md\` now and follow that contract exactly — it is the source of truth for /${command.name}; this file is only a thin adapter for Claude Code.
+Read \`${KIT_PATHS.kit.commands}/${command.name}.md\` now and follow that contract exactly — it is the source of truth for /${command.name}; ${CLAUDE_ADAPTER_MARKER}.
 
 Adapter rules (Claude Code CLI):
 - ${CLAUDE_HITL_FALLBACK}
@@ -176,14 +180,34 @@ export async function discoverInstalledCommands(rootDir: string): Promise<Source
   return commands;
 }
 
+/** Where the adapters of one coding agent go and what they say. */
+export interface CommandAdapterTarget {
+  /** Repository path of an adapter. */
+  relPath(commandName: string): string;
+  render(command: SourceCommand): string;
+}
+
+const CLAUDE_ADAPTERS: CommandAdapterTarget = {
+  relPath: (name) => path.posix.join(CLAUDE_COMMANDS_DIR_REL, `${name}.md`),
+  render: renderClaudeCommandAdapter,
+};
+
 /**
  * Generate/refresh `.claude/commands/<name>.md` pointer adapters for every
  * installed `.cursor/commands/*.md`. No adapter is written for a command the
  * consumer did not install. Caller decides whether to invoke this at all
  * (the gate lives in `install` / `update`, not here).
  */
-export async function generateClaudeCommandAdapters(
+export function generateClaudeCommandAdapters(
   rootDir: string,
+): Promise<ClaudeCommandAdapterResult[]> {
+  return generateCommandAdapters(rootDir, CLAUDE_ADAPTERS);
+}
+
+/** The same pass for any coding agent that reads one Markdown file per command. */
+export async function generateCommandAdapters(
+  rootDir: string,
+  target: CommandAdapterTarget,
 ): Promise<ClaudeCommandAdapterResult[]> {
   const commands = await discoverInstalledCommands(rootDir);
   if (commands.length === 0) return [];
@@ -193,11 +217,11 @@ export async function generateClaudeCommandAdapters(
   let ledgerDirty = false;
 
   for (const command of commands) {
-    const relPath = path.posix.join(CLAUDE_COMMANDS_DIR_REL, `${command.name}.md`);
-    const rendered = renderClaudeCommandAdapter(command);
+    const relPath = target.relPath(command.name);
+    const rendered = target.render(command);
     const abs = resolveContained(rootDir, relPath);
 
-    // Never read or write through a symlinked adapter file or .claude/ dirs.
+    // Never read or write through a symlinked adapter file or folder.
     if (!(await isRealWriteTargetContained(rootDir, abs))) {
       results.push({ relativePath: relPath, status: "skipped-symlink" });
       continue;

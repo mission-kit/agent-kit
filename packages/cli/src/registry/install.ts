@@ -14,8 +14,9 @@ import {
 } from "../lifecycle/overlay.js";
 import { resolveContained } from "../lifecycle/paths.js";
 import { readJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { allSkills, findPack, loadRegistry } from "./client.js";
-import { REGISTRY_INDEX_REL } from "./paths.js";
+import { installTargetOf, isKitSource, REGISTRY_INDEX_REL } from "./paths.js";
 import type { RegistryIndex, RegistrySkill } from "./types.js";
 
 export interface PackMember {
@@ -45,8 +46,8 @@ export interface InstallOptions {
 
 /** Where a skill's files land in a consumer tree: `.cursor/skills/<category>/<id>/`. */
 export function skillTargetDir(skillPath: string, skillId: string): string {
-  const category = skillPath.includes("/core/") ? "core" : "community";
-  return path.posix.join(".cursor", "skills", category, skillId);
+  const { skillsCore, skillsCommunity } = KIT_PATHS.kit;
+  return path.posix.join(skillPath.includes("/core/") ? skillsCore : skillsCommunity, skillId);
 }
 
 /**
@@ -101,22 +102,22 @@ function targetForMember(member: PackMember): { sourceRel: string; targetRel: st
     case "rule":
       return {
         sourceRel: member.source,
-        targetRel: path.posix.join(".cursor", "rules", path.posix.basename(member.source)),
+        targetRel: path.posix.join(KIT_PATHS.kit.rules, path.posix.basename(member.source)),
       };
     case "agent":
       return {
         sourceRel: member.source,
-        targetRel: path.posix.join(".cursor", "agents", path.posix.basename(member.source)),
+        targetRel: path.posix.join(KIT_PATHS.kit.agents, path.posix.basename(member.source)),
       };
     case "command":
       return {
         sourceRel: member.source,
-        targetRel: path.posix.join(".cursor", "commands", path.posix.basename(member.source)),
+        targetRel: path.posix.join(KIT_PATHS.kit.commands, path.posix.basename(member.source)),
       };
     case "hook": {
-      const targetRel = member.source.startsWith(".cursor/")
-        ? member.source
-        : path.posix.join(".cursor", "hooks", path.posix.basename(member.source));
+      const targetRel = isKitSource(member.source)
+        ? installTargetOf(member.source)
+        : path.posix.join(KIT_PATHS.kit.hooks, path.posix.basename(member.source));
       return { sourceRel: member.source, targetRel };
     }
     case "template": {
@@ -128,7 +129,7 @@ function targetForMember(member: PackMember): { sourceRel: string; targetRel: st
       ) {
         return {
           sourceRel: member.source,
-          targetRel: path.posix.join(".cursor", "context", "templates", base),
+          targetRel: path.posix.join(KIT_PATHS.kit.templates, base),
         };
       }
       // DevOps scaffolding (CI, CODEOWNERS) installs under project templates/

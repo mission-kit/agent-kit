@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { ScanResult } from "../types.js";
 import { listDirectory } from "../utils/fs.js";
+import { KIT_DIR } from "../utils/kit-paths.js";
 import { detectGit, listTrackedFiles } from "./detect-git.js";
 import { detectIde } from "./detect-ide.js";
 import { detectInfra } from "./detect-infra.js";
@@ -13,7 +14,8 @@ const GREENFIELD_SAFE_FILES = new Set([
   ".gitignore",
   "LICENSE",
   "README.md",
-  ".cursor",
+  KIT_DIR,
+  ".cursor", // the user's own Cursor files
   ".vscode",
 ]);
 

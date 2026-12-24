@@ -46,6 +46,16 @@
       },
       "description": "L2 stack skill ids installed from the registry."
     },
+    "harnesses": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "description": "Coding agents whose files agent-kit update keeps current (e.g. claude). Empty: the kit core only. Absent: written by a CLI without the field. An id the CLI does not know is kept."
+    },
     "protected": {
       "type": "array",
       "uniqueItems": true,

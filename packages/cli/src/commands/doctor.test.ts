@@ -287,10 +287,56 @@ describe("printDoctorSummary: npx run", () => {
     try {
       printDoctorSummary(result, root);
       const text = spy.mock.calls.map((call) => call.join(" ")).join("\n");
-      expect(text).toContain("bin on PATH (agent-kit): not installed (this run is npx");
+      expect(text).toContain(
+        "bin on PATH (missionkit or agent-kit): not installed (this run is npx",
+      );
       expect(text).not.toContain("_npx");
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("doctor forge e-mail visibility", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  async function printed(status: "public" | "private"): Promise<string> {
+    const root = await makeTempDir("agent-kit-doctor-forge-email-");
+    const result = await runDoctor(root, { assessForgeEmail: async () => ({ status }) });
+    expect(result.forgeEmail).toEqual({ status });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    printDoctorSummary(result, root);
+    const text = log.mock.calls.flat().join("\n");
+    log.mockRestore();
+    return text;
+  }
+
+  it("warns when the primary e-mail is public and stays silent when private", async () => {
+    expect(await printed("public")).toContain("forge e-mail: WARN");
+    expect(await printed("private")).not.toContain("forge e-mail");
+  });
+
+  it("does not check unless the caller passes the lookup", async () => {
+    const root = await makeTempDir("agent-kit-doctor-forge-email-off-");
+    expect((await runDoctor(root, {})).forgeEmail).toBeUndefined();
+  });
+});
+
+describe("runDoctor: recorded harnesses", () => {
+  it("prints the list in one line, and nothing without a manifest", async () => {
+    const root = await makeTempDir("ak-doctor-harnesses-");
+    expect((await runDoctor(root, {})).harnesses).toBeUndefined();
+    const manifest = { schemaVersion: 1, version: "6.36.0", harnesses: ["claude"] };
+    await mkdir(path.join(root, ".cursor"), { recursive: true });
+    await writeFile(path.join(root, ".cursor", "agent-kit.json"), JSON.stringify(manifest));
+    const lines: string[] = [];
+    const log = vi.spyOn(console, "log").mockImplementation((line: string) => {
+      lines.push(line);
+    });
+    printDoctorSummary(await runDoctor(root, {}), root);
+    log.mockRestore();
+    const at = lines.indexOf("harnesses: Claude Code");
+    expect(at).toBeGreaterThan(-1);
+    expect(lines[at + 1]).toContain("its files are not here");
   });
 });

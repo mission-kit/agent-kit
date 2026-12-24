@@ -174,7 +174,7 @@ export interface RunGuardShellHookDeps extends Partial<GuardShellDeps> {
 
 /**
  * `guard shell` body with injectable stdin/git (pattern: `runSessionStartHook`).
- * cursor: unchanged (`JSON.stringify(ShellGuardResult)`). claude: PreToolUse(Bash)
+ * cursor: unchanged (`JSON.stringify(ShellGuardResult)`). claude and qwen: PreToolUse
  * deny JSON or '' for allow; any throw, empty stdin or bad JSON -> '' (fail-open,
  * exit 0, no systemMessage) per ADR 2026-08-13 Amend (2026-09-27).
  */
@@ -200,7 +200,7 @@ export async function runGuardShellHook(
     });
     return formatGuardShellOutput(result, format);
   };
-  if (format !== "claude") return run();
+  if (format === "cursor") return run();
   try {
     return await run();
   } catch {
@@ -230,18 +230,18 @@ export const guardCommand = defineCommand({
           type: "string",
           default: "cursor",
           description:
-            "cursor (default, beforeShellExecution JSON) | claude (PreToolUse deny JSON, empty on allow)",
+            "cursor (default, beforeShellExecution JSON) | claude | qwen (PreToolUse deny JSON, empty on allow)",
         },
         command: {
           type: "string",
           description:
-            "Command string (otherwise read from stdin: JSON.command, or tool_input.command with --format claude)",
+            "Command string (otherwise read from stdin: JSON.command, or tool_input.command with --format claude or qwen)",
         },
       },
       async run({ args }) {
         const command = typeof args.command === "string" ? args.command : undefined;
         const out = await runGuardShellHook(args.format, { command });
-        // claude allow is empty stdout: print nothing, not a bare newline.
+        // claude and qwen: allow is empty stdout: print nothing, not a bare newline.
         if (out) console.log(out);
       },
     }),

@@ -1,8 +1,8 @@
 /** Ambient types for dashboard/lib/gate-exit-tickets.mjs (consumed by CLI TypeScript). */
 
 export const GATE_EXIT_BRANCH_PREFIX: "gate-exit/";
-export const GATE_EXIT_MARKER_RELPATH: ".cursor/context/gate-exit.json";
-export const GATE_EXIT_NOTE_DIR: ".cursor/gate-exit";
+export const GATE_EXIT_MARKER_RELPATH: string;
+export const GATE_EXIT_NOTE_DIR: string;
 export const GATE_EXIT_DEFAULT_BASE: "staging";
 export const GATE_EXIT_STAMP_RE: RegExp;
 export const MAX_GATE_EXIT_TICKETS: 10;

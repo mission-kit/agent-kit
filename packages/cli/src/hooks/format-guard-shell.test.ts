@@ -12,6 +12,7 @@ const ALLOWED = evaluateShellCommand("ls -la");
 describe("resolveGuardShellFormat", () => {
   it("resolves 'claude' explicitly", () => {
     expect(resolveGuardShellFormat("claude")).toBe("claude");
+    expect(resolveGuardShellFormat("qwen")).toBe("qwen");
   });
 
   it("defaults to 'cursor' for 'cursor', undefined, unknown strings, and non-strings", () => {
@@ -48,6 +49,21 @@ describe("extractGuardShellInput", () => {
       extractGuardShellInput({ command: "git clean -fd", tool_input: { command: 1 } }, "claude")
         .command,
     ).toBe("");
+  });
+
+  it("qwen: reads the claude fields, and the folder the command runs in", () => {
+    const payload = (directory?: string) => ({
+      command: "ls",
+      cwd: "/repo",
+      tool_name: "run_shell_command",
+      tool_input: { command: "git push", ...(directory ? { directory } : {}) },
+    });
+    const command = "git push";
+    expect(extractGuardShellInput(payload(), "qwen")).toEqual({ command, cwd: "/repo" });
+    expect(extractGuardShellInput(payload("/other"), "qwen")).toEqual({ command, cwd: "/other" });
+    expect(extractGuardShellInput(payload("pkg"), "qwen")).toEqual({ command, cwd: "/repo/pkg" });
+    // Claude Code has no such field.
+    expect(extractGuardShellInput(payload("/other"), "claude").cwd).toBe("/repo");
   });
 
   it("cursor: reads top-level command and cwd (contract unchanged)", () => {

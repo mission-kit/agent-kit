@@ -3,7 +3,10 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { findKitCliOnPath } from "../lifecycle/kit-bin.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
+import { findOnPath } from "../utils/find-on-path.js";
+import { readKitEnv } from "../utils/kit-env.js";
 import { AGENT_KIT_BIN_ENV, engineEntry, pinAgentKitCli, shimScript } from "./cli-pin.js";
 
 describe("CLI pin (ADR 2026-12-19 worker inheritance point 2)", () => {
@@ -35,11 +38,18 @@ describe("CLI pin (ADR 2026-12-19 worker inheritance point 2)", () => {
     expect(env.PATH).toBe(`${path.dirname(bin)}${path.delimiter}/usr/bin`);
     expect(env[AGENT_KIT_BIN_ENV]).toBe(bin);
     expect(statSync(path.dirname(bin)).mode & 0o777).toBe(0o700);
-    expect(readFileSync(bin, "utf8")).toBe(shimScript(process.execPath, entry));
-    // The shim runs this node on the entry with the arguments untouched.
-    const out = spawnSync(bin, ["queue", "lease", "a b"], { encoding: "utf8" });
-    expect(out.status).toBe(0);
-    expect(JSON.parse(out.stdout)).toEqual(["queue", "lease", "a b"]);
+    // Both names run this node on the entry with the arguments untouched, so neither
+    // reaches another version.
+    for (const name of ["missionkit", "agent-kit"]) {
+      const shim = path.join(path.dirname(bin), name);
+      expect(readFileSync(shim, "utf8")).toBe(shimScript(process.execPath, entry));
+      const out = spawnSync(name, ["queue", "lease", "a b"], { encoding: "utf8", env });
+      expect(out.status).toBe(0);
+      expect(JSON.parse(out.stdout)).toEqual(["queue", "lease", "a b"]);
+    }
+    expect(await findKitCliOnPath((name) => findOnPath(name, { env }))).toBe(
+      path.join(path.dirname(bin), "missionkit"),
+    );
     pin.release();
     pin.release();
     expect(env.PATH).toBe("/usr/bin");
@@ -53,6 +63,14 @@ describe("CLI pin (ADR 2026-12-19 worker inheritance point 2)", () => {
     const pin = pinAgentKitCli({ entry: "/engine/index.js", tmpRoot, env, platform: "linux" });
     pin.release();
     expect(env[AGENT_KIT_BIN_ENV]).toBe("/old/agent-kit");
+  });
+
+  it("wins over an inherited MISSIONKIT_BIN, and restores it", () => {
+    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin", MISSIONKIT_BIN: "/outside/agent-kit" };
+    const pin = pinAgentKitCli({ entry: "/engine/index.js", env, platform: "linux" });
+    expect(readKitEnv("BIN", env)).toBe(pin.bin);
+    pin.release();
+    expect(env).toEqual({ PATH: "/usr/bin", MISSIONKIT_BIN: "/outside/agent-kit" });
   });
 
   it("skips Windows with one note, and a source run silently", () => {

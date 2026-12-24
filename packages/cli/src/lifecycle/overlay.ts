@@ -20,19 +20,21 @@ import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { KNOWN_SHIPPED_OVERLAY_HASHES } from "./overlay-known-hashes.js";
 import { resolveContained } from "./paths.js";
 
-export const MANAGED_HASHES_REL = ".cursor/agent-kit.managed-hashes.json";
+export const MANAGED_HASHES_REL = KIT_PATHS.contract.managedHashes;
 
-export const CONSUMER_OVERLAY_PREFIXES = [
-  ".cursor/agents/",
-  ".cursor/skills/",
-  ".cursor/commands/",
+export const CONSUMER_OVERLAY_PREFIXES: readonly string[] = [
+  `${KIT_PATHS.kit.agents}/`,
+  `${KIT_PATHS.kit.skills}/`,
+  `${KIT_PATHS.kit.commands}/`,
   ".claude/commands/",
-  ".cursor/hooks/",
-  ".cursor/scripts/",
-] as const;
+  ".qwen/commands/",
+  `${KIT_PATHS.kit.hooks}/`,
+  `${KIT_PATHS.kit.scripts}/`,
+];
 
 export type ManagedHashLedger = {
   schemaVersion: 1;

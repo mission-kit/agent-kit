@@ -40,6 +40,8 @@ export const REQUIRED_DASHBOARD = [
   "package/dashboard/lib/chat-sessions.mjs",
   "package/dashboard/lib/gate-exit-tickets.mjs",
   "package/dashboard/lib/guards.mjs",
+  "package/dashboard/lib/kit-env.mjs",
+  "package/dashboard/lib/kit-paths.mjs",
   "package/dashboard/lib/open-browser.mjs",
   "package/dashboard/lib/outcome-ledger.mjs",
   "package/dashboard/lib/identity-probe.mjs",

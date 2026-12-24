@@ -2,6 +2,7 @@ import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileExists, writeJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { contextConfigPath, intervalElapsed, loadContextConfig } from "./context-config.js";
 
 /**
@@ -641,8 +642,7 @@ export async function checkCursorUpdateAwareness(
         inventoryRefreshed: null,
         openActionIds: [],
         gaps: [],
-        message:
-          "cursorUpdateCheck.enabled is false (opt-in). Set true in .cursor/context/config.json to nudge.",
+        message: `cursorUpdateCheck.enabled is false (opt-in). Set true in ${KIT_PATHS.contract.config} to nudge.`,
       });
     }
     if (!intervalElapsed(prefs.lastCheckedAt, prefs.intervalDays)) {

@@ -3,10 +3,14 @@ import { readFile, rm, unlink } from "node:fs/promises";
 import path from "node:path";
 import { shouldUseLiveTui, withLiveTui } from "../mission-control/live-run.js";
 import { fileExists } from "../utils/fs.js";
+import { writeKitEnv } from "../utils/kit-env.js";
 import {
   ensureLoopLogsDir,
   HANDOFF_REL,
+  KIT_DIR,
+  KIT_PATHS,
   runnerStatePaths,
+  STATE_ROOT_DIRS,
   STATE_ROOT_ENV,
 } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
@@ -55,6 +59,7 @@ import { createPersonaBannerPrinter, loadCliRunPlanPersona } from "./persona-ban
 import {
   countPendingTodos,
   nextOpenTodoId,
+  queueCursorWinsMessage,
   readPlan,
   resolveActivePlanPath,
 } from "./plan-state.js";
@@ -66,7 +71,6 @@ import {
   type NestedLeaseProbe,
   procStart,
   QUEUE_LEASE_INTERRUPT_WAIT_MS,
-  QUEUE_LEASE_SESSION_ENV,
   type QueueLeaseEnv,
   type QueueLeaseHandle,
   type QueueLeaseProc,
@@ -89,20 +93,19 @@ import {
 import { sumUsage } from "./token-usage.js";
 import { detectUsageLimit, formatBackendUnavailable, type UsageLimitHit } from "./usage-limit.js";
 
-export const TICK_PROMPT =
-  '/run-plan - single tick from the headless runner (agent-kit run-plan). Read .cursor/HANDOFF.md and the active plan in .cursor/plans/. Mark the next to-do as in_progress in the frontmatter, execute ONLY that to-do, mark completed and update HANDOFF. If there is a commitable diff: run /git-staging without asking for confirmation. NEVER /git-prod. Do NOT re-arm an internal Loop skill - the external runner starts the next agent. End the response with exactly one line: "LOOP_TICK_RESULT: continue" if implementable to-dos remain, or "LOOP_TICK_RESULT: stop - <reason>" (plan exhausted, external blocker, or human decision needed).';
+const TICK_PROMPT_PLAN_SENTENCE = `Read ${HANDOFF_REL} and the active plan in ${KIT_PATHS.contract.plans}/.`;
 
-const TICK_PROMPT_PLAN_SENTENCE = "Read .cursor/HANDOFF.md and the active plan in .cursor/plans/.";
+export const TICK_PROMPT = `/run-plan - single tick from the headless runner (agent-kit run-plan). ${TICK_PROMPT_PLAN_SENTENCE} Mark the next to-do as in_progress in the frontmatter, execute ONLY that to-do, mark completed and update HANDOFF. If there is a commitable diff: run /git-staging without asking for confirmation. NEVER /git-prod. Do NOT re-arm an internal Loop skill - the external runner starts the next agent. End the response with exactly one line: "LOOP_TICK_RESULT: continue" if implementable to-dos remain, or "LOOP_TICK_RESULT: stop - <reason>" (plan exhausted, external blocker, or human decision needed).`;
 
 /**
  * {@link TICK_PROMPT} naming the plan and next to-do this runner resolved
- * (`resolveActivePlanFromHandoff`: an unfinished queue cursor wins over the
- * HANDOFF Plan field), so the agent does not follow a stale Plan field (ADR
+ * (`resolvePlanName`: the cursor of an unfinished, not stopped queue wins over
+ * the HANDOFF Plan field), so the agent does not follow a stale Plan field (ADR
  * 2026-12-19 worker inheritance point 5). `/run-plan` stays first and the
  * LOOP_TICK_RESULT instruction last.
  */
 export function tickPromptFor(planRel: string, todoId: string | null): string {
-  const named = `Read .cursor/HANDOFF.md and the plan this runner resolved: ${planRel}${todoId ? ` (next to-do: ${todoId})` : ""}. Work that plan even if the HANDOFF Plan field names another one.`;
+  const named = `Read ${HANDOFF_REL} and the plan this runner resolved: ${planRel}${todoId ? ` (next to-do: ${todoId})` : ""}. Work that plan even if the HANDOFF Plan field names another one.`;
   return TICK_PROMPT.replace(TICK_PROMPT_PLAN_SENTENCE, named);
 }
 
@@ -382,7 +385,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
 
   const planPath = await resolveActivePlanPath(opts.root);
   if (!planPath) {
-    say("No active plan in .cursor/plans/", "error");
+    say(`No active plan in ${KIT_PATHS.contract.plans}/`, "error");
     return finishRun(1, "no active plan", null);
   }
 
@@ -397,7 +400,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
   landPlan = path.basename(planPath);
   if (statePaths.invalid !== undefined) {
     say(
-      `${STATE_ROOT_ENV}=${statePaths.invalid} is not supported (use .cursor or .agent-kit); using .cursor.`,
+      `${STATE_ROOT_ENV}=${statePaths.invalid} is not supported (use ${STATE_ROOT_DIRS.join(" or ")}); using ${KIT_DIR}.`,
       "warn",
     );
   }
@@ -416,18 +419,14 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
   // Check in before each gate: another live session holding the lease means the gate is not offered.
   const checkIn = gateCheckIn(opts.root, () => lease?.session ?? nestedSession, opts.lease);
   let restoreQueue: (() => boolean) | null = null;
-  let previousLeaseSession: string | undefined;
-  let leaseSessionSet = false;
+  let restoreLeaseSession: (() => void) | null = null;
   const releaseLease = (interrupted: boolean) => {
     restoreQueue?.();
     restoreQueue = null;
     if (interrupted) lease?.releaseAfterAgent(QUEUE_LEASE_INTERRUPT_WAIT_MS);
     else lease?.release();
-    if (leaseSessionSet) {
-      if (previousLeaseSession === undefined) delete process.env[QUEUE_LEASE_SESSION_ENV];
-      else process.env[QUEUE_LEASE_SESSION_ENV] = previousLeaseSession;
-      leaseSessionSet = false;
-    }
+    restoreLeaseSession?.();
+    restoreLeaseSession = null;
   };
 
   const onSigInt = () => {
@@ -490,6 +489,8 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
       hitl: opts.noHitl ? "off" : "driver",
     });
     say(`Active plan: ${path.basename(planPath)}`);
+    const cursorWins = queueCursorWinsMessage(await readFile(handoffPath, "utf8").catch(() => ""));
+    if (cursorWins) say(cursorWins, "warn");
     say(`Pending to-dos: ${pendingAtStart} | max ticks: ${opts.maxTicks}`);
     // The layer that chose it (flag, driver, plan, config, default): model roles point 7.
     say(`Backend: ${opts.backend.id}${opts.roles ? ` (${opts.roles.backendSource})` : ""}`);
@@ -539,9 +540,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
           "warn",
         );
       }
-      previousLeaseSession = process.env[QUEUE_LEASE_SESSION_ENV];
-      process.env[QUEUE_LEASE_SESSION_ENV] = lease.session;
-      leaseSessionSet = true;
+      restoreLeaseSession = writeKitEnv({ QUEUE_LEASE_SESSION: lease.session });
       restoreQueue = holdQueueStatus(opts.root, {
         plan: path.basename(planPath),
         who: `agent-kit run-plan session ${lease.session}`,

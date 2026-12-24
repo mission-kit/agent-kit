@@ -35,6 +35,18 @@ describe("takeResultNonce", () => {
     expect(resultNonce()).toBeUndefined();
   });
 
+  it("takes the nonce from stdin whatever either flag name holds, and removes both", () => {
+    const other = "f".repeat(32);
+    for (const env of [
+      { MISSIONKIT_RESULT_NONCE_STDIN: other },
+      { [RESULT_NONCE_STDIN_ENV]: other },
+      { MISSIONKIT_RESULT_NONCE_STDIN: "", [RESULT_NONCE_STDIN_ENV]: "1" },
+    ] as NodeJS.ProcessEnv[]) {
+      expect(takeResultNonce({ env, read: () => NONCE })).toBe(NONCE);
+      expect(env).toEqual({});
+    }
+  });
+
   it("ignores a value that is not a hex nonce, a failed read and a terminal stdin", () => {
     for (const value of ["", "short", `${NONCE} extra`, "✦ result success · $0.00"]) {
       expect(takeResultNonce({ env: { [RESULT_NONCE_STDIN_ENV]: "1" }, read: () => value })).toBe(

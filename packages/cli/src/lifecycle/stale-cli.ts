@@ -1,4 +1,6 @@
 import path from "node:path";
+import { HARNESS_IDS } from "../harness/types.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { compareSemver, normalizeSemver, readLocalKitVersion } from "./check-updates.js";
 import { KIT_PACKAGE_SPEC, KIT_VERSION } from "./version.js";
 
@@ -42,7 +44,7 @@ function shellQuote(value: string): string {
 
 /**
  * Re-render the flags the operator actually passed, in `flags` order, so a
- * refusal's "re-run" line does not silently drop --claude, -y, --cwd or a
+ * refusal's "re-run" line does not silently drop a harness flag, -y, --cwd or a
  * registry pin. `cwd` is left out when it is the current directory (its
  * default); `yes` renders as `-y`.
  */
@@ -56,9 +58,9 @@ export function formatRerunFlags(
     const value = args[flag];
     if (value === true) {
       out.push(flag === "yes" ? "-y" : `--${flag}`);
-    } else if (value === false && flag === "claude") {
-      // Unset means "detect", so only this flag carries meaning when false.
-      out.push("--no-claude");
+    } else if (value === false && HARNESS_IDS.some((id) => id === flag)) {
+      // Unset means "detect", so only these flags carry meaning when false.
+      out.push(`--no-${flag}`);
     } else if (typeof value === "string" && value.length > 0) {
       if (flag === "cwd" && path.resolve(value) === path.resolve(currentDir)) continue;
       out.push(`--${flag}`, shellQuote(value));
@@ -80,7 +82,7 @@ export function formatStaleCliRefusal(input: {
     error: `This CLI is v${cliVersion}, older than the registry it would apply (v${registryVersion}).`,
     recovery: [
       "",
-      `\`agent-kit ${command}\` syncs registry content but stamps .cursor/agent-kit.json with the`,
+      `\`agent-kit ${command}\` syncs registry content but stamps ${KIT_PATHS.contract.manifest} with the`,
       `version of the CLI running it, so applying now would write v${cliVersion} again, not v${registryVersion}.`,
       "",
       "Upgrade the binary first, then re-run:",

@@ -1,4 +1,5 @@
 /** HANDOFF machine-field schema checks (advisory annotate; do not block sessions). */
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
 export interface HandoffWarning {
   code: string;
@@ -29,7 +30,7 @@ const MACHINE_LIST_CHECKS: Array<{
   },
 ];
 
-const CITE = "agent-kit validate handoff (see .cursor/context/templates/handoff.md)";
+const CITE = `agent-kit validate handoff (see ${KIT_PATHS.kit.templates}/handoff.md)`;
 
 /**
  * Heuristic: `## Backlog plans` (etc.) without `- **Field:**` breaks Mission Control parsers.

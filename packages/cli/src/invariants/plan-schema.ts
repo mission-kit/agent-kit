@@ -1,4 +1,5 @@
 /** Lightweight plan frontmatter checks (advisory). */
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
 export interface PlanWarning {
   code: string;
@@ -6,7 +7,7 @@ export interface PlanWarning {
   cite: string;
 }
 
-const CITE = "agent-kit validate plan (.cursor/context/templates/plan.md)";
+const CITE = `agent-kit validate plan (${KIT_PATHS.kit.templates}/plan.md)`;
 
 export function validatePlanFrontmatterText(text: string): PlanWarning[] {
   const warnings: PlanWarning[] = [];

@@ -451,6 +451,26 @@ body.mc-fullscreen .top-tabs-row {
   min-height: 0;
 }
 
+/* ===== Footer: one plain outbound link, nothing loaded from the network ===== */
+.mc-footer {
+  flex-shrink: 0;
+  padding: var(--mc-space-xs) var(--mc-header-pad-x);
+  border-top: 1px solid var(--border);
+  font-size: var(--mc-chrome-meta-size);
+  text-align: right;
+}
+.mc-footer a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.mc-footer a:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+body.mc-fullscreen .mc-footer {
+  display: none;
+}
+
 /* ===== Top nav: Cockpit anchors + more dropdown (narrow panel primary) ===== */
 .top-tabs {
   flex-shrink: 0;
@@ -3988,11 +4008,34 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
       </div>
     </div>
   </div>
+  <footer class="mc-footer">
+    <a href="https://github.com/sponsors/agent-kit-startup" target="_blank" rel="noopener noreferrer">Sponsor</a>
+  </footer>
 </div>
 
 <script>
 // ===== State =====
 let data = null;
+
+/**
+ * Repo-relative kit paths the page shows and copies: `kitPaths` of the current snapshot.
+ * An engine older than snapshot 1.16.0 sends none, and its layout is always this one.
+ */
+const OLD_ENGINE_KIT_DIR = '.cursor';
+const OLD_ENGINE_KIT_PATHS = {
+  config: `${OLD_ENGINE_KIT_DIR}/context/config.json`,
+  handoff: `${OLD_ENGINE_KIT_DIR}/HANDOFF.md`,
+  plans: `${OLD_ENGINE_KIT_DIR}/plans`,
+  agents: `${OLD_ENGINE_KIT_DIR}/agents`,
+  commands: `${OLD_ENGINE_KIT_DIR}/commands`,
+  skills: `${OLD_ENGINE_KIT_DIR}/skills`,
+  memory: `${OLD_ENGINE_KIT_DIR}/memory`,
+  memoryDecisions: `${OLD_ENGINE_KIT_DIR}/memory/decisions`,
+  memoryErrors: `${OLD_ENGINE_KIT_DIR}/memory/errors`,
+};
+function kitPath(name) {
+  return data?.kitPaths?.[name] || OLD_ENGINE_KIT_PATHS[name];
+}
 let refreshInterval = 5000;
 let timer = null;
 let sseSource = null;
@@ -5955,7 +5998,7 @@ function renderGitHygieneHint(git) {
     <div class="git-hygiene" role="status">
       <div class="git-hygiene-body">
         <div class="git-hygiene-title"><span class="dot dot-yellow" aria-hidden="true"></span> Staging hygiene: ${wip.length} untracked plan-monitor file${wip.length !== 1 ? 's' : ''}</div>
-        <div>Stage monitor files add-by-name only; never a broad <code>git add</code> of <code>.cursor/memory/</code>.</div>
+        <div>Stage monitor files add-by-name only; never a broad <code>git add</code> of <code>${escapeHtml(kitPath('memory'))}/</code>.</div>
         <div class="git-hygiene-paths">${wip.map((p) => escapeHtml(p)).join('<br>')}</div>
       </div>
       <button type="button" class="git-action-btn git-flow-cta" onclick="copyGitStagingCommand()" title="${escapeAttr(copyActionTitle('/git-staging', 'chatInput'))}">Copy /git-staging</button>
@@ -6428,12 +6471,12 @@ function renderConfigSection(d) {
     <div class="content-section" id="section-config">
       <div class="section-title">
         Config
-        <span class="section-subtitle">Session prefs in .cursor/context/config.json</span>
+        <span class="section-subtitle">Session prefs in ${escapeHtml(kitPath('config'))}</span>
       </div>
       <form class="config-form" id="mission-config-form" onsubmit="return saveMissionConfig(event)">
         <div class="config-actions">
           <button type="submit" class="btn-config-save" id="config-save-btn" data-focus-key="config-save-btn">Save Configuration</button>
-          <span class="config-hint">Writes to .cursor/context/config.json via the loopback allowlist. Write path unavailable (server down, non-loopback, read-only deploy)? Use a per-fieldset Copy snippet button and paste into the file by hand.</span>
+          <span class="config-hint">Writes to ${escapeHtml(kitPath('config'))} via the loopback allowlist. Write path unavailable (server down, non-loopback, read-only deploy)? Use a per-fieldset Copy snippet button and paste into the file by hand.</span>
         </div>
         <fieldset class="config-fieldset">
           <legend>Read-only</legend>
@@ -6639,9 +6682,9 @@ function copyConfigSnippet(group) {
   const snippet = {};
   for (const key of keys) snippet[key] = payload[key];
   void copyToClipboard(JSON.stringify(snippet, null, 2), {
-    toastMessage: 'Copied config snippet - paste into .cursor/context/config.json',
+    toastMessage: `Copied config snippet - paste into ${kitPath('config')}`,
     subject: 'config snippet',
-    destination: '.cursor/context/config.json',
+    destination: kitPath('config'),
   });
   return false;
 }
@@ -6656,9 +6699,9 @@ function copyStaticConfigSnippet(id) {
   const snippet = CONFIG_STATIC_SNIPPETS[id];
   if (!snippet) return false;
   void copyToClipboard(JSON.stringify(snippet, null, 2), {
-    toastMessage: 'Copied config snippet - paste into .cursor/context/config.json (not writable via tab)',
+    toastMessage: `Copied config snippet - paste into ${kitPath('config')} (not writable via tab)`,
     subject: 'config snippet',
-    destination: '.cursor/context/config.json',
+    destination: kitPath('config'),
   });
   return false;
 }
@@ -6703,11 +6746,13 @@ async function saveMissionConfig(event) {
 }
 
 // ===== Healthcenter: per-check expand + Autofix map (copy-only) =====
-/** Fixed v1 check set: plans, handoff, agents, commands, memory, git, config. */
+/** Fixed v1 check set: plans, handoff, agents, commands, memory, git, config. Texts with a path are getters: the path comes with the snapshot. */
 const HEALTH_CHECK_META = {
   plans: {
     okDetail: 'Plans directory is present with at least one plan file.',
-    failDetail: 'No plans under .cursor/plans/, or the plans directory is missing.',
+    get failDetail() {
+      return `No plans under ${kitPath('plans')}/, or the plans directory is missing.`;
+    },
     autofix: { text: '/start-project', subject: '/start-project', destination: 'chatInput', label: 'Autofix' },
   },
   handoff: {
@@ -6716,20 +6761,28 @@ const HEALTH_CHECK_META = {
     autofix: { text: '/handoff', subject: '/handoff', destination: 'chatInput', label: 'Autofix' },
   },
   agents: {
-    okDetail: 'Agents are optional in L0; empty .cursor/agents/ is healthy. Cataloged agents (if any) are listed in Agents.',
+    get okDetail() {
+      return `Agents are optional in L0; empty ${kitPath('agents')}/ is healthy. Cataloged agents (if any) are listed in Agents.`;
+    },
     // Never degraded: warning names agent files without name + description frontmatter.
     failDetail: 'Some agent files have no name or description frontmatter, so the IDE does not load them.',
     autofix: null,
   },
   commands: {
     okDetail: 'Slash commands are available (workspace or Mission Kit plugin install).',
-    failDetail: 'No commands under .cursor/commands/, .claude/commands/ or a Mission Kit plugin install.',
-    autofix: { text: '.cursor/commands/', subject: 'path .cursor/commands/', destination: 'filePicker', label: 'Copy path' },
+    get failDetail() {
+      return `No commands under ${kitPath('commands')}/, .claude/commands/ or a Mission Kit plugin install.`;
+    },
+    get autofix() {
+      return { text: `${kitPath('commands')}/`, subject: `path ${kitPath('commands')}/`, destination: 'filePicker', label: 'Copy path' };
+    },
   },
   memory: {
     okDetail: 'Memory has recorded errors and/or decisions.',
     failDetail: 'Memory index has no errors or decisions yet (optional until first WRITE).',
-    autofix: { text: '.cursor/memory/', subject: 'path .cursor/memory/', destination: 'filePicker', label: 'Copy path' },
+    get autofix() {
+      return { text: `${kitPath('memory')}/`, subject: `path ${kitPath('memory')}/`, destination: 'filePicker', label: 'Copy path' };
+    },
   },
   git: {
     okDetail: 'Git branch signal is available.',
@@ -6859,7 +6912,7 @@ function renderMemoryErrorRow(entry, idx) {
     `Fix this recorded problem class: ${title}`,
     entry.error ? `Symptom: ${entry.error}` : '',
     entry.solution ? `Known solution direction: ${entry.solution}` : '',
-    entry.path || `.cursor/memory/errors/${entry.id}.md`,
+    entry.path || `${kitPath('memoryErrors')}/${entry.id}.md`,
   ].filter(Boolean).join('\n');
   const fields = [
     ['Error', entry.error],
@@ -8406,7 +8459,7 @@ function renderFlightLogCard(entry, idx) {
   const sourcePath =
     typeof entry?.sourcePath === 'string' && entry.sourcePath.trim()
       ? entry.sourcePath.trim()
-      : '.cursor/HANDOFF.md';
+      : kitPath('handoff');
   const variant = entry?.variant === 'past' ? 'past' : 'current';
   const label = variant === 'current' ? 'NOW' : 'Earlier';
   const kind = flightLogMessageKind(text, { kind: entry?.kind });
@@ -8460,7 +8513,7 @@ function renderFlightLogWarningCard(warning, idx) {
   const sourcePath =
     typeof warning?.sourcePath === 'string' && warning.sourcePath.trim()
       ? warning.sourcePath.trim()
-      : '.cursor/HANDOFF.md';
+      : kitPath('handoff');
   const kind = typeof warning?.kind === 'string' ? warning.kind : 'warning';
   const actionSubject = kind === 'api_limit' ? 'recovery prompt' : 'follow-up prompt';
   const action = warning?.action && typeof warning.action === 'object' ? warning.action : null;
@@ -8626,7 +8679,7 @@ function renderAttentionPanel(d, attentionChanged) {
   const fl = d.missionControl?.flightLog || null;
   const sourcePath =
     (typeof fl?.sourcePath === 'string' && fl.sourcePath.trim()) ||
-    '.cursor/HANDOFF.md';
+    kitPath('handoff');
   const current = resolveFlightLogCurrent(d);
   const past = Array.isArray(fl?.past) ? fl.past : [];
   const warnings = Array.isArray(fl?.warnings) ? fl.warnings : [];
@@ -9012,7 +9065,7 @@ function renderNowExecutionPanel(d, nowChanged) {
   const planPath =
     now?.planPath ||
     handoff?.planPath ||
-    (handoff?.plan ? `.cursor/plans/${handoff.plan}` : '');
+    (handoff?.plan ? `${kitPath('plans')}/${handoff.plan}` : '');
   const modeLabel = now?.mode || handoff?.mode || null;
   const updatedSource = now?.modifiedAt || handoff?.lastUpdated || null;
 
@@ -9364,7 +9417,7 @@ function renderUnsafe() {
   // ===== Agents =====
   const agents = d.agents || [];
   const agentLockSvg = `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`;
-  const agentCreatePrompt = 'Create a new agent definition under .cursor/agents/ (markdown file with a description plus the behavior body). Ask me for the name and behavior first.';
+  const agentCreatePrompt = `Create a new agent definition under ${kitPath('agents')}/ (markdown file with a description plus the behavior body). Ask me for the name and behavior first.`;
   const agentEditableCount = agents.filter(a => a.kitManaged !== true).length;
   parts.push(`
     <div class="content-section" id="section-agents">
@@ -9376,12 +9429,12 @@ function renderUnsafe() {
       ${agents.length === 0
         ? renderEmptyStateCta({
             headline: 'No agents aboard',
-            supportHtml: 'Add <code>.md</code> files under <code>.cursor/agents/</code>.',
+            supportHtml: `Add <code>.md</code> files under <code>${escapeHtml(kitPath('agents'))}/</code>.`,
             cta: {
-              text: '.cursor/agents/',
-              subject: 'path .cursor/agents/',
+              text: `${kitPath('agents')}/`,
+              subject: `path ${kitPath('agents')}/`,
               destination: 'filePicker',
-              label: 'Copy .cursor/agents/ path',
+              label: `Copy ${kitPath('agents')}/ path`,
               focusKey: 'cta-agents-path',
             },
           })
@@ -9392,7 +9445,7 @@ function renderUnsafe() {
           const lockBadge = kitManaged
             ? `<span class="agent-lock" title="Kit managed: owned by kit updates, read-only here">${agentLockSvg}Kit managed</span>`
             : '';
-          const agentPath = a.path || `.cursor/agents/${a.file || `${a.id}.md`}`;
+          const agentPath = a.path || `${kitPath('agents')}/${a.file || `${a.id}.md`}`;
           const usePrompt = `Use this agent definition when it matches the task:\n${agentPath}`;
           const useBtn = `<button type="button" class="git-action-btn primary" onclick="${copyForPasteHandler(usePrompt, 'use prompt', 'chatInput')}" title="${escapeAttr(copyActionTitle('use prompt', 'chatInput'))}">Copy use prompt</button>`;
           const editPrompt = `Edit this agent definition file (markdown body):\n${agentPath}`;
@@ -9421,7 +9474,7 @@ function renderUnsafe() {
 
   // ===== Commands =====
   const commandLockSvg = `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`;
-  const commandCreatePrompt = 'Create a new slash command under .cursor/commands/ (plain markdown body, no frontmatter). Ask me for the name and behavior first.';
+  const commandCreatePrompt = `Create a new slash command under ${kitPath('commands')}/ (plain markdown body, no frontmatter). Ask me for the name and behavior first.`;
   const commandEditableCount = d.commands.filter(c => c.kitManaged !== true).length;
   parts.push(`
     <div class="content-section" id="section-commands">
@@ -9434,12 +9487,12 @@ function renderUnsafe() {
         ? renderEmptyStateCta({
             headline: 'No slash commands',
             supportHtml:
-              'L0 setup required: commands live in <code>.cursor/commands/</code>.',
+              `L0 setup required: commands live in <code>${escapeHtml(kitPath('commands'))}/</code>.`,
             cta: {
-              text: '.cursor/commands/',
-              subject: 'path .cursor/commands/',
+              text: `${kitPath('commands')}/`,
+              subject: `path ${kitPath('commands')}/`,
               destination: 'filePicker',
-              label: 'Copy .cursor/commands/ path',
+              label: `Copy ${kitPath('commands')}/ path`,
               focusKey: 'cta-commands-path',
             },
           })
@@ -9447,7 +9500,7 @@ function renderUnsafe() {
       <div class="command-grid">
         ${d.commands.map(c => {
           const slash = `/${c.id}`;
-          const cmdPath = c.path || `.cursor/commands/${c.file || `${c.id}.md`}`;
+          const cmdPath = c.path || `${kitPath('commands')}/${c.file || `${c.id}.md`}`;
           const kitManaged = c.kitManaged === true;
           const lockBadge = kitManaged
             ? `<span class="command-lock" title="Kit managed: owned by kit updates, read-only here">${commandLockSvg}Kit managed</span>`
@@ -9745,7 +9798,7 @@ function renderUnsafe() {
           ${recentDecisions.length > 0 ? `
             <div class="memory-list">
               ${recentDecisions.map(dd => {
-                const memPath = dd.path || `.cursor/memory/decisions/${dd.id || dd}.md`;
+                const memPath = dd.path || `${kitPath('memoryDecisions')}/${dd.id || dd}.md`;
                 const memId = dd.id || dd;
                 return `
                 <div class="memory-item" role="button" tabindex="0" aria-label="Copy path for ${escapeAttr(memId)}" onclick="${copyRepoPathHandler(memPath)}" title="${escapeAttr(pathActionTitle(memPath))}">
@@ -9756,7 +9809,7 @@ function renderUnsafe() {
             </div>
           ` : renderEmptyStateCta({
             headline: 'No decisions yet',
-            support: 'Accepted tradeoffs land in .cursor/memory/decisions/ as ADR-lite entries.',
+            support: `Accepted tradeoffs land in ${kitPath('memoryDecisions')}/ as ADR-lite entries.`,
             compact: true,
           })}
         </div>
@@ -9770,7 +9823,7 @@ function renderUnsafe() {
             ? recentErrors.map((entry, idx) => renderMemoryErrorRow(entry, idx)).join('')
             : renderEmptyStateCta({
                 headline: 'No errors recorded',
-                support: 'Investigated errors with cause and fix land in .cursor/memory/errors/.',
+                support: `Investigated errors with cause and fix land in ${kitPath('memoryErrors')}/.`,
                 compact: true,
               })}
         </div>
@@ -9885,7 +9938,7 @@ function renderUnsafe() {
   // ===== Skills =====
   const skills = d.skills || [];
   const skillLockSvg = `<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`;
-  const skillCreatePrompt = 'Create a new Agent Skill under .cursor/skills/ (directory with a SKILL.md markdown body). Ask me for the name and behavior first.';
+  const skillCreatePrompt = `Create a new Agent Skill under ${kitPath('skills')}/ (directory with a SKILL.md markdown body). Ask me for the name and behavior first.`;
   const skillEditableCount = skills.filter(s => s.kitManaged !== true).length;
   parts.push(`
     <div class="content-section" id="section-skills">
@@ -9898,19 +9951,19 @@ function renderUnsafe() {
         ? renderEmptyStateCta({
             headline: 'No skills found',
             supportHtml:
-              'Skills appear when discovered under <code>.cursor/skills/</code>.',
+              `Skills appear when discovered under <code>${escapeHtml(kitPath('skills'))}/</code>.`,
             cta: {
-              text: '.cursor/skills/',
-              subject: 'path .cursor/skills/',
+              text: `${kitPath('skills')}/`,
+              subject: `path ${kitPath('skills')}/`,
               destination: 'filePicker',
-              label: 'Copy .cursor/skills/ path',
+              label: `Copy ${kitPath('skills')}/ path`,
               focusKey: 'cta-skills-path',
             },
           })
         : ''}
       <div class="skill-grid">
         ${skills.map(s => {
-          const skillFile = s.file || `.cursor/skills/${s.id}/SKILL.md`;
+          const skillFile = s.file || `${kitPath('skills')}/${s.id}/SKILL.md`;
           const skillDir = skillFile.replace(/\/SKILL\.md$/, '');
           const kitManaged = s.kitManaged === true;
           const lockBadge = kitManaged

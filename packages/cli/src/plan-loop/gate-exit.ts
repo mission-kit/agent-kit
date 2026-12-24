@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { findOnPath } from "../utils/find-on-path.js";
 import { ensurePathIgnored } from "../utils/git-local-exclude.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { claudeRedactions, type RedactionEntry, redactSecrets } from "./backends.js";
 import { findHitlGateInText, type HitlStop } from "./hitl-relay.js";
 
@@ -22,9 +23,9 @@ import { findHitlGateInText, type HitlStop } from "./hitl-relay.js";
 
 export const GATE_EXIT_BRANCH_PREFIX = "gate-exit/";
 /** Gitignored marker in the invocation root (KIT_OWNED_IGNORE_PATTERNS). */
-export const GATE_EXIT_MARKER_RELPATH = ".cursor/context/gate-exit.json";
+export const GATE_EXIT_MARKER_RELPATH = KIT_PATHS.local.gateExit;
 /** Tracked path on the gate-exit branch that holds one note per stamp. */
-export const GATE_EXIT_NOTE_DIR = ".cursor/gate-exit";
+export const GATE_EXIT_NOTE_DIR = KIT_PATHS.contract.gateExitTickets;
 export const GATE_EXIT_DEFAULT_BASE = "staging";
 export const GATE_EXIT_MARKER_SCHEMA = 1;
 /** `YYYYMMDDTHHMMSSZ` (UTC). Validated on every read-back. */

@@ -3,6 +3,7 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileExists, writeJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { contextConfigPath, intervalElapsed, loadContextConfig } from "./context-config.js";
 
 const execFileAsync = promisify(execFile);
@@ -314,7 +315,7 @@ export async function checkPublicInbound(
     if (!prefs.enabled) {
       return resultBase(
         "skipped-disabled",
-        "publicInboundCheck.enabled is false (opt-in). Set true in .cursor/context/config.json to nudge.",
+        `publicInboundCheck.enabled is false (opt-in). Set true in ${KIT_PATHS.contract.config} to nudge.`,
         true,
         now,
       );
