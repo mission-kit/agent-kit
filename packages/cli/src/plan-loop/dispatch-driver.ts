@@ -24,6 +24,7 @@
 import type { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { writeKitEnv } from "../utils/kit-env.js";
 import { HANDOFF_REL } from "../utils/kit-paths.js";
 import type { AgentBackend, BackendId, BackendRunResult, VersionFn } from "./backends.js";
 import type { WhichFn } from "./detect.js";
@@ -55,7 +56,6 @@ import {
   forwardTermination,
   gateCheckIn,
   QUEUE_LEASE_INTERRUPT_WAIT_MS,
-  QUEUE_LEASE_SESSION_ENV,
   type QueueLeaseEnv,
   type QueueLeaseHandle,
 } from "./queue-lease.js";
@@ -366,8 +366,7 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
       "warn",
     );
   }
-  const previousSession = process.env[QUEUE_LEASE_SESSION_ENV];
-  process.env[QUEUE_LEASE_SESSION_ENV] = lease.session;
+  const restoreLeaseSession = writeKitEnv({ QUEUE_LEASE_SESSION: lease.session });
   const interrupted = (reason: string) => {
     queue?.stop();
     // Release only once the agent is gone: a lease left with a live agent
@@ -470,7 +469,6 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
     process.off("SIGINT", onSigInt);
     offTermination();
     lease.release();
-    if (previousSession === undefined) delete process.env[QUEUE_LEASE_SESSION_ENV];
-    else process.env[QUEUE_LEASE_SESSION_ENV] = previousSession;
+    restoreLeaseSession();
   }
 }

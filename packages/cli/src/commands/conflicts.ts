@@ -9,6 +9,7 @@ import {
 } from "../conflicts/propose.js";
 import { detectAgentBackend } from "../plan-loop/detect.js";
 import { defaultExec, type GitFn } from "../plan-loop/gate-exit.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
 const cwdArg = {
@@ -58,8 +59,7 @@ const proposeCommand = defineCommand({
     json: { type: "boolean", description: "Print the full result as JSON", default: false },
     verify: {
       type: "boolean",
-      description:
-        "Off by default. Verify the resolved file in a temporary worktree: runs stack.validationCommands and stack.testCommands from HEAD's .cursor/agent-kit.config.json (or --verify-cmd) on the model's text and the files the merge brought in, before anyone has reviewed them, unsandboxed, as you, with your environment and network. Pass it only for a branch whose code you trust",
+      description: `Off by default. Verify the resolved file in a temporary worktree: runs stack.validationCommands and stack.testCommands from HEAD's ${KIT_PATHS.contract.profile} (or --verify-cmd) on the model's text and the files the merge brought in, before anyone has reviewed them, unsandboxed, as you, with your environment and network. Pass it only for a branch whose code you trust`,
       default: false,
     },
     "verify-cmd": {

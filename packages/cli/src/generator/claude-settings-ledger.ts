@@ -4,6 +4,9 @@
  * `allowRowsWritten` and `statusLineWritten` came later under the same schemaVersion:
  * absent reads as empty. A ledger rewritten by an older CLI drops a newer field.
  *
+ * Qwen Code keeps the same data for `.qwen/settings.json` in a file of its own: the
+ * functions take the ledger path, the Claude Code one by default.
+ *
  * Dedicated file on purpose: the managed-hash ledger (lifecycle/overlay.ts) drops
  * sibling keys on save, so it cannot carry this data.
  *
@@ -19,8 +22,9 @@ import {
   assertRealParentContained,
   resolveContained,
 } from "../lifecycle/paths.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
-export const CLAUDE_SETTINGS_LEDGER_REL = ".cursor/agent-kit.claude-settings.json";
+export const CLAUDE_SETTINGS_LEDGER_REL = KIT_PATHS.contract.claudeSettingsLedger;
 
 export interface ClaudeHookEntryRecord {
   event: string;
@@ -134,8 +138,11 @@ function parseLedger(raw: string): ClaudeSettingsLedger | null {
   );
 }
 
-async function readState(root: string): Promise<{ abs: string; state: ReadState }> {
-  const abs = resolveContained(root, CLAUDE_SETTINGS_LEDGER_REL);
+async function readState(
+  root: string,
+  ledgerRel: string,
+): Promise<{ abs: string; state: ReadState }> {
+  const abs = resolveContained(root, ledgerRel);
   let exists = true;
   try {
     await lstat(abs);
@@ -157,8 +164,11 @@ async function readState(root: string): Promise<{ abs: string; state: ReadState 
 }
 
 /** Stored ledger, or `null` when absent, malformed, or of an unknown schemaVersion. */
-export async function loadClaudeSettingsLedger(root: string): Promise<ClaudeSettingsLedger | null> {
-  const { state } = await readState(root);
+export async function loadClaudeSettingsLedger(
+  root: string,
+  ledgerRel: string = CLAUDE_SETTINGS_LEDGER_REL,
+): Promise<ClaudeSettingsLedger | null> {
+  const { state } = await readState(root, ledgerRel);
   return state.kind === "ok" ? state.ledger : null;
 }
 
@@ -175,9 +185,9 @@ export async function saveClaudeSettingsLedger(
     hookEntriesWritten?: readonly ClaudeHookEntryRecord[];
     statusLineWritten?: readonly string[];
   },
-  opts: { overwriteInvalid?: boolean } = {},
+  opts: { overwriteInvalid?: boolean; ledgerRel?: string } = {},
 ): Promise<ClaudeSettingsLedger> {
-  const { abs, state } = await readState(root);
+  const { abs, state } = await readState(root, opts.ledgerRel ?? CLAUDE_SETTINGS_LEDGER_REL);
   if (state.kind === "invalid" && !opts.overwriteInvalid) {
     throw new ClaudeSettingsLedgerInvalidError(abs);
   }

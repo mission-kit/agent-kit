@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CLI_DIST_ENTRY_REL, KIT_CLI_PACKAGE_NAME } from "../lifecycle/cli-dist-stamp.js";
 import { ensurePathIgnored, gitAt, type LocalGitFn } from "../utils/git-local-exclude.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import type { ClaimOwner } from "./path-claims.js";
 import { processAlive, type QueueLeaseProc } from "./queue-lease.js";
 
@@ -16,7 +17,7 @@ import { processAlive, type QueueLeaseProc } from "./queue-lease.js";
  * main checkout.
  */
 
-export const WORKTREES_RELDIR = ".cursor/context/worktrees";
+export const WORKTREES_RELDIR = KIT_PATHS.local.worktrees;
 const MAX_SUFFIX = 20;
 
 export interface WorktreeRecord {

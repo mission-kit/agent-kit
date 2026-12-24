@@ -20,9 +20,10 @@ import { randomUUID } from "node:crypto";
 import { linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import path from "node:path";
-import { HANDOFF_REL } from "../utils/kit-paths.js";
+import { readKitEnv } from "../utils/kit-env.js";
+import { HANDOFF_REL, KIT_PATHS } from "../utils/kit-paths.js";
 
-export const QUEUE_LEASE_RELPATH = ".cursor/context/run-plan-all.lock";
+export const QUEUE_LEASE_RELPATH = KIT_PATHS.local.queueLock;
 /** The dispatcher refreshes `heartbeatAt` this often. */
 export const QUEUE_LEASE_HEARTBEAT_MS = 30_000;
 /** A heartbeat older than this is expired (four missed beats). */
@@ -283,7 +284,7 @@ export function inspectQueueLease(
     host: env.host ?? hostname(),
     now: (env.now ?? Date.now)(),
     alive: env.alive ?? processAlive,
-    session: env.callerSession ?? process.env[QUEUE_LEASE_SESSION_ENV],
+    session: env.callerSession ?? readKitEnv("QUEUE_LEASE_SESSION"),
     ttlMs: env.ttlMs,
   });
 }
@@ -505,7 +506,7 @@ export interface NestedLeaseProbe {
  * alone counts (documented residual).
  */
 export function nestedUnderLease(root: string, probe: NestedLeaseProbe = {}): QueueLease | null {
-  const session = probe.session ?? process.env[QUEUE_LEASE_SESSION_ENV];
+  const session = probe.session ?? readKitEnv("QUEUE_LEASE_SESSION");
   if (!session) return null;
   const lease = readQueueLease(root);
   if (lease === null || lease === "corrupt" || lease.session !== session) return null;
@@ -610,7 +611,7 @@ export function acquirePlanWriterLease(
   if (nested) return { kind: "nested", lease: nested };
   const acquired = acquireQueueLease(root, { ...env, holder: env.holder ?? command });
   if (acquired.ok) return { kind: "acquired", handle: acquired.handle };
-  const callerSession = env.nested?.session ?? process.env[QUEUE_LEASE_SESSION_ENV];
+  const callerSession = env.nested?.session ?? readKitEnv("QUEUE_LEASE_SESSION");
   const sameSession = Boolean(callerSession) && callerSession === acquired.verdict.lease.session;
   return {
     kind: "refused",

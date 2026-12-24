@@ -6,11 +6,13 @@
 set -e
 
 REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
-CONTEXT="$REPO_ROOT/.cursor/context"
+# The kit folder. Every other path in this file is built from it.
+KIT_DIR=".cursor"
+CONTEXT="$REPO_ROOT/$KIT_DIR/context"
 CURRENT="$CONTEXT/current"
 ARCHIVE="$CONTEXT/archive"
 TEMPLATES="$CONTEXT/templates"
-HANDOFF_FILE="$REPO_ROOT/.cursor/HANDOFF.md"
+HANDOFF_FILE="$REPO_ROOT/$KIT_DIR/HANDOFF.md"
 PACK_TEMPLATE="$TEMPLATES/context-pack.md"
 HANDOFF_TEMPLATE="$TEMPLATES/handoff.md"
 
@@ -94,7 +96,7 @@ cmd_update() {
 }
 
 cmd_status() {
-  PLANS_DIR="$REPO_ROOT/.cursor/plans"
+  PLANS_DIR="$REPO_ROOT/$KIT_DIR/plans"
   
   # 1. Active Context Pack
   task_id=$(get_current_task_id) || true
@@ -205,7 +207,7 @@ cmd_handoff() {
   cp "$project_handoff" "$HANDOFF_FILE"
   echo "HANDOFF.md updated: $project_handoff (project)"
   echo "HANDOFF.md mirror: $HANDOFF_FILE"
-  echo "Next agent: read .cursor/HANDOFF.md or <project>/HANDOFF.md and resume from the instruction above."
+  echo "Next agent: read $KIT_DIR/HANDOFF.md or <project>/HANDOFF.md and resume from the instruction above."
 }
 
 cmd_list_projects() {
@@ -316,8 +318,8 @@ cmd_resume() {
     if [ -z "$found" ] && [ -f "$REPO_ROOT/${task_id}/HANDOFF.md" ]; then
       mkdir -p "$(dirname "$HANDOFF_FILE")"
       cp "$REPO_ROOT/${task_id}/HANDOFF.md" "$HANDOFF_FILE"
-      echo "Project handoff loaded: $task_id/HANDOFF.md -> .cursor/HANDOFF.md"
-      echo "Next step: open a new conversation and use /continue-plan (or read .cursor/HANDOFF.md)."
+      echo "Project handoff loaded: $task_id/HANDOFF.md -> $KIT_DIR/HANDOFF.md"
+      echo "Next step: open a new conversation and use /continue-plan (or read $KIT_DIR/HANDOFF.md)."
       exit 0
     fi
     if [ -z "$found" ]; then
@@ -345,8 +347,8 @@ cmd_list_skills() {
 
   if [ ! -f "$REGISTRY" ]; then
     echo "Registry not found: $REGISTRY"
-    echo "Generate with: scripts/build-registry.sh <.cursor/skills-folder> skills-registry.json"
-    echo "  (from kit folder, or: agent-kit/scripts/build-registry.sh .cursor/skills agent-kit/skills-registry.json from project root)"
+    echo "Generate with: scripts/build-registry.sh <$KIT_DIR/skills-folder> skills-registry.json"
+    echo "  (from kit folder, or: agent-kit/scripts/build-registry.sh $KIT_DIR/skills agent-kit/skills-registry.json from project root)"
     exit 1
   fi
 
@@ -433,8 +435,8 @@ cmd_install() {
     AGENT_KIT="$SCRIPT_DIR/agent-kit"
   fi
   
-  CURSOR_DIR="$TARGET/.cursor"
-  SRC="$AGENT_KIT/.cursor"
+  CURSOR_DIR="$TARGET/$KIT_DIR"
+  SRC="$AGENT_KIT/$KIT_DIR"
   
   echo "Installing Agent Kit in: $TARGET (profile: $PROFILE)"
   echo ""
@@ -599,7 +601,7 @@ cmd_install() {
   
   # 4. Git hooks (instruction and optional prepare-commit-msg)
   echo "Pre-commit hook (optional): to validate JSON and detect secrets before each commit:"
-  echo "  cp .cursor/hooks/pre-commit/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit"
+  echo "  cp $KIT_DIR/hooks/pre-commit/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit"
   if [ -d "$TARGET/.git" ] && [ -f "$AGENT_KIT/git-hooks/prepare-commit-msg" ]; then
     mkdir -p "$TARGET/.git/hooks"
     cp "$AGENT_KIT/git-hooks/prepare-commit-msg" "$TARGET/.git/hooks/prepare-commit-msg"
@@ -652,13 +654,13 @@ case "${1:-}" in
     echo "Uso: cursor-handoff [comando] [task-id|project]"
     echo ""
     echo "Commands:"
-    echo "  new [task-id]       Create new Context Pack in .cursor/context/current/"
+    echo "  new [task-id]       Create new Context Pack in $KIT_DIR/context/current/"
     echo "  update             Update date in current Context Pack"
     echo "  status             Show active task, project handoffs and archived"
-    echo "  handoff [project]  Generate HANDOFF in <project>/HANDOFF.md and .cursor/HANDOFF.md"
+    echo "  handoff [project]  Generate HANDOFF in <project>/HANDOFF.md and $KIT_DIR/HANDOFF.md"
     echo "  list-projects      List folders that have HANDOFF.md"
     echo "  list [category]    List skills from registry (optional: filter by category)"
-    echo "  archive            Archive current task to .cursor/context/archive/YYYY-MM/"
+    echo "  archive            Archive current task to $KIT_DIR/context/archive/YYYY-MM/"
     echo "  resume [id]        Resume archived task or project with HANDOFF (interactive if no id)"
     echo "  install [profile]  Install Agent Kit (profile: minimo|completo|custom)"
     ;;

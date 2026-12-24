@@ -413,7 +413,7 @@ echo "$(effective_reviewer_model)"
 test("launcher --prompt-file overrides TEMPLATE_REL; default remains the findings template", () => {
   assert.match(
     SRC,
-    /DEFAULT_TEMPLATE_REL="\.cursor\/context\/templates\/plan-external-review-prompt\.md"/,
+    /DEFAULT_TEMPLATE_REL="\$KIT_DIR\/context\/templates\/plan-external-review-prompt\.md"/,
   );
   assert.match(SRC, /TEMPLATE_REL="\$DEFAULT_TEMPLATE_REL"/);
   assert.match(SRC, /--prompt-file requires PATH/);

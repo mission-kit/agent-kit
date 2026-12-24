@@ -44,6 +44,7 @@ import {
 } from "../plan-loop/gate-exit.js";
 import { REVIEW_PACK_DEFAULT_MAX_BYTES } from "../plan-loop/review-job.js";
 import { createStreamRenderer } from "../plan-loop/stream-render.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import {
   type ConflictFileReport,
   type ConflictHunkReport,
@@ -65,7 +66,7 @@ export const PROPOSE_PACK_MAX_BYTES = REVIEW_PACK_DEFAULT_MAX_BYTES;
 /** Bytes of each verification command's output kept (the tail). */
 export const VERIFY_TAIL_BYTES = 4000;
 export const VERIFY_DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
-export const AGENT_KIT_CONFIG_RELPATH = ".cursor/agent-kit.config.json";
+export const AGENT_KIT_CONFIG_RELPATH = KIT_PATHS.contract.profile;
 
 export function proposeBackendMessage(backendId: string): string {
   return `conflicts propose runs on ${PROPOSE_BACKENDS.join(" or ")} only (a read-only session on ${backendId} is not part of the kit's contract); pass --backend claude or --backend cursor-agent`;

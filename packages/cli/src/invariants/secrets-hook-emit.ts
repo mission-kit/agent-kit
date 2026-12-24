@@ -8,9 +8,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { KIT_SOURCE_PATHS } from "../utils/kit-paths.js";
 import { SECRET_PATTERNS } from "./secrets-scan.js";
 
-export const HOOK_REL = ".cursor/hooks/pre-commit/check-secrets.sh";
+export const HOOK_REL = `${KIT_SOURCE_PATHS.hooksPreCommit}/check-secrets.sh`;
 export const BEGIN_MARK = "# BEGIN GENERATED (secrets-scan.ts)";
 export const END_MARK = "# END GENERATED";
 

@@ -1,5 +1,6 @@
 import { defineCommand } from "citty";
 import { type ApplyStats, buildManifest, saveManifest, upsertIdList } from "../lifecycle/apply.js";
+import { refuseNextLayout } from "../lifecycle/next-layout.js";
 import { resolveProtectedGlobs } from "../lifecycle/protected.js";
 import { formatSkippedSymlinks, logApplyStats } from "../lifecycle/report.js";
 import { REGISTRY_CLI_ARGS, resolveRegistryFromCli } from "../lifecycle/resolve-cli.js";
@@ -47,6 +48,7 @@ export const addCommand = defineCommand({
     if (args.skill && args.pack) {
       throw new Error("Use only one of --skill or --pack");
     }
+    if (await refuseNextLayout(args.cwd)) return;
 
     const existing = await loadAgentKitManifest(args.cwd, { onWarning: logger.warn });
     const registry = await resolveRegistryFromCli({

@@ -3,6 +3,8 @@
  * Rejects secrets, session/metalinguage noise, and oversized dumps.
  */
 
+import { KIT_PATHS } from "../utils/kit-paths.js";
+
 export interface GateIssue {
   code: string;
   message: string;
@@ -49,12 +51,15 @@ const HYGIENE_PATTERNS: readonly { code: string; re: RegExp; message: string }[]
   },
 ];
 
+/** `rel` as a regex source, for the case-insensitive path patterns below. */
+const escapeRe = (rel: string) => rel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** Paths that must never be proposed upstream (L3 / session). */
 const BLOCKED_PATH_GLOBS: readonly RegExp[] = [
-  /^\.cursor\/HANDOFF\.md$/i,
-  /^\.cursor\/plans\//i,
-  /^\.cursor\/memory\//i,
-  /^\.cursor\/context\//i,
+  new RegExp(`^${escapeRe(KIT_PATHS.contract.handoff)}$`, "i"),
+  new RegExp(`^${escapeRe(KIT_PATHS.contract.plans)}/`, "i"),
+  new RegExp(`^${escapeRe(KIT_PATHS.contract.memory)}/`, "i"),
+  new RegExp(`^${escapeRe(KIT_PATHS.contract.context)}/`, "i"),
   /^\.env/i,
   /(^|\/)credentials?\./i,
   /(^|\/)secrets?\./i,

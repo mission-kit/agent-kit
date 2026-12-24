@@ -14,6 +14,10 @@ describe("resolveSessionStartFormat", () => {
     expect(resolveSessionStartFormat("pi")).toBe("pi");
   });
 
+  it("resolves 'qwen' explicitly", () => {
+    expect(resolveSessionStartFormat("qwen")).toBe("qwen");
+  });
+
   it("defaults to 'cursor' for 'cursor', undefined, unknown strings, and non-strings", () => {
     expect(resolveSessionStartFormat("cursor")).toBe("cursor");
     expect(resolveSessionStartFormat(undefined)).toBe("cursor");
@@ -43,13 +47,16 @@ describe("formatSessionStartOutput", () => {
     expect(() => JSON.parse(out)).toThrow();
   });
 
-  it("pi format is plain text passthrough like claude, no JSON wrapper", () => {
-    const context = '## Section\n\nSome *markdown* content with "quotes".';
-    expect(formatSessionStartOutput(context, "pi")).toBe(context);
-    expect(formatSessionStartOutput(SESSION_START_DEGRADED_MESSAGE, "pi")).toBe(
-      SESSION_START_DEGRADED_MESSAGE,
-    );
-  });
+  it.each(["pi", "qwen"] as const)(
+    "%s format is plain text passthrough like claude, no JSON wrapper",
+    (format) => {
+      const context = '## Section\n\nSome *markdown* content with "quotes".';
+      expect(formatSessionStartOutput(context, format)).toBe(context);
+      expect(formatSessionStartOutput(SESSION_START_DEGRADED_MESSAGE, format)).toBe(
+        SESSION_START_DEGRADED_MESSAGE,
+      );
+    },
+  );
 
   it("degraded message is non-empty and renders in both formats", () => {
     expect(SESSION_START_DEGRADED_MESSAGE.length).toBeGreaterThan(0);

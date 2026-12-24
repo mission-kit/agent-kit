@@ -36,6 +36,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import {
   type AgentBackend,
   type BackendProgress,
@@ -384,10 +385,10 @@ export function piRpcPromptLine(text: string): string {
 /** Adapter paragraph for a slash prompt on pi (same contract as the codex pointer). */
 export function piSlashPointer(name: string): string {
   return [
-    `Read \`.cursor/commands/${name}.md\` now and follow that contract exactly — it is the source of truth for /${name}; this paragraph is only a thin adapter for pi (local model, headless).`,
+    `Read \`${KIT_PATHS.kit.commands}/${name}.md\` now and follow that contract exactly — it is the source of truth for /${name}; this paragraph is only a thin adapter for pi (local model, headless).`,
     "",
     "Adapter rules (pi, headless):",
-    "- Ask questions is unavailable here: print one line `HITL_GATE: <ask-id> | <label 1> | <label 2> | ...` immediately followed by the same labels as one numbered list, one list per message, then end your turn and WAIT for the answer (ask-id and labels: `.cursor/skills/core/hitl-gates/SKILL.md`). The answer arrives as your next prompt, `HITL_REPLY: <ask-id> | operator reply <n> | <label>`; cite that line as the Ask provenance.",
+    `- Ask questions is unavailable here: print one line \`HITL_GATE: <ask-id> | <label 1> | <label 2> | ...\` immediately followed by the same labels as one numbered list, one list per message, then end your turn and WAIT for the answer (ask-id and labels: \`${KIT_PATHS.kit.skillsCore}/hitl-gates/SKILL.md\`). The answer arrives as your next prompt, \`HITL_REPLY: <ask-id> | operator reply <n> | <label>\`; cite that line as the Ask provenance.`,
     "- Skip or cancel means stop.",
     "- Never `/git-prod` without an explicit operator yes.",
     "- Do not clone Cursor hooks or invent behavior beyond the SoT file.",

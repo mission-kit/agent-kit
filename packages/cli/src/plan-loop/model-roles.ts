@@ -10,6 +10,8 @@
  * default backend: a silent fallback could bill a backend nobody picked.
  */
 import { loadContextConfig } from "../lifecycle/context-config.js";
+import { readKitEnv } from "../utils/kit-env.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import type { BackendId } from "./backends.js";
 import { isBackendId, isRequestedBackend } from "./detect.js";
 import { readPlan, resolveActivePlanPath } from "./plan-state.js";
@@ -353,8 +355,8 @@ export type ReadDriverWorkerResult =
  * backend).
  */
 export function readDriverWorkerEnv(env: NodeJS.ProcessEnv = process.env): ReadDriverWorkerResult {
-  const backend = env[WORKER_BACKEND_ENV]?.trim().toLowerCase() ?? "";
-  const model = env[WORKER_MODEL_ENV]?.trim() ?? "";
+  const backend = readKitEnv("WORKER_BACKEND", env)?.trim().toLowerCase() ?? "";
+  const model = readKitEnv("WORKER_MODEL", env)?.trim() ?? "";
   const warnings: string[] = [];
   if (backend && !isRequestedBackend(backend)) {
     return {
@@ -372,43 +374,28 @@ export function readDriverWorkerEnv(env: NodeJS.ProcessEnv = process.env): ReadD
   return { ok: true, driver: { backend, ...(model ? { model } : {}) }, warnings };
 }
 
+/** Kit variables (names without prefix, for `writeKitEnv`) a driver passes to its agent. */
+export type DriverWorkerExport = { WORKER_BACKEND?: string; WORKER_MODEL?: string };
+
 /**
  * The env a `run-plan-all` driver exports for its agent's nested run-plan:
  * the backend only when it came from the driver's own `--backend` flag and is
  * not `auto`; the model only when it came from `--model` beside it.
  */
-export function driverWorkerExport(worker: ResolvedWorker): Record<string, string> {
+export function driverWorkerExport(worker: ResolvedWorker): DriverWorkerExport {
   if (worker.backendSource !== "flag" || worker.backend === "auto") return {};
   return {
-    [WORKER_BACKEND_ENV]: worker.backend,
-    ...(worker.model && worker.modelSource === "flag" ? { [WORKER_MODEL_ENV]: worker.model } : {}),
+    WORKER_BACKEND: worker.backend,
+    ...(worker.model && worker.modelSource === "flag" ? { WORKER_MODEL: worker.model } : {}),
   };
 }
 
 /** One status line naming what nested run-plan workers inherit, or null when nothing is exported. */
-export function describeWorkerExport(vars: Record<string, string>): string | null {
-  const backend = vars[WORKER_BACKEND_ENV];
+export function describeWorkerExport(vars: DriverWorkerExport): string | null {
+  const backend = vars.WORKER_BACKEND;
   if (!backend) return null;
-  const model = vars[WORKER_MODEL_ENV];
+  const model = vars.WORKER_MODEL;
   return `roles: nested run-plan workers inherit backend ${backend}${model ? `, model ${model}` : ""} (driver flag; ${WORKER_BACKEND_ENV})`;
-}
-
-/**
- * Set `vars` on `process.env` (the dispatched agent inherits it on every
- * backend) and return the restore function.
- */
-export function applyProcessEnv(vars: Record<string, string>): () => void {
-  const previous = new Map<string, string | undefined>();
-  for (const [key, value] of Object.entries(vars)) {
-    previous.set(key, process.env[key]);
-    process.env[key] = value;
-  }
-  return () => {
-    for (const [key, value] of previous) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  };
 }
 
 export interface ResolvedSubworker {
@@ -664,7 +651,7 @@ export function checkPlanRoleOverrides(plan: PlanRoleOverrides): string | null {
 export async function loadRolesContext(root: string, usePlan: boolean): Promise<LoadRolesResult> {
   const config = await loadContextConfig(root);
   const parsed = parseModelRoles(config?.roles);
-  if (!parsed.ok) return { ok: false, error: `.cursor/context/config.json: ${parsed.error}` };
+  if (!parsed.ok) return { ok: false, error: `${KIT_PATHS.contract.config}: ${parsed.error}` };
   let plan: PlanRoleOverrides = {};
   if (usePlan) {
     const planPath = await resolveActivePlanPath(root);

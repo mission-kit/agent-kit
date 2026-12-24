@@ -728,7 +728,7 @@ describe("dashboard-data.mjs: shipLane collector", { timeout: 60_000 }, () => {
           HOST: "127.0.0.1",
           MISSION_CONTROL_TOKEN: "",
           AGENT_KIT_DASHBOARD_DATA_BUDGET_MS: opts.budgetMs ?? "60000",
-          [SHIP_LANE_CACHE_ENV]: opts.cache ?? "",
+          [`AGENT_KIT_${SHIP_LANE_CACHE_ENV}`]: opts.cache ?? "",
         },
       });
       const snap = JSON.parse(out) as { shipLane: any };

@@ -1,4 +1,5 @@
 import { defineCommand } from "citty";
+import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { runMcTuiLoop } from "../mission-control/loop.js";
 import {
   findDashboardDataScript,
@@ -18,7 +19,7 @@ export const missionControlCommand = defineCommand({
     cwd: {
       type: "string",
       default: process.cwd(),
-      description: "Workspace to snapshot (nearest .cursor/agent-kit.json, else git root)",
+      description: `Workspace to snapshot (nearest ${MANIFEST_RELATIVE_PATH}, else git root)`,
     },
     once: {
       type: "boolean",

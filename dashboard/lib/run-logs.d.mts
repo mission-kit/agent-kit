@@ -24,9 +24,7 @@ export interface RunLogRow extends RunLogSummary {
   source: "loop-logs";
 }
 
-export function resolveRunnerStateDir(
-  env?: Record<string, string | undefined>,
-): ".cursor" | ".agent-kit";
+export function resolveRunnerStateDir(env?: Record<string, string | undefined>): string;
 export function summarizeRunLog(text: string, redact?: (s: string) => string): RunLogSummary;
 export function collectRunLogs(
   root: string,

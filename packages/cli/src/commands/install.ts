@@ -10,8 +10,11 @@ import {
   writeKitStatusLine,
 } from "../generator/claude-statusline-setting.js";
 import { applyPersonalization, readRepositoryProfile } from "../generator/personalization.js";
+import { assessClaudeCommandAdapters } from "../harness/claude-report.js";
+import { harnessesById, harnessFlags } from "../harness/registry.js";
+import { logHarnessNotices, selectHarnesses } from "../harness/selection.js";
+import type { HarnessId } from "../harness/types.js";
 import { feedInstallsRegistry } from "../installs/index.js";
-import { assessClaudeCommandAdapters } from "../invariants/hooks-health.js";
 import { type ApplyStats, buildManifest, mergeStats, saveManifest } from "../lifecycle/apply.js";
 import { warnIfRunningCliBehindNpm } from "../lifecycle/check-updates.js";
 import {
@@ -24,7 +27,13 @@ import {
   formatInstallPreview,
   type InstallPreview,
 } from "../lifecycle/install-preview.js";
-import { npxPinned, pathCliStatus, syncPathCliToRuntime } from "../lifecycle/path-cli.js";
+import { NextLayoutError, refuseNextLayout, usesNextLayout } from "../lifecycle/next-layout.js";
+import {
+  npxPinned,
+  pathBinName,
+  pathCliStatus,
+  syncPathCliToRuntime,
+} from "../lifecycle/path-cli.js";
 import { resolveProtectedGlobs } from "../lifecycle/protected.js";
 import {
   formatPersonalizationSkippedSymlinks,
@@ -43,6 +52,7 @@ import { managedPairs } from "../lifecycle/targets.js";
 import { cachedCliNpmLatest } from "../lifecycle/update-notice.js";
 import { KIT_VERSION, pinnedCliSpec } from "../lifecycle/version.js";
 import { DOMAIN_PACK_IDS, loadAgentKitManifest } from "../manifest/index.js";
+import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { assessEnvironment, type EnvironmentReport } from "../readiness/env-checks.js";
 import { canonicalizePackIds, loadRegistry } from "../registry/client.js";
 import {
@@ -50,13 +60,13 @@ import {
   legacyPackIdTarget,
   UnknownPackError,
 } from "../registry/pack-aliases.js";
-import { resolveClaudeSurface } from "../scanner/detect-claude.js";
 import { detectIde } from "../scanner/detect-ide.js";
 import { createReadinessReport } from "../scanner/readiness.js";
 import { executeSafeReadinessFixes } from "../scanner/safe-fixes.js";
 import { runScanner } from "../scanner/scan.js";
 import { writeReadinessSnapshot } from "../scanner/snapshot.js";
 import type { ReadinessReport, SafeReadinessChange } from "../types.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import {
   classifyInstallError,
@@ -87,16 +97,14 @@ interface InstallOptions {
   url?: string;
   ref?: string;
   refresh?: boolean;
-  /**
-   * Generate .claude/commands/*.md thin pointer adapters and merge the
-   * Claude Code hooks into .claude/settings.json (default false). The command
-   * resolves it from --claude / --no-claude or detection (resolveClaudeSurface).
-   */
-  claudeAdapters?: boolean;
+  /** Harnesses to write (default none). The command resolves them with `selectHarnesses`. */
+  harnesses?: readonly HarnessId[];
+  /** Manifest `harnesses` after this install; absent keeps what the manifest has. */
+  recordHarnesses?: readonly string[];
   /**
    * `--claude-statusline`: write the kit `statusLine` into project
    * `.claude/settings.json` (skipped when any settings level already sets one).
-   * Never implied by `claudeAdapters` or detection.
+   * Never implied by `harnesses` or detection.
    */
   claudeStatusline?: boolean;
   /** User settings path for the statusLine skip check (tests; default `~/.claude/settings.json`). */
@@ -147,8 +155,12 @@ export interface NextStepOptions {
    * or `.claude/commands/<first command>.md` already present.
    */
   claude?: boolean;
+  /** This install wrote the Qwen Code commands. */
+  qwen?: boolean;
   /** Grok Build (formerly Cursor) signals were detected (`scan.ide.ide === "cursor"`). */
   cursor?: boolean;
+  /** The Claude Code files were written only for this tool, which reads them. */
+  reader?: string;
 }
 
 /** First slash command after install: onboarding while readiness has pending actions. */
@@ -158,12 +170,21 @@ export function firstCommandAfterInstall(pendingActions: number): string {
 
 /**
  * Where the first command runs. The Grok Build desktop app (formerly Cursor) always
- * has the commands (`.cursor/commands/`); Claude Code only once its adapters exist,
- * so it is named only then. Public name per ADR 2026-12-05 point 5.
+ * has the commands (`.cursor/commands/`); Claude Code and Qwen Code only once their
+ * adapters exist, so they are named only then. Public name per ADR 2026-12-05 point 5.
  */
 export function nextStepSurface(options: NextStepOptions = {}): string {
-  if (!options.claude) return "the Grok Build desktop app";
-  return options.cursor ? "the Grok Build desktop app or Claude Code" : "Claude Code";
+  const surfaces: string[] = [];
+  if (options.reader) surfaces.push(options.reader);
+  else {
+    if (options.cursor || !(options.claude || options.qwen)) {
+      surfaces.push("the Grok Build desktop app");
+    }
+    if (options.claude) surfaces.push("Claude Code");
+  }
+  if (options.qwen) surfaces.push("Qwen Code");
+  const last = surfaces.pop() as string;
+  return surfaces.length > 0 ? `${surfaces.join(", ")} or ${last}` : last;
 }
 
 export function nextStepAfterInstall(
@@ -173,7 +194,7 @@ export function nextStepAfterInstall(
   const command = firstCommandAfterInstall(pendingActions);
   const purpose =
     pendingActions > 0 ? "to resolve the first pending action" : "when you have a deliverable";
-  if (!options.claude && !options.cursor) {
+  if (!options.claude && !options.cursor && !options.qwen) {
     // No agent detected: name where the command exists now and how Claude Code gets it,
     // never one app as if it had been detected (public issue #172).
     return `Next: run ${command} in your coding agent ${purpose}. The Grok Build desktop app has it now; Claude Code gets it after \`update --claude\`.`;
@@ -254,7 +275,8 @@ export function printInstallEpilogue(
   const status = pathCliStatus(env, runtimeVersion);
 
   if (status === "current") {
-    const line = `PATH \`agent-kit\` is v${env.binVersion ?? runtimeVersion}. Run it directly, e.g. \`agent-kit doctor\`.`;
+    const bin = pathBinName(env);
+    const line = `PATH \`${bin}\` is v${env.binVersion ?? runtimeVersion}. Run it directly, e.g. \`${bin} doctor\`.`;
     print(color ? paint(green, line) : line);
     return;
   }
@@ -304,8 +326,6 @@ async function defaultFileExists(p: string): Promise<boolean> {
 
 export interface HooksCliLineOptions {
   runtimeVersion?: string;
-  /** Injectable for tests; defaults to fs access. */
-  existsImpl?: (p: string) => Promise<boolean>;
 }
 
 /**
@@ -320,16 +340,19 @@ export async function hooksNeedCliBlock(
   options: HooksCliLineOptions & {
     /** Merge allow rows now in `.claude/settings.json` (none when withheld). */
     mergeAllowWithoutCli?: readonly string[];
+    /** The Qwen Code hooks were installed too. */
+    qwen?: boolean;
     processEnv?: NodeJS.ProcessEnv;
   } = {},
 ): Promise<string[] | null> {
   const resolvable = await hookCliResolvable(projectRoot, {
     binOnPath: env.binOnPath,
     env: options.processEnv,
-    existsImpl: options.existsImpl ?? defaultFileExists,
   });
   if (resolvable) return null;
-  return formatHooksOffBlock(options.mergeAllowWithoutCli ?? [], options.runtimeVersion);
+  return formatHooksOffBlock(options.mergeAllowWithoutCli ?? [], options.runtimeVersion, {
+    qwen: options.qwen,
+  });
 }
 
 async function printPostInstallSummary(
@@ -344,12 +367,15 @@ async function printPostInstallSummary(
   printInstallEpilogue(sync.env, { runtimeVersion: KIT_VERSION });
   const hooksBlock = await hooksNeedCliBlock(sync.env, result.projectRoot, {
     mergeAllowWithoutCli: result.mergeAllowWithoutCli,
+    qwen: options.qwen,
   });
   if (hooksBlock) for (const line of hooksBlock) console.warn(line);
 }
 
 export async function performInstall(options: InstallOptions): Promise<InstallResult> {
   const projectRoot = path.resolve(options.cwd);
+  if (await usesNextLayout(projectRoot)) throw new NextLayoutError();
+  const harnesses = harnessesById(options.harnesses ?? []);
   const packs = parsePackList(options.pack);
   const existing = await loadAgentKitManifest(projectRoot, { onWarning: logger.warn });
   const registry = await resolveRegistryFromCli({
@@ -382,6 +408,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
       profile: options.profile ?? existing?.profile ?? "default",
       packs: packIds.packs,
       skills: existing?.skills,
+      harnesses: options.recordHarnesses ?? existing?.harnesses,
       protected: existing?.protected,
       personalization: existing?.personalization,
       registryUrl: registry.url ?? existing?.registry?.url,
@@ -395,7 +422,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
       const preview = await buildInstallPreview({
         projectRoot,
         targets: pairs.map((pair) => pair.targetRel),
-        claudeAdapters: options.claudeAdapters,
+        harnesses: await Promise.all(harnesses.map((harness) => harness.plan(projectRoot))),
         claudeStatusline: options.claudeStatusline,
         ide: (await detectIde(projectRoot)).ide,
       });
@@ -428,7 +455,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
         registry: registryIndex,
         manifest: draft,
         generatorVersion: KIT_VERSION,
-        claudeAdapters: options.claudeAdapters,
+        harnesses,
         mergeAllowGate: options.mergeAllowGate,
       });
       mergeAllowWithoutCli = personalization.mergeAllowWithoutCli;
@@ -457,7 +484,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
     const claudeStatusline = options.claudeStatusline
       ? await writeKitStatusLine(projectRoot, { userSettingsPath: options.userClaudeSettingsPath })
       : undefined;
-    const claudeAdapterHint = options.claudeAdapters
+    const claudeAdapterHint = options.harnesses?.includes("claude")
       ? undefined
       : (await assessClaudeCommandAdapters(projectRoot))[0];
 
@@ -481,6 +508,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
 const INSTALL_RERUN_FLAGS = [
   "pack",
   "claude",
+  "qwen",
   "claude-statusline",
   "dry-run",
   "yes",
@@ -507,8 +535,7 @@ async function confirmInstall(): Promise<boolean> {
 export const installCommand = defineCommand({
   meta: {
     name: "install",
-    description:
-      "Install the kit in this repository (core commands, rules and skills, plus optional packs) and write .cursor/agent-kit.json.",
+    description: `Install the kit in this repository (core commands, rules and skills, plus optional packs) and write ${MANIFEST_RELATIVE_PATH}.`,
   },
   args: {
     profile: {
@@ -531,7 +558,13 @@ export const installCommand = defineCommand({
       type: "boolean",
       description:
         "Write the Claude Code set without detection: .claude/commands/*.md pointer adapters for the installed commands, and the SessionStart and PreToolUse(Bash) hooks plus permission rows in .claude/settings.json. Default: written when Claude Code is detected (claude on PATH, or your own files in .claude/)",
-      negativeDescription: "Skip Claude Code detection and leave its commands and hooks out",
+      negativeDescription: "Leave the Claude Code commands and hooks out",
+    },
+    qwen: {
+      type: "boolean",
+      description:
+        "Write the Qwen Code set without detection: .qwen/commands/*.md pointers for the installed commands, and the session context and shell guard hooks in .qwen/settings.json. Default: written when Qwen Code is detected (qwen on PATH, or your own files in .qwen/)",
+      negativeDescription: "Leave the Qwen Code commands and hooks out",
     },
     "claude-statusline": {
       type: "boolean",
@@ -556,6 +589,7 @@ export const installCommand = defineCommand({
     ...REGISTRY_CLI_ARGS,
   },
   async run({ args }) {
+    if (await refuseNextLayout(args.cwd)) return;
     const nonInteractive = args.yes || isNonInteractive();
     if (nonInteractive) {
       logger.info("Non-interactive mode: skipping prompts, using defaults.");
@@ -600,15 +634,16 @@ export const installCommand = defineCommand({
     try {
       // A spinner would repaint over the preview prompt: only --yes / non-TTY runs get it.
       const showsPreview = Boolean(args["dry-run"]) || !nonInteractive;
-      const claude = await resolveClaudeSurface(projectRoot, args.claude, {
-        protectedGlobs: resolveProtectedGlobs(
-          await loadAgentKitManifest(projectRoot, { onWarning: () => {} }),
-        ),
+      const installed = await loadAgentKitManifest(projectRoot, { onWarning: () => {} });
+      const selection = await selectHarnesses(projectRoot, {
+        command: "install",
+        flags: harnessFlags(args),
+        recorded: installed?.harnesses,
+        detect: { protectedGlobs: resolveProtectedGlobs(installed) },
       });
-      if (claude.notice) {
-        if (claude.blocked) logger.warn(claude.notice);
-        else logger.info(claude.notice);
-      }
+      logHarnessNotices(selection.notices);
+      const selected = selection.decisions.filter((d) => d.selected);
+      const harnesses = selected.map((d) => d.harness.id);
       const runInstall = () =>
         performInstall({
           cwd: projectRoot,
@@ -618,7 +653,8 @@ export const installCommand = defineCommand({
           url: args.url,
           ref: args.ref,
           refresh: args.refresh,
-          claudeAdapters: claude.enabled,
+          harnesses,
+          recordHarnesses: selection.record,
           mergeAllowGate: buildMergeAllowGate(projectRoot, { nonInteractive }),
           claudeStatusline: args["claude-statusline"],
           allowStaleCli: args["allow-stale-cli"],
@@ -635,10 +671,16 @@ export const installCommand = defineCommand({
         : await withCliProgress("install", runInstall);
       logApplyStats(result.stats, { summary: !args.verbose });
       logger.success(`Manifest written: ${result.manifestPath}`);
-      logger.success("Readiness snapshot written: .cursor/context/readiness.json");
+      logger.success(`Readiness snapshot written: ${KIT_PATHS.local.readiness}`);
       // --no-claude is an answer already: no advisory asking to add the adapters.
       if (args.claude === false) result.claudeAdapterHint = undefined;
-      await printPostInstallSummary(result, await resolveNextStepOptions(result, claude.enabled));
+      const nextStep = await resolveNextStepOptions(result, harnesses.includes("claude"));
+      const reader = selected.find((d) => d.reader)?.reader;
+      await printPostInstallSummary(result, {
+        ...nextStep,
+        qwen: harnesses.includes("qwen"),
+        ...(reader ? { reader } : {}),
+      });
       if (result.claudeSessionStartInstructions) {
         logger.warn("Could not merge the Claude Code SessionStart hook automatically:");
         console.log(`\n${result.claudeSessionStartInstructions}\n`);

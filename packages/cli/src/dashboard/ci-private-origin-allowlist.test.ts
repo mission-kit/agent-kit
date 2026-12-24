@@ -121,8 +121,8 @@ describe("ci.yml private-origin allowlist pin", () => {
       // ADR 2026-10-26_npm-publish-from-public-repo-oidc-provenance: npm trusted
       // publishing (provenance) works only from the public repo on a GitHub-hosted
       // runner; a secret or vars.CI_RUNNER here would undo both.
-      // Four public-origin sites: publish-npm, publish-oligarchy-engine,
-      // publish-missionkit and publish-mcp-registry (next tests). Three storefront slugs per site: pre-transfer
+      // Four public-origin sites: publish-npm, publish-oligarchy-engine, publish-missionkit
+      // and publish-mcp-registry (next tests). Three storefront slugs per site: pre-transfer
       // agent-kit-startup/agent-kit, mission-kit/agent-kit (transferred 2026-12-13) and
       // mission-kit/cli (planned rename), so the Trusted Publisher re-point cannot skip the job.
       const publicOrigin = /github\.repository\s*==\s*'agent-kit-startup\/agent-kit'/g;

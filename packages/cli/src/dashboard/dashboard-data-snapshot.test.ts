@@ -132,6 +132,32 @@ describe(
   },
 );
 
+describe("dashboard-data.mjs: staging hygiene", SUBPROCESS_TIMEOUT, () => {
+  it("lists untracked plan-monitor reports of the memory folder and nothing else", () => {
+    const repo = makeTempDirSync("ak-dashdata-hygiene-");
+    initGitRepo(repo);
+    const write = (rel: string) => {
+      mkdirSync(join(repo, rel, ".."), { recursive: true });
+      writeFileSync(join(repo, rel), "x\n");
+    };
+    write(".cursor/memory/plan-monitor-tracked.md");
+    write("xcursor/memory/keep.md");
+    execFileSync("git", ["add", "-A"], { cwd: repo });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: repo });
+    for (const rel of [
+      ".cursor/memory/plan-monitor-wip.md",
+      ".cursor/memory/plan-monitor-.md",
+      ".cursor/memory/plan-monitor-wip.txt",
+      ".cursor/memory/other.md",
+      "xcursor/memory/plan-monitor-wip.md",
+    ]) {
+      write(rel);
+    }
+    const { git } = runDashboardData(repo) as { git: { hygiene: { monitorWip: string[] } } };
+    expect(git.hygiene.monitorWip).toEqual([".cursor/memory/plan-monitor-wip.md"]);
+  });
+});
+
 describe(
   "dashboard-data.mjs: kitManaged resolution (Phase 1 - consumer fallback)",
   SUBPROCESS_TIMEOUT,
@@ -973,6 +999,7 @@ describe("dashboard-data.mjs: update notice card (c4)", SUBPROCESS_TIMEOUT, () =
     ).toBeNull();
     expect(run({ ...behind, CI: "true" })).toBeNull();
     expect(run({ ...behind, AGENT_KIT_NO_UPDATE_CHECK: "1" })).toBeNull();
+    expect(run({ ...behind, MISSIONKIT_NO_UPDATE_CHECK: "1" })).toBeNull();
     expect(run({ ...behind, NO_UPDATE_NOTIFIER: "1" })).toBeNull();
     mkdirSync(join(repo, ".cursor", "context"), { recursive: true });
     writeFileSync(

@@ -51,7 +51,7 @@ describe("readCachedPipeline", () => {
 
 describe("dashboard-data.mjs: gh run list cache", { timeout: 40_000 }, () => {
   /** Runs the data script with a `gh` shim that records each call to a marker file. */
-  function runWithShim(prevPipeline: string) {
+  function runWithShim(prevPipeline: string, prefix = "AGENT_KIT_") {
     const work = makeTempDirSync("ak-pipeline-cache-");
     try {
       const bin = join(work, "bin");
@@ -75,7 +75,7 @@ describe("dashboard-data.mjs: gh run list cache", { timeout: 40_000 }, () => {
           MISSION_CONTROL_REPO_ROOT: repo,
           // Leave room for the gh reserve (12s timeout + 400ms) so a stale cache can call it.
           AGENT_KIT_DASHBOARD_DATA_BUDGET_MS: "60000",
-          [PIPELINE_CACHE_ENV]: prevPipeline,
+          [`${prefix}${PIPELINE_CACHE_ENV}`]: prevPipeline,
         },
       });
       const snapshot = JSON.parse(out) as { devops: { pipeline: Record<string, unknown> } };
@@ -85,12 +85,15 @@ describe("dashboard-data.mjs: gh run list cache", { timeout: 40_000 }, () => {
     }
   }
 
-  it("skips gh when the cached pipeline is fresh", () => {
-    const fresh = { ...pipelineAt(0), fetchedAt: new Date().toISOString() };
-    const { pipeline, ghCalled } = runWithShim(JSON.stringify(fresh));
-    expect(ghCalled).toBe(false);
-    expect(pipeline).toEqual(fresh);
-  });
+  it.each(["AGENT_KIT_", "MISSIONKIT_"])(
+    "skips gh when the cached pipeline is fresh (%s name)",
+    (prefix) => {
+      const fresh = { ...pipelineAt(0), fetchedAt: new Date().toISOString() };
+      const { pipeline, ghCalled } = runWithShim(JSON.stringify(fresh), prefix);
+      expect(ghCalled).toBe(false);
+      expect(pipeline).toEqual(fresh);
+    },
+  );
 
   it("calls gh when the cached pipeline is stale", () => {
     const stale = {

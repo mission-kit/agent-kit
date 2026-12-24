@@ -1,5 +1,5 @@
 /**
- * PATH `agent-kit` vs the CLI that is actually running (npx vs a stale global).
+ * The PATH CLI (`missionkit` or `agent-kit`) vs the CLI that is actually running (npx vs a stale global).
  * Does not execute the PATH binary. Version comes from env-checks (package.json).
  */
 import { spawn } from "node:child_process";
@@ -7,7 +7,7 @@ import path from "node:path";
 import { assessEnvironment, type EnvironmentReport } from "../readiness/env-checks.js";
 import { isNonInteractive } from "../utils/terminal.js";
 import { compareSemver, normalizeSemver } from "./check-updates.js";
-import { isNpxRun } from "./npx-run.js";
+import { type CliBinName, isNpxRun } from "./npx-run.js";
 import { KIT_VERSION, pinnedCliSpec } from "./version.js";
 
 export type PathCliStatus = "current" | "missing" | "behind" | "unknown";
@@ -55,13 +55,21 @@ export function pathCliStatus(env: EnvironmentReport, runtimeVersion: string): P
   }
 }
 
+/** The name the PATH CLI was found under; `agent-kit` when there is none. */
+export function pathBinName(env: EnvironmentReport): CliBinName {
+  return /^missionkit(?:\.\w+)?$/.test(path.basename(env.binPath ?? ""))
+    ? "missionkit"
+    : "agent-kit";
+}
+
 function driftLines(env: EnvironmentReport, runtimeVersion: string): string[] {
   const pathVer = env.binVersion ?? "unknown";
   const where = env.binPath ?? "(unresolved)";
+  const bin = pathBinName(env);
   return [
-    `This CLI is v${runtimeVersion}. PATH \`agent-kit\` is v${pathVer} at:`,
+    `This CLI is v${runtimeVersion}. PATH \`${bin}\` is v${pathVer} at:`,
     `  ${where}`,
-    "Do not run bare `agent-kit update` or `init` from that binary. It re-stamps the old version.",
+    `Do not run bare \`${bin} update\` or \`init\` from that binary. It re-stamps the old version.`,
     "Keep using the pinned npx form until PATH matches:",
     `  ${npxPinned(runtimeVersion, "update")}`,
     `  ${npxPinned(runtimeVersion, "status")}`,
@@ -110,7 +118,7 @@ export async function syncPathCliToRuntime(
     if (isShadow(env)) {
       lines.push(
         "That PATH hit is not npm's global bin, so `npm i -g` may not replace it.",
-        "Run `hash -r` and `which -a agent-kit`. Put npm's global bin first, or remove the stale shim.",
+        `Run \`hash -r\` and \`which -a ${pathBinName(env)}\`. Put npm's global bin first, or remove the stale shim.`,
       );
     }
   }
@@ -145,7 +153,7 @@ export async function syncPathCliToRuntime(
   status = pathCliStatus(env, runtimeVersion);
   if (status === "current") {
     lines.push(
-      `PATH \`agent-kit\` is now v${env.binVersion ?? runtimeVersion}.`,
+      `PATH \`${pathBinName(env)}\` is now v${env.binVersion ?? runtimeVersion}.`,
       "If this shell still shows the old version, run `hash -r` or open a new terminal.",
     );
     return { status, env, upgraded: true, lines };
@@ -154,7 +162,7 @@ export async function syncPathCliToRuntime(
   lines.push(
     `Installed ${spec}, but PATH still resolves to v${env.binVersion ?? "unknown"} at:`,
     `  ${env.binPath ?? "(unresolved)"}`,
-    "Run `hash -r` and `which -a agent-kit`. Until PATH matches, keep using the npx pin above.",
+    `Run \`hash -r\` and \`which -a ${pathBinName(env)}\`. Until PATH matches, keep using the npx pin above.`,
   );
   return { status, env, upgraded: true, lines };
 }

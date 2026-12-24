@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import type {
   AgentKitDetection,
   ContextDetection,
@@ -10,6 +11,7 @@ import type {
   StackDetection,
 } from "../types.js";
 import { fileExists, listDirectory, readJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { REPOSITORY_PROFILE_REL } from "./paths.js";
 
 const CONTEXT_PATHS: Array<[string, string]> = [
@@ -17,7 +19,7 @@ const CONTEXT_PATHS: Array<[string, string]> = [
   ["README", "README"],
   ["AGENTS.md", "agent guidance"],
   ["CLAUDE.md", "agent guidance"],
-  [".cursor/rules", "Cursor rules"],
+  [".cursor/rules", "Cursor rules"], // Cursor's own folder, not the kit's
   ["docs/architecture.md", "architecture"],
   ["docs/adr", "architecture decisions"],
   ["docs/runbooks", "runbooks"],
@@ -196,17 +198,16 @@ interface AgentKitManifest {
 }
 
 export async function detectAgentKit(rootDir: string): Promise<AgentKitDetection> {
-  const manifestRelativePath = ".cursor/agent-kit.json";
-  const manifestPath = path.join(rootDir, manifestRelativePath);
+  const manifestPath = path.join(rootDir, MANIFEST_RELATIVE_PATH);
   const installed = await fileExists(manifestPath);
   const manifest = installed ? await readJson<AgentKitManifest>(manifestPath) : null;
   return {
     installed,
-    manifestPath: installed ? manifestRelativePath : undefined,
+    manifestPath: installed ? MANIFEST_RELATIVE_PATH : undefined,
     version: manifest?.version,
-    hasPlans: await fileExists(path.join(rootDir, ".cursor/plans")),
-    hasHandoff: await fileExists(path.join(rootDir, ".cursor/HANDOFF.md")),
-    hasMemory: await fileExists(path.join(rootDir, ".cursor/memory")),
+    hasPlans: await fileExists(path.join(rootDir, KIT_PATHS.contract.plans)),
+    hasHandoff: await fileExists(path.join(rootDir, KIT_PATHS.contract.handoff)),
+    hasMemory: await fileExists(path.join(rootDir, KIT_PATHS.contract.memory)),
   };
 }
 
@@ -227,22 +228,22 @@ export const REQUIRED_SECRET_PATTERNS = [
 // secrets-only semantics; this list only affects what the installer writes
 // into .gitignore.
 export const KIT_OWNED_IGNORE_PATTERNS = [
-  ".cursor/HANDOFF.md",
-  ".cursor/dogfood/",
-  ".cursor/context/readiness.json",
-  ".cursor/context/install-health.json",
-  ".cursor/context/flight-log.json",
-  ".cursor/context/mission-timing.json",
-  ".cursor/context/outcome-ledger.json",
-  ".cursor/context/test-results.json",
-  ".cursor/context/gate-exit.json",
-  ".cursor/context/review-ledger.json",
-  ".cursor/context/cost-ledger.ndjson",
-  ".cursor/context/plan-index.json",
-  ".cursor/context/run-plan-all.lock",
-  ".cursor/context/claims/",
-  ".cursor/context/worktrees/",
-  ".cursor/loop-logs/",
+  KIT_PATHS.contract.handoff,
+  `${KIT_PATHS.local.dogfood}/`,
+  KIT_PATHS.local.readiness,
+  KIT_PATHS.local.installHealth,
+  KIT_PATHS.local.flightLog,
+  KIT_PATHS.local.missionTiming,
+  KIT_PATHS.local.outcomeLedger,
+  KIT_PATHS.local.testResults,
+  KIT_PATHS.local.gateExit,
+  KIT_PATHS.local.reviewLedger,
+  KIT_PATHS.local.costLedger,
+  KIT_PATHS.local.planIndex,
+  KIT_PATHS.local.queueLock,
+  `${KIT_PATHS.local.claims}/`,
+  `${KIT_PATHS.local.worktrees}/`,
+  `${KIT_PATHS.local.loopLogs}/`,
 ] as const;
 
 /** Basename glob (`*` only, no `/`) -> anchored, case-insensitive RegExp. */

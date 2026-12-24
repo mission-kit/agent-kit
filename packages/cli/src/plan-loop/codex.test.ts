@@ -97,6 +97,10 @@ describe("codex argv and auth (contract)", () => {
     expect(api.mode === "api-key" && api.env.CODEX_API_KEY).toBe(key);
     expect(resolveCodexAuth({ [CODEX_CHATGPT_LOGIN_ENV]: "1" }).mode).toBe("chatgpt-login");
     expect(resolveCodexAuth({ [CODEX_CHATGPT_LOGIN_ENV]: "true" }).mode).toBe("refused");
+    expect(resolveCodexAuth({ MISSIONKIT_CODEX_CHATGPT_LOGIN: "1" }).mode).toBe("chatgpt-login");
+    expect(
+      resolveCodexAuth({ MISSIONKIT_CODEX_CHATGPT_LOGIN: "", [CODEX_CHATGPT_LOGIN_ENV]: "1" }).mode,
+    ).toBe("refused");
   });
 
   it("a slash prompt gets the SoT pointer and stays verbatim; a missing SoT fails closed", async () => {

@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileExists } from "../utils/fs.js";
+import { writeKitEnv } from "../utils/kit-env.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { claudeRedactions, RedactingStreamBuffer, redactSecrets } from "./backends.js";
 
 /** Canonical L0 launcher (preferred). */
-const CANONICAL_REL = path.join(".cursor", "scripts", "plan-external-review.sh");
+const CANONICAL_REL = path.join(KIT_PATHS.kit.scripts, "plan-external-review.sh");
 /** Compatibility wrapper for dogfood / old docs. */
 const FALLBACK_REL = path.join("scripts", "plan-external-review.sh");
 
@@ -101,7 +103,7 @@ export async function armExternalPlanReview(
 
   if (!scriptPath) {
     log(
-      `tip: ${CANONICAL_REL} missing (optional wrapper: ${FALLBACK_REL}). Manual: /plan-external-review (enable externalPlanReview in .cursor/context/config.json).`,
+      `tip: ${CANONICAL_REL} missing (optional wrapper: ${FALLBACK_REL}). Manual: /plan-external-review (enable externalPlanReview in ${KIT_PATHS.contract.config}).`,
     );
     return { invoked: false, exitCode: null, output: "" };
   }
@@ -113,10 +115,13 @@ export async function armExternalPlanReview(
   const implementerModel = options.implementerModel?.trim();
   if (implementerModel) args.push("--implementer-model", implementerModel);
 
+  const env = { ...process.env };
+  writeKitEnv({ HEADLESS: "1" }, env);
+
   return new Promise((resolve) => {
     const child = spawnFn("bash", args, {
       cwd: root,
-      env: { ...process.env, AGENT_KIT_HEADLESS: "1" },
+      env,
     });
 
     // The launcher runs `claude -p` with the caller's env: elide Anthropic

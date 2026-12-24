@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { SNAPSHOT_KIT_PATHS } from "../../../../dashboard/lib/semantic-model.mjs";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");
 const servePath = resolve(repoRoot, "dashboard/serve.mjs");
@@ -86,6 +87,24 @@ async function stop(child: ChildProcess) {
   child.kill("SIGTERM");
   await once(child, "exit").catch(() => undefined);
 }
+
+describe("serve.mjs snapshot failure", () => {
+  it("still sends the kit paths, so the page does not fall back to the old folder", async () => {
+    const { port, child } = await startServe({
+      HOST: "127.0.0.1",
+      MISSION_CONTROL_TOKEN: "",
+      MISSIONKIT_DASHBOARD_DATA_TIMEOUT_MS: "1",
+    });
+    try {
+      const { body } = await get(port, "/dashboard-data.json");
+      const payload = JSON.parse(body);
+      expect(payload.error).toContain("timed out after 1ms");
+      expect(payload.kitPaths).toEqual(SNAPSHOT_KIT_PATHS);
+    } finally {
+      await stop(child);
+    }
+  }, 60_000);
+});
 
 describe("serve.mjs GET /api/identity", () => {
   it("answers {repoRoot, tokenGated:false} on loopback and refuses foreign Host", async () => {

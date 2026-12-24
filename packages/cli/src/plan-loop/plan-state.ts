@@ -7,6 +7,7 @@ import {
   parsePlanFrontmatter,
 } from "../plan-index/plan-index.js";
 import { fileExists } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
 /**
  * Count pending/in_progress to-dos in plan frontmatter.
@@ -50,6 +51,8 @@ export interface RunQueueState {
   current: string | null;
   status: string | null;
   finished: boolean;
+  /** `Queue status: stopped`: not finished, the cursor is kept for a later resume. */
+  stopped: boolean;
 }
 
 /** Read-only projection of the HANDOFF Run queue / Queue cursor / Queue status fields. */
@@ -68,6 +71,7 @@ export function readRunQueueState(handoff: string): RunQueueState {
   const status = QUEUE_STATUS_RE.exec(handoff)?.[1]?.trim().split(/\s+/)[0]?.replace(/[`*]/g, "");
   const queueStatus = status ? status : null;
   const finished = queueStatus !== null && QUEUE_DONE_STATUSES.has(queueStatus.toLowerCase());
+  const stopped = queueStatus !== null && /^stopped\b/i.test(queueStatus);
   let cursor: number | null = null;
   if (cursorIndex !== null && cursorIndex >= 0 && cursorIndex < queue.length) {
     cursor = cursorIndex;
@@ -75,7 +79,7 @@ export function readRunQueueState(handoff: string): RunQueueState {
     cursor = queue.indexOf(cursorPlan);
   }
   const current = cursor !== null ? (queue[cursor] ?? null) : cursorPlan;
-  return { queue, cursor, current, status: queueStatus, finished };
+  return { queue, cursor, current, status: queueStatus, finished, stopped };
 }
 
 export interface PlanStateIo {
@@ -97,20 +101,31 @@ function defaultPlanStateIo(): PlanStateIo {
 }
 
 /**
- * Active plan path from already-read HANDOFF text: the unfinished run queue's
- * current plan, else the HANDOFF `Plan:` field (plans/ then plans/archive/).
- * The alphabetical pick is a fallback only when HANDOFF names no plan.
+ * Basename of the plan a headless run works: the unfinished run queue's cursor
+ * plan, else the HANDOFF `Plan` field. A `stopped` queue keeps its cursor for
+ * a later resume but does not win over the field; the cursor plan is then only
+ * the fallback for an empty field (ADR 2026-12-19 worker inheritance point 5,
+ * Amend 2026-12-23).
+ */
+export function resolvePlanName(handoff: string): string | null {
+  const queue = readRunQueueState(handoff);
+  const active = extractHandoffNamedPlans(handoff).active;
+  const cursorPlan = queue.queue.length > 0 && !queue.finished ? queue.current : null;
+  return queue.stopped ? (active ?? cursorPlan) : (cursorPlan ?? active);
+}
+
+/**
+ * Active plan path from already-read HANDOFF text: {@link resolvePlanName}
+ * looked up in plans/ then plans/archive/. The alphabetical pick is a fallback
+ * only when HANDOFF names no plan.
  */
 export async function resolveActivePlanFromHandoff(
   root: string,
   handoff: string,
   io: PlanStateIo = defaultPlanStateIo(),
 ): Promise<string | null> {
-  const queue = readRunQueueState(handoff);
-  const base =
-    (queue.queue.length > 0 && !queue.finished ? queue.current : null) ??
-    extractHandoffNamedPlans(handoff).active;
-  if (!base) return io.findActivePlan(path.join(root, ".cursor", "plans"));
+  const base = resolvePlanName(handoff);
+  if (!base) return io.findActivePlan(path.join(root, KIT_PATHS.contract.plans));
   for (const candidate of namedPlanCandidatePaths(root, base)) {
     if ((await io.readFile(candidate)) !== null) return candidate;
   }
@@ -127,17 +142,17 @@ export async function resolveActivePlanPath(
 }
 
 /**
- * An unfinished run queue whose cursor names another plan than the HANDOFF
- * `Plan` field: headless runs (`resolveActivePlanFromHandoff`) follow the
+ * An unfinished, not stopped run queue whose cursor names another plan than
+ * the HANDOFF `Plan` field: headless runs ({@link resolvePlanName}) follow the
  * cursor, not the field (ADR 2026-12-19 worker inheritance point 5). Text
  * only; null when they agree or either is absent.
  */
 export function queueCursorWinsMessage(handoff: string): string | null {
   const queue = readRunQueueState(handoff);
-  if (queue.queue.length === 0 || queue.finished || !queue.current) return null;
+  if (queue.queue.length === 0 || queue.finished || queue.stopped || !queue.current) return null;
   const active = extractHandoffNamedPlans(handoff).active;
   if (!active || active === queue.current) return null;
-  return `Queue cursor names \`${queue.current}\` and the run queue is not finished, so headless runs (agent-kit run-plan, run-plan-all) resolve that plan, not the Plan field \`${active}\`. Finish or stop the queue (Queue status exhausted), or move the cursor, before a headless run of \`${active}\`.`;
+  return `Queue cursor names \`${queue.current}\` and the run queue is not finished, so headless runs (agent-kit run-plan, run-plan-all) resolve that plan, not the Plan field \`${active}\`. Set Queue status to stopped (keeps the cursor for a later resume) or exhausted, or move the cursor, before a headless run of \`${active}\`.`;
 }
 
 /**
@@ -154,7 +169,7 @@ export async function findUnnamedInProgressPlans(
     ...defaultPlanStateIo(),
   },
 ): Promise<string[]> {
-  const dir = path.join(root, ".cursor", "plans");
+  const dir = path.join(root, KIT_PATHS.contract.plans);
   const list =
     io.listDir ??
     (async (d: string) => {

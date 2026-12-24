@@ -14,6 +14,7 @@ import { HandoffLockHeldError, withHandoffWriteLock } from "../plan-loop/handoff
 import type { ProjectProfile } from "../types.js";
 import { PM_TOOL_LABELS } from "../types.js";
 import { ensureDir, fileExists, readJson } from "../utils/fs.js";
+import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
 /** Default number of recent narrative chunks `--prune` keeps in place. */
@@ -31,9 +32,9 @@ function pruneArchiveTimestamp(now = new Date()): string {
  * only, so an operator's narrative is never silently mutated.
  */
 export async function runPrune(cwd: string, keep: number): Promise<void> {
-  const handoffPath = path.join(cwd, ".cursor", "HANDOFF.md");
+  const handoffPath = path.join(cwd, KIT_PATHS.contract.handoff);
   if (!(await fileExists(handoffPath))) {
-    logger.warn("No .cursor/HANDOFF.md to prune.");
+    logger.warn(`No ${KIT_PATHS.contract.handoff} to prune.`);
     return;
   }
   const original = await readFile(handoffPath, "utf8");
@@ -50,11 +51,11 @@ export async function runPrune(cwd: string, keep: number): Promise<void> {
     return;
   }
 
-  const archiveDir = path.join(cwd, ".cursor", "context", "archive");
+  const archiveDir = path.join(cwd, KIT_PATHS.local.archive);
   await ensureDir(archiveDir);
   const archivePath = path.join(archiveDir, `handoff-${pruneArchiveTimestamp()}.md`);
   const header = [
-    `<!-- Pruned from .cursor/HANDOFF.md at ${new Date().toISOString()} -->`,
+    `<!-- Pruned from ${KIT_PATHS.contract.handoff} at ${new Date().toISOString()} -->`,
     `<!-- ${result.archived.length} narrative ${result.archived.length === 1 ? "entry" : "entries"} archived, keep=${keep} -->`,
     "",
   ].join("\n");
@@ -121,7 +122,7 @@ async function findActivePlan(
       }
     }
   }
-  const plansDir = path.join(root, ".cursor", "plans");
+  const plansDir = path.join(root, KIT_PATHS.contract.plans);
   if (!(await fileExists(plansDir))) return null;
   const files = (await readdir(plansDir))
     .filter((f) => f.endsWith(".plan.md"))
@@ -145,7 +146,7 @@ function now(): string {
 
 /** Reads `.cursor/agent-kit.config.json`; unknown legacy fields are tolerated. */
 export async function loadProfile(rootDir: string): Promise<ProjectProfile | null> {
-  const configPath = path.join(rootDir, ".cursor", "agent-kit.config.json");
+  const configPath = path.join(rootDir, KIT_PATHS.contract.profile);
   try {
     return await readJson<ProjectProfile>(configPath);
   } catch {
@@ -237,9 +238,9 @@ function buildHandoff(
 }
 
 function printV3Guidance(): void {
-  logger.info("No plan in .cursor/plans/ and no ./cursor-handoff in this directory.");
+  logger.info(`No plan in ${KIT_PATHS.contract.plans}/ and no ./cursor-handoff in this directory.`);
   logger.info(
-    "Create a plan with todos or update .cursor/HANDOFF.md manually (/handoff command in Grok Build or Claude Code).",
+    `Create a plan with todos or update ${KIT_PATHS.contract.handoff} manually (/handoff command in Grok Build or Claude Code).`,
   );
   logger.info("Resume in IDE: /resume, summaries and transcripts.");
 }
@@ -258,7 +259,7 @@ function runCursorHandoff(scriptPath: string, cwd: string): Promise<number> {
 export const handoffCommand = defineCommand({
   meta: {
     name: "handoff",
-    description: "Write .cursor/HANDOFF.md from the active plan (or cursor-handoff fallback).",
+    description: `Write ${KIT_PATHS.contract.handoff} from the active plan (or cursor-handoff fallback).`,
   },
   args: {
     cwd: {
@@ -268,8 +269,7 @@ export const handoffCommand = defineCommand({
     },
     prune: {
       type: "boolean",
-      description:
-        "Prune .cursor/HANDOFF.md in place instead of regenerating it: keep the most recent narrative entries, archive the rest to .cursor/context/archive/. Never auto-triggered.",
+      description: `Prune ${KIT_PATHS.contract.handoff} in place instead of regenerating it: keep the most recent narrative entries, archive the rest to ${KIT_PATHS.local.archive}/. Never auto-triggered.`,
       default: false,
     },
     keep: {
@@ -316,11 +316,11 @@ async function runHandoffWrite(args: {
       const preserved = PRESERVED_FIELDS.map((label) => copyFieldBlock(previous, label)).filter(
         (block): block is string => block !== null,
       );
-      await ensureDir(path.join(args.cwd, ".cursor"));
+      await ensureDir(path.join(args.cwd, KIT_DIR));
       const content = buildHandoff(plan.file, fm, profile, preserved);
       await writeFile(handoffPath, content, "utf8");
 
-      logger.success("HANDOFF.md updated: .cursor/HANDOFF.md");
+      logger.success(`HANDOFF.md updated: ${KIT_PATHS.contract.handoff}`);
       logger.info(
         `Plan: ${plan.file} (${fm.todos?.filter((t) => t.status === "completed").length}/${fm.todos?.length} completed)`,
       );

@@ -3,12 +3,13 @@
   "$id": "https://github.com/mission-kit/agent-kit/blob/main/docs/contracts/mission-control-snapshot.schema.json",
   "title": "Mission Control snapshot",
   "description": "Output of dashboard/dashboard-data.mjs (one JSON document per refresh). Versioned by dashboardDataVersion: an added field or collector is a minor bump, a removed or retyped top-level field is a major bump. Only the top level, the runLogs rows, the gateExit tickets, the chats envelopes and sessions, the shipLane envelope and rows, the outcomeLedger summary, the rules rows and the memory.decisionIndex rows are fixed here; nested collector shapes may grow without a bump (additionalProperties stays open).",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "type": "object",
   "required": [
     "_schema",
     "generatedAt",
     "dashboardDataVersion",
+    "kitPaths",
     "plans",
     "system",
     "agents",
@@ -31,7 +32,33 @@
   "properties": {
     "_schema": { "type": "object", "required": ["version", "fields"] },
     "generatedAt": { "type": "string" },
-    "dashboardDataVersion": { "type": "string", "const": "1.15.0" },
+    "dashboardDataVersion": { "type": "string", "const": "1.16.0" },
+    "kitPaths": {
+      "type": "object",
+      "description": "Repo-relative kit paths (1.16.0), no trailing slash: what a page or host shows and copies instead of spelling the kit folder. An engine older than 1.16.0 sends none; its folder is .cursor.",
+      "required": [
+        "config",
+        "handoff",
+        "plans",
+        "agents",
+        "commands",
+        "skills",
+        "memory",
+        "memoryDecisions",
+        "memoryErrors"
+      ],
+      "properties": {
+        "config": { "type": "string" },
+        "handoff": { "type": "string" },
+        "plans": { "type": "string" },
+        "agents": { "type": "string" },
+        "commands": { "type": "string" },
+        "skills": { "type": "string" },
+        "memory": { "type": "string" },
+        "memoryDecisions": { "type": "string" },
+        "memoryErrors": { "type": "string" }
+      }
+    },
     "plans": { "type": "array" },
     "system": { "type": "object", "required": ["repoRoot"] },
     "agents": { "type": "array" },

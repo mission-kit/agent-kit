@@ -1,14 +1,15 @@
 /**
  * Cross-snapshot cache for the DevOps pipeline signal (`gh run list`).
  *
- * Mirrors the AGENT_KIT_PREV_INVENTORY hand-off: serve.mjs keeps the last
- * `devops.pipeline` it saw and passes it back via AGENT_KIT_PREV_PIPELINE, so
+ * Mirrors the PREV_INVENTORY hand-off: serve.mjs keeps the last
+ * `devops.pipeline` it saw and passes it back via PREV_PIPELINE, so
  * dashboard-data.mjs skips the network call while that result is fresh.
  * Only results carrying `fetchedAt` (gh was actually attempted) are cacheable;
  * a `reason: "budget"` miss never sticks.
  */
 
-export const PIPELINE_CACHE_ENV = "AGENT_KIT_PREV_PIPELINE";
+/** Name without prefix, for `readKitEnv` and `writeKitEnv`. */
+export const PIPELINE_CACHE_ENV = "PREV_PIPELINE";
 export const PIPELINE_CACHE_TTL_MS = 60_000;
 
 /**

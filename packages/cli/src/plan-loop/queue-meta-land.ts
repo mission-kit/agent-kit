@@ -14,6 +14,7 @@ import { copyFile, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { findOnPath } from "../utils/find-on-path.js";
+import { HANDOFF_REL } from "../utils/kit-paths.js";
 import {
   defaultExec,
   type ExecFn,
@@ -24,7 +25,7 @@ import {
   openReview,
 } from "./gate-exit.js";
 
-export const QUEUE_META_DEFAULT_PATHS = [".cursor/HANDOFF.md"] as const;
+export const QUEUE_META_DEFAULT_PATHS = [HANDOFF_REL] as const;
 export const QUEUE_META_DEFAULT_SUBJECT = "docs(handoff): record the run-plan-all queue state";
 const QUEUE_META_BRANCH_PREFIX = "queue-meta/";
 

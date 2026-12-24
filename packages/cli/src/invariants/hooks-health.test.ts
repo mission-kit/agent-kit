@@ -2,12 +2,14 @@ import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INTERACTIVE_ALLOW_RULES } from "../generator/claude-permissions.js";
-import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   assessClaudeCommandAdapters,
   assessClaudeGuardProbe,
   assessClaudeMergeAllowGuard,
   assessClaudeStatusLine,
+} from "../harness/claude-report.js";
+import { makeTempDir } from "../test-support/temp-dir.js";
+import {
   assessFactoryCliDist,
   assessGitHooksInstallDrift,
   assessHooksHealth,
@@ -329,7 +331,7 @@ describe("assessClaudeGuardProbe", () => {
   it("says the CLI is missing, not old, when it cannot be resolved", async () => {
     const tips = await assessClaudeGuardProbe(await setup(withGuard));
     expect(tips).toHaveLength(1);
-    expect(tips[0]).toContain("no `agent-kit` CLI was found");
+    expect(tips[0]).toContain("no `missionkit` or `agent-kit` CLI was found");
     expect(tips[0]).toContain("npx missionkit@latest setup-global");
     expect(tips[0]).not.toContain("too old or stale dist");
   });
@@ -496,11 +498,24 @@ describe("assessClaudeStatusLine", () => {
     const msgs = await assessClaudeStatusLine(root, {
       userSettingsPath: user,
       findAgentKit: async () => null,
+      findKitCli: async () => null,
     });
     expect(msgs).toHaveLength(3);
     expect(msgs[0]).toContain("settings.local.json");
     expect(msgs[1]).toContain("--claude-statusline");
     expect(msgs[2]).toContain("PATH");
+  });
+
+  it("says that the entry needs the agent-kit name when only missionkit is on PATH", async () => {
+    await project({ statusLine: KIT });
+    const [msg, ...rest] = await assessClaudeStatusLine(root, {
+      userSettingsPath: user,
+      findAgentKit: async () => null,
+      findKitCli: async () => "/usr/bin/missionkit",
+    });
+    expect(rest).toEqual([]);
+    expect(msg).toContain("only `missionkit` is on PATH");
+    expect(msg).toContain("`missionkit statusline`");
   });
 
   it("flags that the project entry replaces a user-level statusLine", async () => {

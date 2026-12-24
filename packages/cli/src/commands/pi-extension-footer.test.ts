@@ -1,7 +1,7 @@
 /**
  * The kit pi extension (`packages/cli/pi/agent-kit.ts`) footer: `agent-kit statusline`
- * through `ctx.ui.setStatus`. A fake `agent-kit` on PATH stands in for the CLI; the
- * extension runs only that binary.
+ * through `ctx.ui.setStatus`, and which binary it runs. Fakes on PATH stand in for the CLI,
+ * under both names, so one installed on this machine is never used.
  *
  * The extension lives outside `src/` (its own tsconfig), so it is imported through a
  * computed specifier: a static import would pull it into this package's `rootDir`.
@@ -25,7 +25,13 @@ async function loadExtension(): Promise<ExtensionModule> {
 }
 
 /** Fake CLI: `paths` names the kit root, `hook` prints context, `statusline` logs stdin. */
-function fakeCli(dir: string, root: string, statusline: string, statusExit = 0): void {
+function fakeCli(
+  dir: string,
+  root: string,
+  statusline: string,
+  statusExit = 0,
+  names = ["missionkit", "agent-kit"],
+): void {
   const script = [
     "#!/bin/sh",
     'case "$1" in',
@@ -35,9 +41,12 @@ function fakeCli(dir: string, root: string, statusline: string, statusExit = 0):
     "  *) exit 2 ;;",
     "esac",
   ].join("\n");
-  const bin = path.join(dir, "agent-kit");
-  writeFileSync(bin, `${script}\n`);
-  chmodSync(bin, 0o755);
+  for (const name of names) writeBin(dir, name, `${script}\n`);
+}
+
+function writeBin(dir: string, name: string, text: string): void {
+  writeFileSync(path.join(dir, name), text);
+  chmodSync(path.join(dir, name), 0o755);
 }
 
 function fakePi(sessionName?: string) {
@@ -105,6 +114,23 @@ describe("pi extension footer", () => {
       cwd: root,
       session_name: "my-plan",
     });
+  });
+
+  it.each([
+    ["only missionkit", ["missionkit"], null],
+    ["another program called missionkit", ["agent-kit"], "#!/bin/sh\necho hello\n"],
+    ["a missionkit that fails", ["agent-kit"], "#!/bin/sh\nexit 1\n"],
+  ])("finds the CLI with %s", async (_name, names, other) => {
+    fakeCli(binDir, root, "plan\\n", 0, names);
+    if (other) writeBin(binDir, "missionkit", other);
+    process.env.PATH = `${binDir}${path.delimiter}/bin`;
+    const ext = await loadExtension();
+    const { api, handlers } = fakePi();
+    ext.default(api);
+    const { ctx, statuses, notes } = fakeCtx(root);
+    await handlers.get("session_start")?.({}, ctx);
+    expect(statuses).toEqual([[ext.STATUS_KEY, "plan"]]);
+    expect(notes).toEqual([]);
   });
 
   it("repaints after a turn ends", async () => {

@@ -11,6 +11,7 @@ import type {
   ScanResult,
 } from "../types.js";
 import { ensureDir, fileExists, readJson, writeJson } from "../utils/fs.js";
+import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
 import { detectGitDirty } from "./detect-git.js";
 import { KIT_OWNED_IGNORE_PATTERNS, REQUIRED_SECRET_PATTERNS } from "./detect-repository.js";
 import { REPOSITORY_PROFILE_REL } from "./paths.js";
@@ -20,12 +21,12 @@ import { runScanner } from "./scan.js";
 /** POSIX form for change-record paths (SoT: lifecycle/context-config). */
 const CONTEXT_CONFIG_REL_POSIX = CONTEXT_CONFIG_REL.replace(/\\/g, "/");
 const ESSENTIAL_DIRECTORIES = [
-  ".cursor",
-  ".cursor/context",
-  ".cursor/context/current",
-  ".cursor/context/backups",
-  ".cursor/plans",
-  ".cursor/memory",
+  KIT_DIR,
+  KIT_PATHS.contract.context,
+  KIT_PATHS.local.current,
+  KIT_PATHS.local.backups,
+  KIT_PATHS.contract.plans,
+  KIT_PATHS.contract.memory,
 ] as const;
 
 interface SafeReadinessOptions {

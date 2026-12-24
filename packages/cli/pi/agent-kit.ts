@@ -1,13 +1,13 @@
 /**
  * Agent Kit bridge for pi (ADR 2026-11-28_pi-harness-interactive-surface-extension).
  *
- * - Asks the `agent-kit` CLI on PATH where the kit is (`agent-kit paths --json`); this file knows
- *   no kit layout, so a layout change only changes the CLI answer.
+ * - Asks the CLI on PATH, `missionkit` or else `agent-kit`, where the kit is (`paths --json`);
+ *   this file knows no kit layout, so a layout change only changes the CLI answer.
  * - Feeds pi the kit's command directory as prompt templates and its skill directories as skills,
  *   read in place: nothing is generated or copied into the repository.
  * - Adds the session-start context from `agent-kit hook session-start --format pi` to the system
  *   prompt as a named `agent-kit` section.
- * - Runs only the `agent-kit` binary on PATH, never repository code (no node_modules/.bin, no dist).
+ * - Runs only those binaries on PATH, never repository code (no node_modules/.bin, no dist).
  * - Fail-open: any CLI problem leaves pi running with one warning and no kit context.
  * - Footer: `agent-kit statusline` (plan, to-dos, run state in color) through `ctx.ui.setStatus`,
  *   refreshed at session start and after each turn; silent on any failure. Never runs `/share`.
@@ -18,7 +18,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { resolve, sep } from "node:path";
 
-const CLI = "agent-kit";
+type CliName = "missionkit" | "agent-kit";
 const PATHS_SCHEMA_VERSION = 1;
 const PATHS_TIMEOUT_MS = 10_000;
 const CONTEXT_TIMEOUT_MS = 20_000;
@@ -39,6 +39,8 @@ interface KitPaths {
   skills: string[];
 }
 interface Kit {
+  /** The binary that answered `paths`; every later call uses it. */
+  cli: CliName;
   paths: KitPaths;
   context: string;
 }
@@ -83,10 +85,16 @@ interface CliRun {
   timedOut: boolean;
 }
 
-function runCli(args: string[], timeout: number, cwd?: string, input = ""): Promise<CliRun> {
+function runCli(
+  cli: CliName,
+  args: string[],
+  timeout: number,
+  cwd?: string,
+  input = "",
+): Promise<CliRun> {
   return new Promise((done) => {
     const child = execFile(
-      CLI,
+      cli,
       args,
       { cwd, timeout, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 },
       (error, stdout, stderr) => {
@@ -107,7 +115,7 @@ function runCli(args: string[], timeout: number, cwd?: string, input = ""): Prom
 
 function why(step: string, run: CliRun, timeout: number): string {
   if (run.missing)
-    return `agent-kit: no \`agent-kit\` on PATH; install the Agent Kit CLI to use the pi bridge.`;
+    return `agent-kit: no \`missionkit\` or \`agent-kit\` on PATH; install the Agent Kit CLI to use the pi bridge.`;
   if (run.timedOut) return `agent-kit: \`${step}\` timed out after ${timeout / 1000}s.`;
   if (run.code === 0) return `agent-kit: \`${step}\` printed nothing.`;
   const detail = run.stderr.trim().split("\n")[0] ?? "";
@@ -128,8 +136,25 @@ function parsePaths(stdout: string): KitPaths | string {
   return value as KitPaths;
 }
 
+/** Whether a `paths --json` run is this CLI's answer: the paths, or "no kit here". */
+function answeredPaths(run: CliRun): boolean {
+  if (run.code === 0) return typeof parsePaths(run.stdout) !== "string";
+  return run.code === 1 && run.stdout.trim() === "" && run.stderr.includes("No Agent Kit here");
+}
+
+/**
+ * `missionkit`, else `agent-kit`. Another program may be called `missionkit`, or that install
+ * may be too old, so it counts only when it answers as this CLI does.
+ */
+async function askPaths(dir: string): Promise<{ cli: CliName; run: CliRun }> {
+  const args = ["paths", "--json", "--cwd", dir];
+  const missionkit = await runCli("missionkit", args, PATHS_TIMEOUT_MS);
+  if (answeredPaths(missionkit)) return { cli: "missionkit", run: missionkit };
+  return { cli: "agent-kit", run: await runCli("agent-kit", args, PATHS_TIMEOUT_MS) };
+}
+
 async function resolveKit(dir: string): Promise<Resolution> {
-  const run = await runCli(["paths", "--json", "--cwd", dir], PATHS_TIMEOUT_MS);
+  const { cli, run } = await askPaths(dir);
   // Contract: outside a kit, exit 1 and nothing on stdout. Older CLIs print help for `paths`.
   if (run.code === 1 && run.stdout.trim() === "") return {};
   if (/unknown command/i.test(run.stderr)) return { warning: TOO_OLD };
@@ -138,13 +163,13 @@ async function resolveKit(dir: string): Promise<Resolution> {
   if (typeof paths === "string") return { warning: paths };
 
   const args = ["hook", "session-start", "--format", "pi", "--cwd", paths.root];
-  const hook = await runCli(args, CONTEXT_TIMEOUT_MS, paths.root);
+  const hook = await runCli(cli, args, CONTEXT_TIMEOUT_MS, paths.root);
   const header = `Agent Kit root: ${paths.root} (agent-kit ${paths.kitVersion}, pi bridge). Run kit shell commands from this root.`;
   if (hook.code !== 0 || hook.stdout.trim() === "") {
     const warning = `${why("agent-kit hook session-start", hook, CONTEXT_TIMEOUT_MS)} Commands and skills load; no kit context.`;
-    return { kit: { paths, context: "" }, warning };
+    return { kit: { cli, paths, context: "" }, warning };
   }
-  return { kit: { paths, context: `${header}\n\n${hook.stdout.trim()}` } };
+  return { kit: { cli, paths, context: `${header}\n\n${hook.stdout.trim()}` } };
 }
 
 /** First line of `agent-kit statusline` output; undefined when there is nothing to show. */
@@ -155,11 +180,11 @@ export function footerText(stdout: string): string | undefined {
 
 /** The footer text for a kit root; undefined on any failure (fail-open, no warning). */
 async function renderFooter(
-  root: string,
+  { cli, paths: { root } }: Kit,
   sessionName: string | undefined,
 ): Promise<string | undefined> {
   const input = JSON.stringify({ cwd: root, session_name: sessionName ?? null });
-  const run = await runCli(["statusline", "--cwd", root], STATUS_TIMEOUT_MS, root, input);
+  const run = await runCli(cli, ["statusline", "--cwd", root], STATUS_TIMEOUT_MS, root, input);
   return run.code === 0 ? footerText(run.stdout) : undefined;
 }
 
@@ -191,7 +216,7 @@ export default function agentKitBridge(pi: PiApi): void {
     try {
       do {
         footerAgain = false;
-        const text = kit ? await renderFooter(kit.paths.root, pi.getSessionName?.()) : undefined;
+        const text = kit ? await renderFooter(kit, pi.getSessionName?.()) : undefined;
         setStatus(STATUS_KEY, text);
       } while (footerAgain);
     } catch {

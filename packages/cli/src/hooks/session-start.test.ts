@@ -11,6 +11,7 @@ import {
   CURSOR_AWARENESS_NUDGE,
   HARD_RULES,
   PI_HOST_HITL,
+  QWEN_HOST_HITL,
 } from "./hard-rules.js";
 import { buildPreCompactUserMessage } from "./pre-compact.js";
 import {
@@ -128,7 +129,7 @@ describe("buildSessionStartAdditionalContext", () => {
     return root;
   }
 
-  it("pi host adds only the numbered-list HITL section after the hard rules; cursor and claude are unchanged", async () => {
+  it("pi and qwen hosts add only their HITL section after the hard rules; cursor and claude are unchanged", async () => {
     const root = await fixtureRoot();
     await writeFile(
       path.join(root, ".cursor", "HANDOFF.md"),
@@ -141,7 +142,7 @@ describe("buildSessionStartAdditionalContext", () => {
       },
       updateNotice: { env: { AGENT_KIT_NO_UPDATE_CHECK: "1" } },
     };
-    const build = async (host?: "cursor" | "claude" | "pi") =>
+    const build = async (host?: "cursor" | "claude" | "pi" | "qwen") =>
       (await buildSessionStartAdditionalContext(root, {}, { ...seams, host })).additional_context;
     const base = await build();
     expect(base.startsWith(HARD_RULES)).toBe(true);
@@ -150,6 +151,8 @@ describe("buildSessionStartAdditionalContext", () => {
     expect(base).not.toContain(PI_HOST_HITL);
     const pi = await build("pi");
     expect(pi).toBe(`${HARD_RULES}\n\n${PI_HOST_HITL}${base.slice(HARD_RULES.length)}`);
+    const qwen = await build("qwen");
+    expect(qwen).toBe(`${HARD_RULES}\n\n${QWEN_HOST_HITL}${base.slice(HARD_RULES.length)}`);
   });
 
   it("pi host trims the HANDOFF excerpt to 6 KiB and leaves plan lists to the index; hard rules, HITL and the claude output keep their text", async () => {
@@ -182,7 +185,7 @@ describe("buildSessionStartAdditionalContext", () => {
       },
       updateNotice: { env: { AGENT_KIT_NO_UPDATE_CHECK: "1" } },
     };
-    const build = async (host?: "claude" | "pi") =>
+    const build = async (host?: "claude" | "pi" | "qwen") =>
       (await buildSessionStartAdditionalContext(root, {}, { ...seams, host })).additional_context;
     const claude = await build("claude");
     const pi = await build("pi");
@@ -200,6 +203,15 @@ describe("buildSessionStartAdditionalContext", () => {
     expect(excerpt).toBeDefined();
     expect(Buffer.byteLength(excerpt ?? "", "utf8")).toBeLessThanOrEqual(6 * 1024);
     expect(pi.length).toBeLessThan(claude.length);
+    // Qwen Code gets the same cut as pi, with its own HITL section.
+    expect(await build("qwen")).toBe(pi.replace(PI_HOST_HITL, () => QWEN_HOST_HITL));
+  });
+
+  it("the Qwen Code HITL section names its question tool, the numbered-list fallback and the stops", () => {
+    expect(QWEN_HOST_HITL).toContain("use `ask_user_question` when it is in your tool list");
+    expect(QWEN_HOST_HITL).toContain("`HITL_GATE: <ask-id> | <label 1> | <label 2> | ...`");
+    expect(QWEN_HOST_HITL).toContain("Skip or cancel means stop.");
+    expect(QWEN_HOST_HITL).toContain("Never `/git-prod` without the operator's explicit yes.");
   });
 
   it("the pi HITL section names the numbered-list fallback, stop on skip, and the /git-prod rule", () => {

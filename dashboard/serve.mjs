@@ -30,6 +30,7 @@ import {
   resolveSnapshotRepoRoot,
   validateConfigWriteBody,
 } from "./lib/guards.mjs";
+import { readKitEnv, writeKitEnv } from "./lib/kit-env.mjs";
 import {
   createTrailingDebounce,
   PERIODIC_REFRESH_MS,
@@ -38,7 +39,7 @@ import {
   WATCH_DEBOUNCE_MS,
 } from "./lib/live-refresh.mjs";
 import { PIPELINE_CACHE_ENV, pipelineCacheJsonFromSnapshot } from "./lib/pipeline-cache.mjs";
-import { buildInventoryBaseline } from "./lib/semantic-model.mjs";
+import { buildInventoryBaseline, SNAPSHOT_KIT_PATHS } from "./lib/semantic-model.mjs";
 import { SHIP_LANE_CACHE_ENV, shipLaneCacheJsonFromSnapshot } from "./lib/ship-lane.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -270,6 +271,7 @@ function errorPayload(message) {
     generatedAt: new Date().toISOString(),
     version: "error",
     error: message,
+    kitPaths: SNAPSHOT_KIT_PATHS,
     plans: [],
     system: {},
     agents: [],
@@ -289,7 +291,7 @@ function errorPayload(message) {
 // yields health:error and a Degraded badge with empty cockpit panels.
 // Override with AGENT_KIT_DASHBOARD_DATA_TIMEOUT_MS (ms) when needed.
 const DATA_SCRIPT_TIMEOUT_MS = (() => {
-  const raw = process.env.AGENT_KIT_DASHBOARD_DATA_TIMEOUT_MS;
+  const raw = readKitEnv("DASHBOARD_DATA_TIMEOUT_MS");
   const n = raw != null && raw !== "" ? Number(raw) : 60_000;
   return Number.isFinite(n) && n > 0 ? n : 60_000;
 })();
@@ -300,11 +302,16 @@ function runDataScript() {
       ...process.env,
       // Pin snapshot root for the child even if the parent cwd differs.
       [REPO_ROOT_ENV]: ROOT,
-      // Empty string = cold start (dashboard-data treats falsy as no previous).
-      AGENT_KIT_PREV_INVENTORY: previousInventoryJson || "",
-      [PIPELINE_CACHE_ENV]: previousPipelineJson || "",
-      [SHIP_LANE_CACHE_ENV]: previousShipLaneJson || "",
     };
+    // Empty string = cold start (dashboard-data treats falsy as no previous).
+    writeKitEnv(
+      {
+        PREV_INVENTORY: previousInventoryJson || "",
+        [PIPELINE_CACHE_ENV]: previousPipelineJson || "",
+        [SHIP_LANE_CACHE_ENV]: previousShipLaneJson || "",
+      },
+      env,
+    );
     execFile(
       process.execPath,
       [dataScript],

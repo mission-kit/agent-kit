@@ -21,6 +21,8 @@
  * - INTERACTIVE_ALLOW_RULES: merged into `permissions.allow` (same ledger rules).
  */
 
+import { KIT_PATHS } from "../utils/kit-paths.js";
+
 /** Rows shared by both modes: plain main/master pushes and force pushes. */
 const SHARED_DENY_RULES = [
   "Bash(git push * main)",
@@ -53,8 +55,8 @@ export const HEADLESS_ONLY_DENY_RULES = [
   "Bash(ALLOW_MAIN_PUSH=*)",
   "Skill(git-prod)",
   "Skill(kit-prod)",
-  "Edit(.cursor/hooks/**)",
-  "Write(.cursor/hooks/**)",
+  `Edit(${KIT_PATHS.kit.hooks}/**)`,
+  `Write(${KIT_PATHS.kit.hooks}/**)`,
   "Edit(.claude/settings.json)",
   "Write(.claude/settings.json)",
   "Edit(packages/cli/dist/**)",

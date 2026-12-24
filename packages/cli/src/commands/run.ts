@@ -29,8 +29,8 @@ import {
   hitlExitCode,
 } from "../plan-loop/hitl-relay.js";
 import {
-  applyProcessEnv,
   CLAUDE_SUBAGENT_MODEL_ENV,
+  type DriverWorkerExport,
   describeResolvedRoles,
   describeWorkerExport,
   driverWorkerExport,
@@ -49,7 +49,6 @@ import {
   holdQueueStatus,
   LEASE_FREE_SLASHES,
   QUEUE_LEASE_INTERRUPT_WAIT_MS,
-  QUEUE_LEASE_SESSION_ENV,
   type QueueLeaseEnv,
   type QueueLeaseHandle,
 } from "../plan-loop/queue-lease.js";
@@ -60,6 +59,8 @@ import {
   formatBackendUnavailable,
   formatDispatchStop,
 } from "../plan-loop/usage-limit.js";
+import { writeKitEnv } from "../utils/kit-env.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import { negatedFlag } from "./negated-flag.js";
 
@@ -181,7 +182,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
   const rolesWarnings: string[] = [];
   // Env a run-plan-all driver hands to its agent's nested run-plan (ADR
   // 2026-12-19 worker inheritance point 1); empty unless --backend was given.
-  let workerExport: Record<string, string> = {};
+  let workerExport: DriverWorkerExport = {};
   if (kind === "run-plan" || slash === DRIVER_DISPATCH_SLASH) {
     const ctx = await loadRolesContext(root, kind === "run-plan");
     if (!ctx.ok) return { exitCode: 1, error: ctx.error };
@@ -239,7 +240,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
     }
     // Driver mode owns stdout from here: every outcome, setup errors
     // included, is an event (no `error` / `stdout` text for the caller).
-    const restoreEnv = applyProcessEnv(workerExport);
+    const restoreEnv = writeKitEnv(workerExport);
     const exitCode = await runDispatchDriver({
       root,
       slash: DRIVER_DISPATCH_SLASH,
@@ -411,8 +412,9 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
       );
     }
   }
-  const previousSession = process.env[QUEUE_LEASE_SESSION_ENV];
-  if (lease) process.env[QUEUE_LEASE_SESSION_ENV] = lease.session;
+  const restoreLeaseSession = lease
+    ? writeKitEnv({ QUEUE_LEASE_SESSION: lease.session })
+    : undefined;
   const live = shouldUseLiveTui({ plain: input.plain });
   // The live view handles SIGINT / SIGTERM itself (it stops the run, then
   // `finally` releases). The plain path has no handler of its own: forward
@@ -434,7 +436,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
   // `local` only: after a failed start or session, ask whether the model went away.
   const probe = dispatchUnavailableProbe(detected.id, model, input.localBackend);
   const stopProbe = probe ? { unavailable: probe } : {};
-  const restoreEnv = applyProcessEnv(workerExport);
+  const restoreEnv = writeKitEnv(workerExport);
   try {
     const dispatch = {
       backendId: detected.id,
@@ -523,10 +525,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
     offTermination();
     restoreQueue?.();
     lease?.release();
-    if (lease) {
-      if (previousSession === undefined) delete process.env[QUEUE_LEASE_SESSION_ENV];
-      else process.env[QUEUE_LEASE_SESSION_ENV] = previousSession;
-    }
+    restoreLeaseSession?.();
   }
 }
 
@@ -590,8 +589,7 @@ const maxPackBytesArg = {
 /** `agent-kit run` only (review-pack); `run-plan-all` never lists it. */
 const includeReviewedArg = {
   type: "boolean" as const,
-  description:
-    "For review-pack only: also review branches whose tip is unchanged since the last completed review (.cursor/context/review-ledger.json)",
+  description: `For review-pack only: also review branches whose tip is unchanged since the last completed review (${KIT_PATHS.local.reviewLedger})`,
   default: false,
 };
 

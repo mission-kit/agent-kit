@@ -11,34 +11,17 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import {
-  CLAUDE_COMMANDS_DIR_REL,
-  discoverInstalledCommands,
-} from "../generator/claude-command-adapters.js";
-import {
-  CLAUDE_SETTINGS_REL,
-  GUARD_SHELL_HOOK_MARKER,
-  mergeAllowRowsWithoutGuard,
-  RESOLVE_AGENT_KIT_REL,
-  SESSION_START_HOOK_MARKER,
-} from "../generator/claude-session-start-hook.js";
-import {
-  buildKitStatusLineEntry,
-  CLAUDE_STATUSLINE_FLAG,
-  isKitStatusLine,
-  KIT_STATUSLINE_COMMAND,
-  userClaudeSettingsPath,
-} from "../generator/claude-statusline-setting.js";
+import { RESOLVE_AGENT_KIT_REL } from "../generator/claude-session-start-hook.js";
+import { reportHarnesses } from "../harness/registry.js";
 import {
   assessCliDistFreshness,
   CLI_DIST_STALE_FIX,
   describeCliDistFreshness,
   type GitRunner,
 } from "../lifecycle/cli-dist-stamp.js";
-import { cliCommand, NPX_CLI_PREFIX, withoutNpxCachePath } from "../lifecycle/npx-run.js";
-import { findOnPath } from "../utils/find-on-path.js";
-
-const CLAUDE_SETTINGS_LOCAL_REL = ".claude/settings.local.json";
+import { resolveHookCli } from "../lifecycle/kit-bin.js";
+import { cliCommand } from "../lifecycle/npx-run.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -83,27 +66,21 @@ async function isExecutable(p: string): Promise<boolean> {
   }
 }
 
-/**
- * True when `agent-kit` resolves via PATH, local bin, or dogfood dist. A PATH
- * hit in npx's cache does not count: the hooks run after npx has exited.
- */
+/** The CLI the hooks run in `rootDir` (`resolveHookCli`), or null when they find none. */
 export async function resolveAgentKitCli(rootDir: string): Promise<string | null> {
-  const root = path.resolve(rootDir);
-  const candidates = [
-    path.join(root, "node_modules", ".bin", "agent-kit"),
-    path.join(root, "packages", "cli", "dist", "index.js"),
-  ];
-  for (const c of candidates) {
-    if (await exists(c)) return c;
-  }
-  return findOnPath("agent-kit", { env: withoutNpxCachePath() });
+  return (await resolveHookCli(rootDir))?.file ?? null;
 }
+
+/** A hook adapter script under the kit's `hooks/agent/`, anywhere in a hooks.json command. */
+const ADAPTER_PATH_RE = new RegExp(
+  `(${KIT_PATHS.kit.hooksAgent.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/[A-Za-z0-9._-]+\\.sh)\\b`,
+);
 
 function commandLooksLikeAdapter(command: string): string | null {
   const trimmed = command.trim();
   if (!trimmed) return null;
   // Prefer `.cursor/hooks/agent/*.sh` paths from hooks.json.
-  const m = trimmed.match(/(\.cursor\/hooks\/agent\/[A-Za-z0-9._-]+\.sh)\b/);
+  const m = trimmed.match(ADAPTER_PATH_RE);
   return m?.[1] ?? null;
 }
 
@@ -268,137 +245,14 @@ export async function assessSignatureGateHook(rootDir: string): Promise<string[]
   ];
 }
 
-/**
- * Soft advisory: `.claude/` exists (kit-load always emits `.claude/commands/agent-kit.md`)
- * but some installed `.cursor/commands/*.md` have no `.claude/commands/<name>.md`
- * pointer adapter, so `/run-plan`, `/handoff` etc. are not recognized in Claude Code.
- * Silent without `.claude/` or without installed kit commands to adapt. Read-only:
- * adoption is the operator's `agent-kit update --claude` (issue #92).
- */
-export async function assessClaudeCommandAdapters(rootDir: string): Promise<string[]> {
-  const root = path.resolve(rootDir);
-  if (!(await exists(path.join(root, ".claude")))) return [];
-  const sources = await discoverInstalledCommands(root);
-  if (sources.length === 0) return [];
-  const missing: string[] = [];
-  for (const { name } of sources) {
-    if (!(await exists(path.join(root, CLAUDE_COMMANDS_DIR_REL, `${name}.md`)))) missing.push(name);
-  }
-  if (missing.length === 0) return [];
-  const shown = missing.slice(0, 3).map((n) => `/${n}`);
-  const more = missing.length > shown.length ? `, +${missing.length - shown.length} more` : "";
-  return [
-    `Claude Code command adapters missing: ${missing.length} of ${sources.length} installed kit commands have no \`.claude/commands/<name>.md\` (${shown.join(", ")}${more}), so they are not recognized as slash commands. Run \`${cliCommand("update --claude")}\` to generate them. ${UPDATE_CLAUDE_WRITES}`,
-  ];
-}
-
-/**
- * Every file `update --claude` writes, said wherever the CLI recommends the command:
- * the adapters and the `.claude/settings.json` merge with its permission rows. A
- * shorter claim hid the permission change (public issue #172).
- */
-export const UPDATE_CLAUDE_WRITES =
-  "It writes `.claude/commands/*` and merges into `.claude/settings.json`: the SessionStart and PreToolUse(Bash) guard hooks, allow rows for `gh pr merge` and `glab mr merge`, and deny rows for pushes to main/master and force pushes. It prints every permission row it adds or removes.";
-
-/**
- * Merge allow rows (`gh pr merge` / `glab mr merge`, kit or hand-written) rely on the
- * PreToolUse(Bash) `agent-kit guard shell` hook (rule `pr-merge-protected-base`) to deny
- * a merge into main. Flags them when neither `.claude/settings.json` nor
- * `.claude/settings.local.json` wires that hook. Silent when the files are absent or
- * unparseable (a file we cannot read is never guessed at).
- */
-export async function assessClaudeMergeAllowGuard(rootDir: string): Promise<string[]> {
-  const root = path.resolve(rootDir);
-  const files = [CLAUDE_SETTINGS_REL, CLAUDE_SETTINGS_LOCAL_REL];
-  const parsed: unknown[] = [];
-  for (const rel of files) {
-    try {
-      parsed.push(JSON.parse(await readFile(path.join(root, rel), "utf8")));
-    } catch {
-      // absent or unparseable: contributes neither rows nor a hook
-    }
-  }
-  const rows = mergeAllowRowsWithoutGuard(...parsed);
-  if (rows.length === 0) return [];
-  return [
-    `Claude merge allow rows without the guard hook: ${rows.map((r) => `\`${r}\``).join(", ")} in ${files.map((f) => `\`${f}\``).join(" / ")} skip the merge prompt, but no PreToolUse(Bash) \`agent-kit guard shell\` hook is wired, so nothing denies a merge into main/master/prod (the rows rely on guard rule \`pr-merge-protected-base\`). Run \`${cliCommand("install --claude")}\` (or add the hook back by hand if you removed it) or remove the rows.`,
-  ];
-}
-
-async function readSettingsObject(file: string): Promise<Record<string, unknown> | null> {
-  try {
-    const parsed = JSON.parse(await readFile(file, "utf8"));
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-export interface ClaudeStatusLineHealthDeps {
-  /** User settings file (default `userClaudeSettingsPath()`). */
-  userSettingsPath?: string;
-  /** PATH lookup for `agent-kit` (default `findOnPath` without the npx cache). */
-  findAgentKit?: () => Promise<string | null>;
-}
-
-/**
- * Advisories for a kit `statusLine` in `.claude/settings.json` (written by
- * `--claude-statusline`): `.claude/settings.local.json` shadows it; it replaces
- * the user-level statusLine; the entry drifted; `agent-kit` is not on PATH, so
- * the bare command prints nothing. Silent without the kit entry. Read-only.
- */
-export async function assessClaudeStatusLine(
-  rootDir: string,
-  deps: ClaudeStatusLineHealthDeps = {},
-): Promise<string[]> {
-  const root = path.resolve(rootDir);
-  const project = await readSettingsObject(path.join(root, CLAUDE_SETTINGS_REL));
-  if (!project || !isKitStatusLine(project.statusLine)) return [];
-  const out: string[] = [];
-  const local = await readSettingsObject(path.join(root, CLAUDE_SETTINGS_LOCAL_REL));
-  if (local?.statusLine !== undefined) {
-    out.push(
-      `Claude kit statusLine in \`${CLAUDE_SETTINGS_REL}\` is shadowed by the statusLine in \`${CLAUDE_SETTINGS_LOCAL_REL}\` (the higher level wins), so it is not shown. Remove one of them, or chain \`${KIT_STATUSLINE_COMMAND}\` from the local command.`,
-    );
-  } else {
-    const user = await readSettingsObject(deps.userSettingsPath ?? userClaudeSettingsPath());
-    if (user?.statusLine !== undefined) {
-      out.push(
-        `Claude kit statusLine in \`${CLAUDE_SETTINGS_REL}\` replaces the statusLine in your user settings for this project (project wins over user). Remove the project entry, or chain \`${KIT_STATUSLINE_COMMAND}\` from your own command.`,
-      );
-    }
-  }
-  if (JSON.stringify(project.statusLine) !== JSON.stringify(buildKitStatusLineEntry())) {
-    out.push(
-      `Claude kit statusLine in \`${CLAUDE_SETTINGS_REL}\` differs from the current entry. Run \`${cliCommand(`update ${CLAUDE_STATUSLINE_FLAG}`)}\`.`,
-    );
-  }
-  const find = deps.findAgentKit ?? (() => findOnPath("agent-kit", { env: withoutNpxCachePath() }));
-  if (!(await find().catch(() => null))) {
-    out.push(
-      `Claude kit statusLine runs \`${KIT_STATUSLINE_COMMAND}\`, but no \`agent-kit\` is on PATH, so the status line stays blank. Install the CLI: \`${NPX_CLI_PREFIX} setup-global\`.`,
-    );
-  }
-  return out;
-}
-
-/** Same order as `resolve-agent-kit.sh`; returns argv (`[bin]` or `["node", script]`) or null. */
-async function resolveGuardProbeArgv(root: string): Promise<string[] | null> {
-  const hookBin = process.env.AGENT_KIT_HOOK_BIN;
-  if (hookBin && (await isExecutable(hookBin))) return [hookBin];
-  const local = path.join(root, "node_modules", ".bin", "agent-kit");
-  if (await isExecutable(local)) return [local];
-  const dist = path.join(root, "packages", "cli", "dist", "index.js");
-  if (await exists(dist)) return [process.execPath, dist];
-  const hit = await findOnPath("agent-kit", { env: withoutNpxCachePath() });
-  return hit ? [hit] : null;
+/** Argv of the CLI the hooks run (`[bin]` or `[node, script]`), or null. */
+export async function resolveGuardProbeArgv(root: string): Promise<string[] | null> {
+  return (await resolveHookCli(root))?.argv ?? null;
 }
 
 /**
  * Factory only: when the hook resolver would run `<root>/packages/cli/dist/index.js`
- * (no `AGENT_KIT_HOOK_BIN`, no `node_modules/.bin/agent-kit`), compare its build stamp
+ * (no `hookBinFromEnv`, no CLI in `node_modules/.bin`), compare its build stamp
  * with `packages/cli/src`. One advisory covers session-start and the guard alike, since
  * both resolve the same CLI. Silent in consumers, on a fresh dist and on any error.
  */
@@ -423,91 +277,32 @@ export async function assessFactoryCliDist(
 }
 
 /**
- * Capability probe for the Claude PreToolUse(Bash) guard. Silent when
- * `.claude/settings.json` is absent or unreadable. With the guard marker present, runs
- * the resolved CLI on a force-push to main and requires a `deny` decision; an older
- * or stale CLI would fail open at runtime, so this surfaces it. A CLI that is not
- * installed gets its own message, with the install command. SessionStart marker
- * without the guard marker means the settings predate the guard hook.
- */
-export async function assessClaudeGuardProbe(rootDir: string): Promise<string[]> {
-  const root = path.resolve(rootDir);
-  let text: string;
-  try {
-    text = await readFile(path.join(root, CLAUDE_SETTINGS_REL), "utf8");
-  } catch {
-    return [];
-  }
-  if (!text.includes(GUARD_SHELL_HOOK_MARKER)) {
-    return text.includes(SESSION_START_HOOK_MARKER)
-      ? [
-          `Claude SessionStart hook is installed but the PreToolUse guard hook is absent from \`.claude/settings.json\`. Run \`${cliCommand("install --claude")}\`.`,
-        ]
-      : [];
-  }
-  const stale =
-    "Claude guard hook active but resolved CLI is too old or stale dist; update the CLI / rebuild.";
-  const argv = await resolveGuardProbeArgv(root);
-  if (!argv) {
-    return [
-      `Claude guard hook is installed but no \`agent-kit\` CLI was found, so it does not check shell commands. Install the CLI: \`${NPX_CLI_PREFIX} setup-global\`.`,
-    ];
-  }
-  const [bin, ...lead] = argv as [string, ...string[]];
-  try {
-    const { stdout } = await execFileAsync(
-      bin,
-      [
-        ...lead,
-        "guard",
-        "shell",
-        "--format",
-        "claude",
-        "--command",
-        "git push --force origin main",
-      ],
-      {
-        cwd: root,
-        encoding: "utf8",
-        timeout: 10_000,
-        env: { ...process.env, ALLOW_MAIN_PUSH: "" },
-      },
-    );
-    const decision = (
-      JSON.parse(stdout) as { hookSpecificOutput?: { permissionDecision?: string } }
-    ).hookSpecificOutput?.permissionDecision;
-    return decision === "deny" ? [] : [stale];
-  } catch {
-    return [stale];
-  }
-}
-
-/**
  * Visible fail-open posture: active when hooks.json wires Node adapters that
  * exist, are executable, and the CLI resolves; degraded otherwise; missing
  * when no hooks.json. Git-hooks install drift is advisory only.
  */
 export async function assessHooksHealth(rootDir: string): Promise<HooksHealthReport> {
   const root = path.resolve(rootDir);
-  const hooksJsonPath = ".cursor/hooks.json";
+  const hooksJsonPath = KIT_PATHS.kit.hooksConfig;
   const hooksJsonAbs = path.join(root, hooksJsonPath);
   const reasons: string[] = [];
   const wiredEvents: string[] = [];
-  // Merge-allow-without-guard leads: doctor prints only the first five advisories.
+  const harness = await reportHarnesses(root);
+  const harnessTexts = (lead: boolean) =>
+    harness.filter((advisory) => Boolean(advisory.lead) === lead).map((advisory) => advisory.text);
+  // Leads first: doctor prints only the first five advisories.
   const advisories = [
-    ...(await assessClaudeMergeAllowGuard(root)),
+    ...harnessTexts(true),
     ...(await assessGitHooksInstallDrift(root)),
     ...(await assessSignatureGateHook(root)),
     ...(await assessFactoryCliDist(root)),
-    ...(await assessClaudeGuardProbe(root)),
-    ...(await assessClaudeCommandAdapters(root)),
-    ...(await assessClaudeStatusLine(root)),
+    ...harnessTexts(false),
   ];
 
   if (!(await exists(hooksJsonAbs))) {
     return {
       status: "missing",
-      reasons: ["`.cursor/hooks.json` not found"],
+      reasons: [`\`${hooksJsonPath}\` not found`],
       advisories,
       hooksJsonPath,
       expectedEvents: [...EXPECTED_EVENTS],
@@ -523,7 +318,7 @@ export async function assessHooksHealth(rootDir: string): Promise<HooksHealthRep
   } catch {
     return {
       status: "degraded",
-      reasons: ["`.cursor/hooks.json` is not valid JSON"],
+      reasons: [`\`${hooksJsonPath}\` is not valid JSON`],
       advisories,
       hooksJsonPath,
       expectedEvents: [...EXPECTED_EVENTS],
@@ -583,7 +378,7 @@ export async function assessHooksHealth(rootDir: string): Promise<HooksHealthRep
   const cli = await resolveAgentKitCli(root);
   if (!cli) {
     reasons.push(
-      "agent-kit CLI not resolvable (node_modules/.bin/agent-kit, packages/cli/dist, or PATH)",
+      "CLI not resolvable: no missionkit or agent-kit (MISSIONKIT_HOOK_BIN, node_modules/.bin, packages/cli/dist, PATH)",
     );
   }
 

@@ -11,7 +11,7 @@ import {
   recordOutcome,
 } from "./apply.js";
 import { L0_ARTIFACTS } from "./l0.js";
-import { migrateLegacyOnboardCommand } from "./onboard-migration.js";
+import { LEGACY_ONBOARD_PATH, migrateLegacyOnboardCommand } from "./onboard-migration.js";
 import { loadManagedHashLedger, type ManagedHashLedger, saveManagedHashLedger } from "./overlay.js";
 import { resolveProtectedGlobs } from "./protected.js";
 import { isRetiredSkillId, retireManagedFiles } from "./retired.js";
@@ -44,9 +44,9 @@ export async function installL0(
   if (!ledger) await saveManagedHashLedger(projectRoot, managedHashes);
   const migration = await migrateLegacyOnboardCommand(projectRoot);
   if (migration === "removed-managed") {
-    stats.removed.push(".cursor/commands/onboard.md");
+    stats.removed.push(LEGACY_ONBOARD_PATH);
   } else if (migration === "preserved-customized") {
-    stats.collisions.push(".cursor/commands/onboard.md");
+    stats.collisions.push(LEGACY_ONBOARD_PATH);
   }
   return stats;
 }

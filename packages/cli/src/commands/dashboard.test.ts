@@ -45,9 +45,11 @@ describe("findDashboardStart", () => {
     mkdirSync(join(kit, "dashboard"));
     writeFileSync(join(kit, "dashboard", "start.mjs"), "// stub\n");
     const consumer = makeTempDirSync("ak-consumer-");
-    await expect(findDashboardStart(consumer, { AGENT_KIT_HOME: kit })).resolves.toBe(
-      join(kit, "dashboard", "start.mjs"),
-    );
+    for (const key of ["AGENT_KIT_HOME", "MISSIONKIT_HOME"]) {
+      await expect(findDashboardStart(consumer, { [key]: kit })).resolves.toBe(
+        join(kit, "dashboard", "start.mjs"),
+      );
+    }
   });
 
   it("finds sibling ../agent-kit/dashboard/start.mjs", async () => {

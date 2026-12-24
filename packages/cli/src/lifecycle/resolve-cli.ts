@@ -6,6 +6,7 @@ import {
   type ResolvedRegistry,
   resolveRegistryRoot,
 } from "../registry/resolve.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
 /** Shared registry resolution for install/add/update/diff. */
@@ -27,7 +28,7 @@ export async function resolveRegistryFromCli(options: {
     // the same registry as the current default and stay trusted.
     if (!isDefaultRegistryUrl(fromManifest.url)) {
       logger.warn(
-        `registry url from .cursor/agent-kit.json is not the default ${DEFAULT_REGISTRY_URL}; verify you trust ${fromManifest.url}`,
+        `registry url from ${KIT_PATHS.contract.manifest} is not the default ${DEFAULT_REGISTRY_URL}; verify you trust ${fromManifest.url}`,
       );
     }
   }

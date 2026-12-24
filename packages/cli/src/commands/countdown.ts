@@ -53,7 +53,8 @@ import {
 import { isNoProgressLine, NO_PROGRESS_REASON, parseAgentStopLine } from "../plan-loop/sentinel.js";
 import { parseResultLine } from "../plan-loop/stream-render.js";
 import { ensurePathIgnored } from "../utils/git-local-exclude.js";
-import { ensureLoopLogsDir, runnerStatePaths } from "../utils/kit-paths.js";
+import { readKitEnv, writeKitEnv } from "../utils/kit-env.js";
+import { ensureLoopLogsDir, KIT_PATHS, runnerStatePaths } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
 /**
@@ -264,7 +265,7 @@ export function createNoProgressWatcher(): {
 }
 
 /** Gitignored per-fire spend ledger (KIT_OWNED_IGNORE_PATTERNS), append-only NDJSON. */
-export const COST_LEDGER_RELPATH = ".cursor/context/cost-ledger.ndjson";
+export const COST_LEDGER_RELPATH = KIT_PATHS.local.costLedger;
 
 /**
  * One ledger line. Field order is the written order; null where unknown. A
@@ -949,9 +950,12 @@ async function runCountdown(
     };
   }
   await openLog();
-  const capLines = [CLAUDE_MAX_TURNS_ENV, CLAUDE_MAX_BUDGET_USD_ENV]
-    .filter((k) => env[k])
-    .map((k) => `${k}=${env[k]}`);
+  const capLines = (
+    [
+      [CLAUDE_MAX_TURNS_ENV, readKitEnv("CLAUDE_MAX_TURNS", env)],
+      [CLAUDE_MAX_BUDGET_USD_ENV, readKitEnv("CLAUDE_MAX_BUDGET_USD", env)],
+    ] as const
+  ).flatMap(([label, value]) => (value ? [`${label}=${value}`] : []));
   const sizeCap =
     job === "review"
       ? `pack ceiling ${maxPackBytes} bytes${input.includeReviewed ? ", including branches already reviewed" : ""}`
@@ -972,9 +976,11 @@ async function runCountdown(
   say(`starting: agent-kit ${args.join(" ")}`);
   // This fire's result-line nonce (see createCostWatcher).
   const nonce = randomBytes(16).toString("hex");
+  const childEnv = { ...env };
+  writeKitEnv({ RESULT_NONCE_STDIN: "1" }, childEnv);
   const handle = (input.spawnJob ?? defaultSpawnJob)(args, {
     cwd: root,
-    env: { ...env, [RESULT_NONCE_STDIN_ENV]: "1" },
+    env: childEnv,
     resultNonce: nonce,
   });
   const forward = (signal: NodeJS.Signals) => handle.kill(signal);
@@ -1116,8 +1122,7 @@ async function runCountdown(
 export const countdownCommand = defineCommand({
   meta: {
     name: "countdown",
-    description:
-      "Countdown: one-shot launcher for a cron/systemd timer. Runs one headless job (tick, dispatch or review) with --no-hitl --land-on-gate; refused while a gate exit is pending or when --budget-remaining does not cover it. Exit 0 done, 2 gate, findings or budget pending, 3 Circuit's Dead (failed, stalled, or a tick that reported continue without progress), 5 the agent requested a stop (needs operator). Each fire appends one line to .cursor/context/cost-ledger.ndjson (cost_usd null when the model could not be priced; cost_usd_reported keeps the reported figure); the last stdout line is AGENT_KIT_RESULT {json}. Never git-prod.",
+    description: `Countdown: one-shot launcher for a cron/systemd timer. Runs one headless job (tick, dispatch or review) with --no-hitl --land-on-gate; refused while a gate exit is pending or when --budget-remaining does not cover it. Exit 0 done, 2 gate, findings or budget pending, 3 Circuit's Dead (failed, stalled, or a tick that reported continue without progress), 5 the agent requested a stop (needs operator). Each fire appends one line to ${KIT_PATHS.local.costLedger} (cost_usd null when the model could not be priced; cost_usd_reported keeps the reported figure); the last stdout line is AGENT_KIT_RESULT {json}. Never git-prod.`,
   },
   args: {
     cwd: {
@@ -1174,7 +1179,7 @@ export const countdownCommand = defineCommand({
     },
     "budget-remaining": {
       type: "string",
-      description: `USD left in your budget (for example computed from .cursor/context/cost-ledger.ndjson). Refuses the fire with exit 2 when it is <= 0, or below ${CLAUDE_MAX_BUDGET_USD_ENV} times the ticks of this fire when that env is set; not a number (or empty) is a usage error`,
+      description: `USD left in your budget (for example computed from ${KIT_PATHS.local.costLedger}). Refuses the fire with exit 2 when it is <= 0, or below ${CLAUDE_MAX_BUDGET_USD_ENV} times the ticks of this fire when that env is set; not a number (or empty) is a usage error`,
     },
   },
   async run({ args }) {

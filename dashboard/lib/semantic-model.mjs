@@ -2,6 +2,7 @@
 // Pure Mission Control view-model helpers (testable; no fs/git I/O).
 
 import { truncateStr } from "./guards.mjs";
+import { KIT_DIR, KIT_PATHS } from "./kit-paths.mjs";
 import { hasTriageHeading, TRIAGE_HEADING_RE } from "./triage-heading.mjs";
 
 /** Durable triage heading SoT (shared with CLI `monitors --untriaged`). */
@@ -21,6 +22,19 @@ export const MAX_INVENTORY_NAME = 60;
  * Exposed on buildMissionControlView as monitorFeedCap for dashboard.html
  * (HTML cannot import this ESM module). */
 export const MONITOR_FEED_CAP = 20;
+/** Kit paths `dashboard.html` shows and copies; it cannot import kit-paths.mjs, so every snapshot carries them. */
+export const SNAPSHOT_KIT_PATHS = Object.freeze({
+  config: KIT_PATHS.contract.config,
+  handoff: KIT_PATHS.contract.handoff,
+  plans: KIT_PATHS.contract.plans,
+  agents: KIT_PATHS.kit.agents,
+  commands: KIT_PATHS.kit.commands,
+  skills: KIT_PATHS.kit.skills,
+  memory: KIT_PATHS.contract.memory,
+  memoryDecisions: KIT_PATHS.contract.memoryDecisions,
+  memoryErrors: KIT_PATHS.contract.memoryErrors,
+});
+
 /** Cap agent_step rows emitted per active plan for the denser Crew feed. */
 export const MONITOR_AGENT_STEP_EMIT_CAP = 12;
 
@@ -321,7 +335,7 @@ export function dismissedAttentionIds(parsed) {
 }
 
 /** Local per-plan verdict store for the Field Report owed set (gitignored). */
-export const FIELD_REPORT_PLAN_VERDICTS_REL = ".cursor/context/field-report-plan-verdicts.json";
+export const FIELD_REPORT_PLAN_VERDICTS_REL = KIT_PATHS.local.fieldReportPlanVerdicts;
 
 /** Verdicts that take a plan out of the owed set. `Keep owed` writes no row. */
 export const FIELD_REPORT_PLAN_VERDICT_VALUES = Object.freeze(["delivered-nothing", "superseded"]);
@@ -394,7 +408,7 @@ function verdictPlanKeys(planVerdicts) {
 }
 
 /** Relative path of the gitignored mission timing ledger (local observation). */
-export const MISSION_TIMING_LEDGER_REL = ".cursor/context/mission-timing.json";
+export const MISSION_TIMING_LEDGER_REL = KIT_PATHS.local.missionTiming;
 
 /** Empty v1 ledger. */
 export function emptyMissionTimingLedger() {
@@ -456,7 +470,7 @@ export function serializeMissionTimingLedger(ledger) {
 }
 
 /** Relative path of the gitignored Flight Log history ledger (past Gaps). */
-export const FLIGHT_LOG_LEDGER_REL = ".cursor/context/flight-log.json";
+export const FLIGHT_LOG_LEDGER_REL = KIT_PATHS.local.flightLog;
 
 /** Max past Gaps entries retained in the Flight Log ledger. */
 export const FLIGHT_LOG_PAST_CAP = 15;
@@ -515,7 +529,7 @@ export function parseFlightLogLedger(raw) {
       const sourcePath =
         typeof entry.sourcePath === "string" && entry.sourcePath.trim()
           ? entry.sourcePath.trim()
-          : ".cursor/HANDOFF.md";
+          : KIT_PATHS.contract.handoff;
       past.push({ text, at, sourcePath });
       if (past.length >= FLIGHT_LOG_PAST_CAP) break;
     }
@@ -556,7 +570,7 @@ export function observeFlightLog(ledger, liveGaps, opts = {}) {
   const sourcePath =
     typeof opts.sourcePath === "string" && opts.sourcePath.trim()
       ? opts.sourcePath.trim()
-      : ".cursor/HANDOFF.md";
+      : KIT_PATHS.contract.handoff;
   const pastCap =
     typeof opts.pastCap === "number" && opts.pastCap > 0
       ? Math.floor(opts.pastCap)
@@ -588,7 +602,7 @@ export function observeFlightLog(ledger, liveGaps, opts = {}) {
     action: flightLogCopyAction(
       "Copy fix prompt",
       `Act on these earlier residuals:\n${entry.text}`,
-      entry.sourcePath || ".cursor/HANDOFF.md",
+      entry.sourcePath || KIT_PATHS.contract.handoff,
     ),
   }));
   return {
@@ -644,7 +658,7 @@ export function buildFlightLogWarnings(handoff, opts = {}) {
   const gaps = typeof handoff.gaps === "string" ? handoff.gaps : "";
   const instruction = typeof handoff.instruction === "string" ? handoff.instruction : "";
   const blob = `${mode}\n${gaps}\n${instruction}`;
-  const sourcePath = ".cursor/HANDOFF.md";
+  const sourcePath = KIT_PATHS.contract.handoff;
   /** @type {{ id: string, kind: 'api_limit'|'orchestrator_heads_up', severity: 'warning', title: string, text: string, sourcePath: string }[]} */
   const out = [];
 
@@ -761,7 +775,7 @@ export function buildFlightLogTickets(tickets, opts = {}) {
         branchState === "merged"
           ? `agent-kit ground-control accept ${t.stamp}`
           : `agent-kit ground-control accept|discard ${t.stamp}`,
-      sourcePath: t.inMarker ? ".cursor/context/gate-exit.json" : t.branch || "gate-exit/",
+      sourcePath: t.inMarker ? KIT_PATHS.local.gateExit : t.branch || "gate-exit/",
     });
     if (out.length >= cap) break;
   }
@@ -769,7 +783,7 @@ export function buildFlightLogTickets(tickets, opts = {}) {
 }
 
 /** Relative path of the gitignored Field Report activity cadence ledger. */
-export const FIELD_REPORT_CADENCE_LEDGER_REL = ".cursor/context/field-report-cadence.json";
+export const FIELD_REPORT_CADENCE_LEDGER_REL = KIT_PATHS.local.fieldReportCadence;
 
 /** Default cadence config when the key is missing. */
 export const DEFAULT_FIELD_REPORT_REVIEW_CADENCE = Object.freeze({
@@ -1153,7 +1167,7 @@ export function listUnreviewedReviewTargets(
       kind: "report",
       planFile,
       slug,
-      path: report.path || `.cursor/memory/plan-monitor-${slug}.md`,
+      path: report.path || `${KIT_PATHS.contract.memory}/plan-monitor-${slug}.md`,
     });
   }
 
@@ -1172,7 +1186,7 @@ export function listUnreviewedReviewTargets(
       kind: "owed",
       planFile,
       slug,
-      path: `.cursor/plans/${planFile}`,
+      path: `${KIT_PATHS.contract.plans}/${planFile}`,
       lifecycle,
       completedTodoIds: stats.items.filter((t) => t.status === "completed").map((t) => t.id),
       totalTodos: stats.total,
@@ -1200,7 +1214,7 @@ export function buildBatchExternalReviewPasteCommand(targets) {
     files.push(base);
   }
   if (files.length === 0) return null;
-  return `.cursor/scripts/plan-external-review.sh --force --paste-only --batch ${files.join(" ")}`;
+  return `${KIT_PATHS.kit.scripts}/plan-external-review.sh --force --paste-only --batch ${files.join(" ")}`;
 }
 
 /**
@@ -1213,7 +1227,7 @@ export function buildPerPlanExternalReviewPasteCommand(planFile) {
     .pop()
     .trim();
   if (!base || !/\.plan\.md$/i.test(base)) return null;
-  return `.cursor/scripts/plan-external-review.sh --force --interactive ${base}`;
+  return `${KIT_PATHS.kit.scripts}/plan-external-review.sh --force --interactive ${base}`;
 }
 
 /**
@@ -1654,9 +1668,9 @@ export function parseHandoffMarkdown(content) {
   const planRaw = extractHandoffPlanRef(content);
   if (planRaw) {
     handoff.plan = planRaw;
-    handoff.planPath = planRaw.startsWith(".cursor/")
+    handoff.planPath = planRaw.startsWith(`${KIT_DIR}/`)
       ? planRaw
-      : `.cursor/plans/${planRaw.replace(/^plans\//, "")}`;
+      : `${KIT_PATHS.contract.plans}/${planRaw.replace(/^plans\//, "")}`;
   }
 
   const lastUpdated = content.match(/^- \*\*Last updated:\*\*\s*(.+)$/m);
@@ -2123,7 +2137,7 @@ export function resolveQueueActiveHandoff(plans, handoff) {
   return {
     ...handoff,
     plan: cursorKey,
-    planPath: cursorPlan.path || `.cursor/plans/${cursorKey}`,
+    planPath: cursorPlan.path || `${KIT_PATHS.contract.plans}/${cursorKey}`,
     planFromQueueCursor: true,
   };
 }
@@ -2366,7 +2380,7 @@ export function buildCurrentExecution(plans, handoff) {
       currentTodo: null,
       nextTodo: null,
       modifiedAt: null,
-      sourcePath: ".cursor/HANDOFF.md",
+      sourcePath: KIT_PATHS.contract.handoff,
       lifecycle: null,
       nextUpPlan: null,
     };
@@ -2403,7 +2417,7 @@ export function buildCurrentExecution(plans, handoff) {
     currentTodo: compactTodo(currentTodo),
     nextTodo: compactTodo(nextTodo),
     modifiedAt: active?.modifiedAt || handoff.lastUpdated || null,
-    sourcePath: ".cursor/HANDOFF.md",
+    sourcePath: KIT_PATHS.contract.handoff,
     lifecycle,
     // Next queue item after the cursor in /run-plan-all mode (basename), or
     // null. The panel uses it only on terminal Next paths; live in-plan Next
@@ -2674,7 +2688,7 @@ export function formatPlanHandoffActivity({ now, handoff, plans }) {
       agent: agentFromPlan,
       label: truncateStr(visible, MAX_SEMANTIC_LABEL),
       labelFull: fullLabel,
-      sourcePath: ".cursor/HANDOFF.md",
+      sourcePath: KIT_PATHS.contract.handoff,
       refs: { plan: now.planFile },
     });
   }
@@ -3451,7 +3465,7 @@ export function buildChecklistNotes({
           `Non-essential readiness: ${id} (${pending.status || "pending"})`,
         MAX_SEMANTIC_LABEL,
       ),
-      sourcePath: ".cursor/context/readiness.json",
+      sourcePath: KIT_PATHS.local.readiness,
       modifiedAt: null,
       progress: null,
       action: {
@@ -4048,7 +4062,7 @@ export function parseExternalReport({ file, content, modifiedAt = null } = {}) {
   const reviewed = text.match(REPORT_REVIEWED_PLAN_RE);
   return {
     file,
-    path: `.cursor/memory/${file}`,
+    path: `${KIT_PATHS.contract.memory}/${file}`,
     slug: match[1],
     reviewedPlanFile: reviewed ? reviewed[1].trim() : null,
     triageNoteInReport: TRIAGE_HEADING_RE.test(text),
@@ -4222,7 +4236,7 @@ export function buildMissionControlView({
     now.gaps,
     {
       nowMs,
-      sourcePath: ".cursor/HANDOFF.md",
+      sourcePath: KIT_PATHS.contract.handoff,
       flightKey: buildFlightLogFlightKey(handoff),
     },
   );

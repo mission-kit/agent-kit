@@ -154,6 +154,9 @@ jobs:
           # hand-pinned CLI versions; exceptions are reviewed in
           # scripts/stale-refs-allowlist.json.
           pnpm check:stale-refs
+          # No new hardcoded kit folder outside dashboard/lib/kit-paths.mjs; the
+          # baseline in scripts/kit-paths-baseline.json only shrinks.
+          pnpm check:kit-paths
           # Required CLI pins (scripts/cli-pin-stamps.json) carry the release version.
           pnpm check:cli-pins
           # Game content canon: private path, so this stays in the private-origin step.

@@ -13,6 +13,8 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { readKitEnv } from "./kit-env.mjs";
+import { KIT_DIR, KIT_PATHS } from "./kit-paths.mjs";
 
 export const MAX_RUN_LOGS = 10;
 export const MAX_RUN_LOG_BYTES = 256 * 1024;
@@ -152,15 +154,15 @@ export function summarizeRunLog(text, redact = (s) => s) {
 
 /**
  * Runner state dir for the loop logs: mirrors `resolveStateDir` in
- * packages/cli/src/utils/kit-paths.ts (`AGENT_KIT_STATE_ROOT`, `.cursor` or
- * `.agent-kit`, anything else falls back to `.cursor`). HTML/ESM cannot import
+ * packages/cli/src/utils/kit-paths.ts (`AGENT_KIT_STATE_ROOT`, the kit folder or
+ * `.agent-kit`, anything else falls back to the kit folder). ESM cannot import
  * the TS module; a parity test keeps the two in step.
  */
 export function resolveRunnerStateDir(env = process.env) {
-  const raw = String(env?.AGENT_KIT_STATE_ROOT ?? "")
+  const raw = String(readKitEnv("STATE_ROOT", env) ?? "")
     .trim()
     .replace(/\/+$/, "");
-  return raw === ".agent-kit" ? ".agent-kit" : ".cursor";
+  return raw === ".agent-kit" ? ".agent-kit" : KIT_DIR;
 }
 
 /** Read the tail of a file (the newest events matter; the head may be a long prompt echo). */
@@ -180,7 +182,8 @@ export function collectRunLogs(root, opts = {}) {
   const stateDir = opts.stateDir ?? resolveRunnerStateDir();
   const redact = typeof opts.redact === "function" ? opts.redact : (s) => s;
   const max = opts.max ?? MAX_RUN_LOGS;
-  const dir = join(root, stateDir, "loop-logs");
+  const logsRel = stateDir === KIT_DIR ? KIT_PATHS.local.loopLogs : `${stateDir}/loop-logs`;
+  const dir = join(root, logsRel);
   let names;
   try {
     names = readdirSync(dir).filter((f) => LOG_NAME_RE.test(f));
@@ -204,7 +207,7 @@ export function collectRunLogs(root, opts = {}) {
       rows.push({
         id: f.name,
         kind: f.name.startsWith("tick-") ? "tick" : "run",
-        path: `${stateDir}/loop-logs/${f.name}`,
+        path: `${logsRel}/${f.name}`,
         updatedAt: new Date(f.mtimeMs).toISOString(),
         bytes: f.size,
         source: "loop-logs",

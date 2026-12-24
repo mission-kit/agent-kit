@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { readKitEnv } from "../utils/kit-env.js";
 import {
   armExternalPlanReview,
   isPlanExhaustedReason,
@@ -78,6 +79,19 @@ describe("armExternalPlanReview", () => {
         env: expect.objectContaining({ AGENT_KIT_HEADLESS: "1" }),
       }),
     );
+  });
+
+  it("marks the child headless over an inherited MISSIONKIT_HEADLESS", async () => {
+    vi.stubEnv("MISSIONKIT_HEADLESS", "0");
+    const spawnFn = mockSpawn();
+    await armExternalPlanReview("/repo", {
+      existsFn: async () => true,
+      spawnFn: spawnFn as unknown as typeof import("node:child_process").spawn,
+      log: vi.fn(),
+    });
+    vi.unstubAllEnvs();
+    const options = spawnFn.mock.calls[0]?.[2] as unknown as { env: NodeJS.ProcessEnv };
+    expect(readKitEnv("HEADLESS", options.env)).toBe("1");
   });
 
   it("falls back to scripts/ when canonical missing", async () => {

@@ -6,9 +6,9 @@ import {
   ROLE_CAPABILITIES as GUARD_ROLE_CAPABILITIES,
   ROLE_MODEL_ID as GUARD_ROLE_MODEL_ID,
 } from "../../../../dashboard/lib/guards.mjs";
+import { writeKitEnv } from "../utils/kit-env.js";
 import { listBackendIds } from "./backends.js";
 import {
-  applyProcessEnv,
   describeResolvedRoles,
   describeWorkerExport,
   driverWorkerExport,
@@ -497,8 +497,8 @@ describe("driver layer (ADR 2026-12-19 worker inheritance)", () => {
       defaultBackend: "auto",
     });
     expect(driverWorkerExport(flag)).toEqual({
-      [WORKER_BACKEND_ENV]: "local",
-      [WORKER_MODEL_ENV]: "omarchy:q",
+      WORKER_BACKEND: "local",
+      WORKER_MODEL: "omarchy:q",
     });
     expect(describeWorkerExport(driverWorkerExport(flag))).toBe(
       "roles: nested run-plan workers inherit backend local, model omarchy:q (driver flag; AGENT_KIT_WORKER_BACKEND)",
@@ -513,17 +513,25 @@ describe("driver layer (ADR 2026-12-19 worker inheritance)", () => {
       plan: { workerModel: "gpt-x" },
       defaultBackend: "auto",
     });
-    expect(driverWorkerExport(planModel)).toEqual({ [WORKER_BACKEND_ENV]: "codex" });
+    expect(driverWorkerExport(planModel)).toEqual({ WORKER_BACKEND: "codex" });
   });
 
-  it("applyProcessEnv sets and restores, including keys that were unset", () => {
-    process.env[WORKER_MODEL_ENV] = "before";
-    const restore = applyProcessEnv({ [WORKER_BACKEND_ENV]: "local", [WORKER_MODEL_ENV]: "m" });
-    expect(process.env[WORKER_BACKEND_ENV]).toBe("local");
-    expect(process.env[WORKER_MODEL_ENV]).toBe("m");
+  it("the exported worker wins over inherited values of either name, and both come back", () => {
+    const inherited = {
+      MISSIONKIT_WORKER_BACKEND: "codex",
+      AGENT_KIT_WORKER_BACKEND: "claude",
+      MISSIONKIT_WORKER_MODEL: "outside",
+    };
+    const env: NodeJS.ProcessEnv = { ...inherited };
+    const restore = writeKitEnv({ WORKER_BACKEND: "local", WORKER_MODEL: "omarchy:q" }, env);
+    expect(env).toEqual({ [WORKER_BACKEND_ENV]: "local", [WORKER_MODEL_ENV]: "omarchy:q" });
+    expect(readDriverWorkerEnv(env)).toMatchObject({
+      driver: { backend: "local", model: "omarchy:q" },
+    });
     restore();
-    expect(process.env[WORKER_BACKEND_ENV]).toBeUndefined();
-    expect(process.env[WORKER_MODEL_ENV]).toBe("before");
-    delete process.env[WORKER_MODEL_ENV];
+    expect(env).toEqual(inherited);
+    expect(readDriverWorkerEnv(env)).toMatchObject({
+      driver: { backend: "codex", model: "outside" },
+    });
   });
 });

@@ -18,8 +18,10 @@
  */
 
 import { truncateStr } from "./guards.mjs";
+import { KIT_PATHS } from "./kit-paths.mjs";
 
-export const SHIP_LANE_CACHE_ENV = "AGENT_KIT_PREV_SHIP_LANE";
+/** Name without prefix, for `readKitEnv` and `writeKitEnv`. */
+export const SHIP_LANE_CACHE_ENV = "PREV_SHIP_LANE";
 /**
  * Twice the pipeline TTL: ship state moves on human merges and tag CI jobs
  * (minutes), not on the few-second snapshot cadence, and one GraphQL call
@@ -403,8 +405,17 @@ export function shipLaneCacheJsonFromSnapshot(snapshot) {
  * Paths that make a commit a docs- or memory-only change: repo docs, the memory
  * records, plans, the handoff, dogfood notes and root-level Markdown files.
  */
-const DOCS_ONLY_PATH =
-  /^(?:docs\/|\.cursor\/memory\/|\.cursor\/plans\/|\.cursor\/dogfood\/|dogfood\/|\.cursor\/HANDOFF\.md$|[^/]+\.md$)/;
+const DOCS_ONLY_DIRS = [
+  "docs",
+  KIT_PATHS.contract.memory,
+  KIT_PATHS.contract.plans,
+  KIT_PATHS.local.dogfood,
+  "dogfood",
+].map((dir) => `${dir}/`);
+const isDocsOnlyPath = (path) =>
+  path === KIT_PATHS.contract.handoff ||
+  DOCS_ONLY_DIRS.some((dir) => path.startsWith(dir)) ||
+  /^[^/]+\.md$/.test(path);
 /** Conventional Commits `docs` type, not marked breaking. */
 const DOCS_TYPE = /^docs(?:\([^)]*\))?:/i;
 /** The staging fast-forward sync head (Colony src/prgate.ts SYNC_HEAD), or its squashed title. */
@@ -433,7 +444,7 @@ export function classifyReleasePending({ commits, total }) {
     else if (SYNC_HEADLINE.test(headline)) counts.sync += 1;
     else if (
       Array.isArray(c?.paths) && c.paths.length
-        ? c.paths.every((p) => DOCS_ONLY_PATH.test(String(p)))
+        ? c.paths.every((p) => isDocsOnlyPath(String(p)))
         : DOCS_TYPE.test(headline)
     )
       counts.docs += 1;

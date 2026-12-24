@@ -3,6 +3,7 @@ import { constants as fsConstants } from "node:fs";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { PUBLIC_INBOUND_REPO } from "./public-inbound-radar.js";
 import {
   type ForgeRunner,
@@ -225,7 +226,7 @@ export async function detectDogfoodLane(
     (origin !== null && /agent-kit-dev/i.test(origin)) ||
     (await exists(path.join(root, "dogfood", "README.md")));
   if (factoryLike) return (await detectForeignCheckout(root, deps)) ? "foreign" : "factory";
-  if (await exists(path.join(root, ".cursor", "agent-kit.json"))) return "consumer";
+  if (await exists(path.join(root, KIT_PATHS.contract.manifest))) return "consumer";
   return null;
 }
 
@@ -238,7 +239,7 @@ function foreignMessage(reason: ForeignCheckoutReason): string {
 }
 
 function inboxDir(root: string, lane: DogfoodLane): string {
-  return lane === "factory" ? path.join(root, "dogfood") : path.join(root, ".cursor", "dogfood");
+  return lane === "factory" ? path.join(root, "dogfood") : path.join(root, KIT_PATHS.local.dogfood);
 }
 
 const UNPROCESSED_HEADING = /^(#{2,3})\s+Unprocessed Files\s*$/m;

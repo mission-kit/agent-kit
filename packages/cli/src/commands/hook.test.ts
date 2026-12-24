@@ -57,11 +57,12 @@ describe("runSessionStartHook (flag matrix: cursor default, claude opt-in, fail-
     expect(spy).toHaveBeenCalledWith(process.cwd(), {}, { host: "pi" });
   });
 
-  it("cursor, claude and unknown formats ask the builder for their own host (unknown = cursor)", async () => {
+  it("cursor, claude, qwen and unknown formats ask the builder for their own host (unknown = cursor)", async () => {
     for (const [arg, host] of [
       [undefined, "cursor"],
       ["cursor", "cursor"],
       ["claude", "claude"],
+      ["qwen", "qwen"],
       ["bogus", "cursor"],
     ] as const) {
       const spy = vi.fn(buildContext);

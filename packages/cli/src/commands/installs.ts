@@ -12,6 +12,7 @@ import {
   resolveInstallsFile,
   scanForInstalls,
 } from "../installs/index.js";
+import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { logger } from "../utils/logger.js";
 
 /** Every `--root <dir>` / `--root=<dir>` value (citty keeps only the last one). */
@@ -109,8 +110,7 @@ const listCommand = defineCommand({
 const scanCommand = defineCommand({
   meta: {
     name: "scan",
-    description:
-      "Find kit installs (.cursor/agent-kit.json) under bounded roots and record them (default root: $HOME)",
+    description: `Find kit installs (${MANIFEST_RELATIVE_PATH}) under bounded roots and record them (default root: $HOME)`,
   },
   args: {
     root: {
@@ -166,7 +166,7 @@ const scanCommand = defineCommand({
       return;
     }
     process.stdout.write(
-      `${renderInstallsTable(written, homedir(), "No kit installs (.cursor/agent-kit.json) found.")}\n`,
+      `${renderInstallsTable(written, homedir(), `No kit installs (${MANIFEST_RELATIVE_PATH}) found.`)}\n`,
     );
     logger.info(
       `Scanned ${scan.visited} directories under ${scanRoots.join(", ")} (depth ${maxDepth}); recorded ${written.length} install(s) in ${resolveInstallsFile()}.`,
@@ -182,7 +182,7 @@ const scanCommand = defineCommand({
 const pruneCommand = defineCommand({
   meta: {
     name: "prune",
-    description: "Remove recorded installs whose folder or .cursor/agent-kit.json is gone",
+    description: `Remove recorded installs whose folder or ${MANIFEST_RELATIVE_PATH} is gone`,
   },
   args: {
     json: { type: "boolean", description: "Print the removed rows as JSON", default: false },

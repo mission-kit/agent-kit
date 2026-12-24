@@ -24,7 +24,7 @@ describe("dashboard-data: handoff health", () => {
   it("treats present HANDOFF as healthy even when Plan is none/null (idle)", () => {
     // Idle HANDOFF (Plan: none) parses without .plan; requiring plan flipped transport to Warning.
     expect(dataSource).toMatch(
-      /const handoffCheck = workspaceFresh[\s\S]*?: SNAPSHOT\.system\.handoff\s*\?\s*healthCheck\("handoff", "HANDOFF\.md", "ok"/,
+      /const handoffCheck = workspaceFresh[\s\S]*?: SNAPSHOT\.system\.handoff\s*\?\s*healthCheck\(\s*"handoff",\s*"HANDOFF\.md",\s*"ok"/,
     );
     expect(dataSource).not.toMatch(/SNAPSHOT\.system\.handoff\?\.plan\s*\?\s*healthCheck/);
   });
@@ -112,7 +112,7 @@ describe("live-refresh: watch coverage", () => {
   });
 
   it("documents readiness.json as a snapshot source (regression for prior gap)", () => {
-    expect(dataSource).toContain("readiness.json");
+    expect(dataSource).toContain("KIT_PATHS.local.readiness");
     expect(SNAPSHOT_REPO_SOURCE_RELS).toContain(".cursor/context/readiness.json");
     expect(SNAPSHOT_REPO_SOURCE_RELS).toContain(".cursor/agents");
     expect(SNAPSHOT_REPO_SOURCE_RELS).toContain(".cursor/skills");
@@ -127,7 +127,7 @@ describe("live-refresh: watch coverage", () => {
   });
 
   it("documents field-report-dismissals.json as a snapshot source", () => {
-    expect(dataSource).toContain("field-report-dismissals.json");
+    expect(dataSource).toContain("KIT_PATHS.local.fieldReportDismissals");
     expect(SNAPSHOT_REPO_SOURCE_RELS).toContain(".cursor/context/field-report-dismissals.json");
   });
 

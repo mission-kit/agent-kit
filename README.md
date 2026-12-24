@@ -52,6 +52,7 @@ On Claude Code before 2.1.275: `/plugin marketplace add mission-kit/agent-kit`, 
 
 - **Grok Build.** The desktop app reads the kit's `.cursor/` layout: slash commands land in `.cursor/commands/` (`/start-project`, `/continue-plan`, `/run-plan`, `/git-staging`, `/git-prod`, `/dashboard` and more), and confirmations use its Ask questions tool. The `grok` terminal UI reads the Claude Code files below once you trust the folder (`grok --trust`).
 - **Claude Code.** `npx missionkit@latest install` detects it (`claude` on your PATH, or your own files in `.claude/`) and registers the slash commands and hooks; `--claude` forces that and `--no-claude` leaves it out. `CLAUDE.md` plus `/agent-kit` give you the same contracts. Confirmations fall back to numbered lists. `agent-kit launch` opens Claude Code on `/run-plan` with the session named after the active plan and Remote Control on (`--all` for `/run-plan-all`; `--harness pi` opens pi instead, named the same way, with the run state in pi's footer; `--harness codex` and `--harness grok` open the Codex CLI or the Grok Build TUI on the same run and say what they cannot do: name the session, remote control, status line); `agent-kit statusline` is a status line command that shows that plan, its to-do count and the run state in color; `install --claude-statusline` (or `update --claude-statusline`) writes it into `.claude/settings.json` and leaves a status line you already set alone.
+- **Qwen Code.** `npx missionkit@latest install --qwen` (automatic when `qwen` is on your PATH) registers the slash commands, session context and shell guard in `.qwen/`. Works with a local model. See [docs/qwen-code-surface.md](docs/qwen-code-surface.md).
 - **Terminal.** `npx missionkit@latest mission-control` renders Mission Control as a live TUI in your terminal. `--once` prints a single frame and exits. Shipped in 5.6.0.
 - **Browser.** `npx missionkit@latest dashboard` serves Mission Control on `127.0.0.1`. LAN sharing is opt-in and token-gated (`dashboard-broadcast`).
 
@@ -150,6 +151,14 @@ More: [Getting started - Mission Control](docs/getting-started.md#mission-contro
 | [Contributing](docs/CONTRIBUTING.md) | Working on the kit |
 | [Development](docs/DEVELOPMENT.md) | Factory topology and maintainer workflows |
 | [Docs index](docs/README.md) | Everything else |
+
+## Support
+
+Agent Kit CLI is free and open source, and sponsorship through [GitHub Sponsors](https://github.com/sponsors/agent-kit-startup) pays for time to work on it. Updates are also on [Substack](https://missionkit.substack.com).
+
+### Sponsors
+
+There are no sponsors yet, and this section is where they are listed. The monthly Backer tier puts your name here; Team Backer puts your name or logo; Founding Sponsor and Founding Partner put your logo here and on missionkit.io. The [Sponsors page](https://github.com/sponsors/agent-kit-startup) has the current tiers, including one-time options. Sponsorship is recognition, not support or an SLA.
 
 ## Licensing
 

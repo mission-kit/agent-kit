@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ProjectProfile } from "../types.js";
 import { ensureDir } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import {
   ciLabel,
   gitCliTool,
@@ -56,8 +57,8 @@ function buildHandoffRule(profile: ProjectProfile): string {
   if (pm) routines.push(`${pm}.`);
 
   return `# Handoff — State in File
-- After completing each task: save .cursor/HANDOFF.md with progress and next steps.
-- Update to-dos in the plan (.cursor/plans/) when completing or starting a task.
+- After completing each task: save ${KIT_PATHS.contract.handoff} with progress and next steps.
+- Update to-dos in the plan (${KIT_PATHS.contract.plans}/) when completing or starting a task.
 - One HANDOFF per project — source of truth for continuity.
 ${routines.join("\n")}
 - To resume: /continue-plan in a new conversation.
@@ -115,10 +116,10 @@ function cursorRulesByPlan(profile: ProjectProfile) {
 }
 
 export async function generateCursorArtifacts(profile: ProjectProfile): Promise<void> {
-  const rulesDir = path.join(profile.rootDir, ".cursor", "rules");
-  const skillsDir = path.join(profile.rootDir, ".cursor", "skills", "core");
-  const agentsDir = path.join(profile.rootDir, ".cursor", "agents");
-  const commandsDir = path.join(profile.rootDir, ".cursor", "commands");
+  const rulesDir = path.join(profile.rootDir, KIT_PATHS.kit.rules);
+  const skillsDir = path.join(profile.rootDir, KIT_PATHS.kit.skillsCore);
+  const agentsDir = path.join(profile.rootDir, KIT_PATHS.kit.agents);
+  const commandsDir = path.join(profile.rootDir, KIT_PATHS.kit.commands);
 
   await Promise.all([
     ensureDir(rulesDir),

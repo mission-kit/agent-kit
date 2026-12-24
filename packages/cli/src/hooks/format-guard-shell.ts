@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { ShellGuardResult } from "../invariants/shell-guard.js";
 
 /**
@@ -14,9 +15,13 @@ import type { ShellGuardResult } from "../invariants/shell-guard.js";
  * empty stdout, so Claude Code's own permission flow still runs (emitting
  * `"allow"` would bypass it). ADR 2026-08-13_claude-cli-kit-load-bootstrap,
  * Amend (2026-09-27).
+ *
+ * Qwen Code's PreToolUse hook has the same input and the same answer. Its shell tools take an
+ * optional `tool_input.directory`, the folder the command runs in, which the `cwd` of the
+ * payload does not reflect.
  */
 
-export type GuardShellHookFormat = "cursor" | "claude";
+export type GuardShellHookFormat = "cursor" | "claude" | "qwen";
 
 export interface GuardShellInput {
   command: string;
@@ -25,13 +30,13 @@ export interface GuardShellInput {
 
 /** Unknown/omitted values fall back to `cursor` (default unchanged). */
 export function resolveGuardShellFormat(value: unknown): GuardShellHookFormat {
-  return value === "claude" ? "claude" : "cursor";
+  return value === "claude" || value === "qwen" ? value : "cursor";
 }
 
 /**
- * claude: `tool_input.command` only. No fallback to a top-level `command`:
+ * claude and qwen: `tool_input.command` only. No fallback to a top-level `command`:
  * PreToolUse never sends one, and falling back would let a crafted payload
- * shadow the command Claude Code is about to run.
+ * shadow the command the agent is about to run.
  */
 export function extractGuardShellInput(
   payload: unknown,
@@ -40,11 +45,15 @@ export function extractGuardShellInput(
   const p = (payload && typeof payload === "object" ? payload : {}) as {
     command?: unknown;
     cwd?: unknown;
-    tool_input?: { command?: unknown } | null;
+    tool_input?: { command?: unknown; directory?: unknown } | null;
   };
   const cwd = typeof p.cwd === "string" && p.cwd ? p.cwd : undefined;
-  if (format === "claude") {
+  if (format !== "cursor") {
     const command = typeof p.tool_input?.command === "string" ? p.tool_input.command : "";
+    const directory = format === "qwen" ? p.tool_input?.directory : undefined;
+    if (typeof directory === "string" && directory) {
+      return { command, cwd: path.resolve(cwd ?? "", directory) };
+    }
     return { command, cwd };
   }
   const command = typeof p.command === "string" ? p.command : "";
@@ -55,7 +64,7 @@ export function formatGuardShellOutput(
   result: ShellGuardResult,
   format: GuardShellHookFormat,
 ): string {
-  if (format !== "claude") return JSON.stringify(result);
+  if (format === "cursor") return JSON.stringify(result);
   if (result.permission !== "deny") return "";
   return JSON.stringify({
     hookSpecificOutput: {

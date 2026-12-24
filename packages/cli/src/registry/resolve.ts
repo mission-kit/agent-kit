@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { acquireDirLock, refreshLockOwner, releaseDirLock } from "../utils/dir-lock.js";
 import { fileExists } from "../utils/fs.js";
+import { readKitEnv } from "../utils/kit-env.js";
 import { REGISTRY_INDEX_REL } from "./paths.js";
 
 const execFileAsync = promisify(execFile);
@@ -166,7 +167,7 @@ export async function resolveRegistryRoot(options: {
     return { root, source: "flag" };
   }
 
-  const envPath = process.env.AGENT_KIT_REGISTRY;
+  const envPath = readKitEnv("REGISTRY");
   if (envPath) {
     const root = path.resolve(envPath);
     if (!(await hasRegistryIndex(root))) {

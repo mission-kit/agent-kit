@@ -77,6 +77,7 @@ describe("remote-issues helpers", () => {
     expect(matchesProvenance("x", ["custom"], { AGENT_KIT_REMOTE_ISSUE_LABELS: "a, Custom" })).toBe(
       true,
     );
+    expect(matchesProvenance("x", ["new"], { MISSIONKIT_REMOTE_ISSUE_LABELS: "new" })).toBe(true);
   });
 });
 

@@ -8,10 +8,15 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 
-/** Env markers of a run nobody is watching: CI, a headless kit child, the run-plan-all agent. */
+/**
+ * Env markers of a run nobody is watching: CI, a headless kit child, the run-plan-all agent.
+ * Both names of a kit variable count: an empty new one must not hide a marker.
+ */
 export const UNATTENDED_MARKERS = [
   { key: "CI", label: "CI" },
+  { key: "MISSIONKIT_HEADLESS", label: "headless Agent Kit run" },
   { key: "AGENT_KIT_HEADLESS", label: "headless Agent Kit run" },
+  { key: "MISSIONKIT_QUEUE_LEASE_SESSION", label: "run-plan-all ship lane" },
   { key: "AGENT_KIT_QUEUE_LEASE_SESSION", label: "run-plan-all ship lane" },
 ];
 

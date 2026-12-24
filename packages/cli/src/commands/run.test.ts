@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempDir } from "../test-support/temp-dir.js";
+import { readKitEnv } from "../utils/kit-env.js";
 import { displayPath, executeRun, runCommand, runPlanAllCommand } from "./run.js";
 
 const whichCursor: (bin: string) => Promise<string | null> = async (bin) =>
@@ -551,11 +552,12 @@ describe("executeRun: named dispatch stops (usage limit, non-zero exit)", () => 
   });
 
   /** `--backend local` with a model that went away: the run is a fake, the probe names it. */
-  async function dispatchLocal(run: () => Promise<{ exitCode: number }>) {
+  async function dispatchLocal(run: () => Promise<{ exitCode: number }>, slash = "backlog-add") {
     const root = await fixtureRoot();
+    await writeFile(path.join(root, ".cursor", "commands", `${slash}.md`), "# Command\n");
     capture();
     return executeRun({
-      slash: "backlog-add",
+      slash,
       cwd: root,
       backend: "local",
       model: "omarchy:q",
@@ -572,6 +574,27 @@ describe("executeRun: named dispatch stops (usage limit, non-zero exit)", () => 
       },
     });
   }
+
+  it("run-plan-all passes its lease session and worker over inherited values, and restores them", async () => {
+    vi.stubEnv("MISSIONKIT_QUEUE_LEASE_SESSION", "s-outside");
+    vi.stubEnv("MISSIONKIT_WORKER_BACKEND", "codex");
+    vi.stubEnv("MISSIONKIT_WORKER_MODEL", "outside");
+    const seen: Array<string | undefined> = [];
+    const result = await dispatchLocal(async () => {
+      seen.push(
+        readKitEnv("QUEUE_LEASE_SESSION"),
+        readKitEnv("WORKER_BACKEND"),
+        readKitEnv("WORKER_MODEL"),
+      );
+      return { exitCode: 0 };
+    }, "run-plan-all");
+    expect(result.exitCode).toBe(0);
+    expect(seen).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), "local", "omarchy:q"]);
+    expect(process.env.MISSIONKIT_QUEUE_LEASE_SESSION).toBe("s-outside");
+    expect(process.env.MISSIONKIT_WORKER_BACKEND).toBe("codex");
+    expect(process.env.MISSIONKIT_WORKER_MODEL).toBe("outside");
+    vi.unstubAllEnvs();
+  });
 
   it("local model gone after a failed session: the model-unavailable line, exit code unchanged", async () => {
     const result = await dispatchLocal(async () => ({ exitCode: 1 }));

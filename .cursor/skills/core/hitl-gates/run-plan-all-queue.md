@@ -326,13 +326,13 @@ Every queue mutation updates `.cursor/HANDOFF.md` with these fields:
 Mode: run-plan-all
 Run queue: [plan-a.plan.md, plan-b.plan.md, plan-c.plan.md]
 Queue cursor: 1 (current: plan-b.plan.md)
-Queue status: running | paused | blocked | exhausted | exhausted (deferred: plan-b.plan.md -> <gate>)
+Queue status: running | paused | blocked | stopped | exhausted | exhausted (deferred: plan-b.plan.md -> <gate>)
 Confirmed backlog: [plan-a.plan.md, plan-b.plan.md, plan-c.plan.md, eligible-not-queued.plan.md]
 Queue outcomes:
   plan-a.plan.md: completed (to-dos: id-1, id-2, id-3)
 ```
 
-HITL claims on these fields (especially `Queue status: stopped` or a Parked row as operator action) must record Ask id, operator reply, or `agent-inferred`. An inferred stop must not look identical to an operator stop.
+HITL claims on these fields (especially `Queue status: stopped` or a Parked row as operator action) must record Ask id, operator reply, or `agent-inferred`. An inferred stop must not look identical to an operator stop. `stopped` keeps the cursor for a later resume; until then a headless `run-plan` works the `Plan` field, not the cursor plan.
 
 `- **Confirmed backlog:**` is the Gate-A Backlog basename set at the last queue confirm. Resume compares current Backlog to this set. See ADR `2026-09-25_run-plan-all-three-hitl-points.md` and `2026-07-26_run-plan-all-queue-contract.md`.
 

@@ -19,10 +19,11 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { KIT_PATHS } from "./kit-paths.mjs";
 
 export const GATE_EXIT_BRANCH_PREFIX = "gate-exit/";
-export const GATE_EXIT_MARKER_RELPATH = ".cursor/context/gate-exit.json";
-export const GATE_EXIT_NOTE_DIR = ".cursor/gate-exit";
+export const GATE_EXIT_MARKER_RELPATH = KIT_PATHS.local.gateExit;
+export const GATE_EXIT_NOTE_DIR = KIT_PATHS.contract.gateExitTickets;
 export const GATE_EXIT_DEFAULT_BASE = "staging";
 export const GATE_EXIT_STAMP_RE = /^\d{8}T\d{6}Z$/;
 export const MAX_GATE_EXIT_TICKETS = 10;

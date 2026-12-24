@@ -22,10 +22,11 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { KIT_PATHS } from "./kit-paths.mjs";
 
-export const OUTCOME_LEDGER_REL = ".cursor/context/outcome-ledger.json";
-export const TEST_RESULTS_REL = ".cursor/context/test-results.json";
-export const REPOSITORY_PROFILE_REL = ".cursor/agent-kit.config.json";
+export const OUTCOME_LEDGER_REL = KIT_PATHS.local.outcomeLedger;
+export const TEST_RESULTS_REL = KIT_PATHS.local.testResults;
+export const REPOSITORY_PROFILE_REL = KIT_PATHS.contract.profile;
 export const OUTCOME_LEDGER_VERSION = 1;
 /** Bound on stored entries; past it new entries are dropped, old ones kept. */
 export const MAX_LEDGER_ENTRIES = 50_000;

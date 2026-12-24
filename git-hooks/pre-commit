@@ -17,7 +17,9 @@ case "$branch" in
 esac
 
 REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || REPO_ROOT=
-PRE_COMMIT_DIR="$REPO_ROOT/.cursor/hooks/pre-commit"
+# The kit folder. When it is missing, the checks below are skipped without a message.
+KIT_DIR=".cursor"
+PRE_COMMIT_DIR="$REPO_ROOT/$KIT_DIR/hooks/pre-commit"
 
 if [ -n "$REPO_ROOT" ] && [ -d "$PRE_COMMIT_DIR" ]; then
   "$PRE_COMMIT_DIR/validate-all-json.sh" || exit 1

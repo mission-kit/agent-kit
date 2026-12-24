@@ -4,9 +4,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 
-/** Where the published kit reads plans and the handoff. One place to change. */
-export const PLAN_DIR = ".cursor/plans";
-export const HANDOFF_PATH = ".cursor/HANDOFF.md";
+/** The kit folder. A constant: this server is deployed without the path module. */
+const KIT_DIR = ".cursor";
+/** Where the published kit reads plans and the handoff. */
+export const PLAN_DIR = `${KIT_DIR}/plans`;
+export const HANDOFF_PATH = `${KIT_DIR}/HANDOFF.md`;
 
 /** Largest request body the endpoint reads. */
 export const MAX_BODY_BYTES = 256 * 1024;

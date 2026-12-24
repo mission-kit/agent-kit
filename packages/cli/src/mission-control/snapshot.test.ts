@@ -67,6 +67,7 @@ describe("poll interval", () => {
 
   it("reads AGENT_KIT_DASHBOARD_DATA_TIMEOUT_MS", () => {
     expect(dataScriptTimeoutMs({ AGENT_KIT_DASHBOARD_DATA_TIMEOUT_MS: "90000" })).toBe(90_000);
+    expect(dataScriptTimeoutMs({ MISSIONKIT_DASHBOARD_DATA_TIMEOUT_MS: "80000" })).toBe(80_000);
     expect(dataScriptTimeoutMs({})).toBe(60_000);
   });
 });

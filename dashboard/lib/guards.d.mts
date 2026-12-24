@@ -32,7 +32,7 @@ export const MAX_STRING: {
 };
 export const MAX_GIT_FILES: 50;
 export const MAX_GIT_PATH: 240;
-export const CONTEXT_CONFIG_REL: ".cursor/context/config.json";
+export const CONTEXT_CONFIG_REL: string;
 export const CONFIG_PERSONA_IDS: readonly ["autopilot", "night-shift", "ghost-runner"];
 export const CONFIG_PERSONA_MODES: readonly ["continue-plan", "run-plan", "cli-run-plan"];
 export const CONFIG_REVIEW_BACKENDS: readonly ["auto", "claude", "cursor"];

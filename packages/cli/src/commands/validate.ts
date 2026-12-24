@@ -11,10 +11,11 @@ import {
   queueCursorWinsMessage,
   unnamedInProgressMessage,
 } from "../plan-loop/plan-state.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
-const DRIFT_CITE = "agent-kit validate handoff (see .cursor/context/templates/handoff.md)";
+const DRIFT_CITE = `agent-kit validate handoff (see ${KIT_PATHS.kit.templates}/handoff.md)`;
 
-/** Text-only Plan-field drift: an unfinished queue cursor wins over the Plan field. */
+/** Text-only Plan-field drift: the cursor of an unfinished, not stopped queue wins over the Plan field. */
 function queueCursorWarnings(content: string) {
   const message = queueCursorWinsMessage(content);
   return message ? [{ code: "queue-cursor-wins-plan-field", message, cite: DRIFT_CITE }] : [];
@@ -51,13 +52,13 @@ async function resolveEditedPath(
   }
 }
 
-function isHandoffPath(filePath: string): boolean {
-  return filePath.replace(/\\/g, "/").endsWith(".cursor/HANDOFF.md");
+export function isHandoffPath(filePath: string): boolean {
+  return filePath.replace(/\\/g, "/").endsWith(KIT_PATHS.contract.handoff);
 }
 
-function isPlanPath(filePath: string): boolean {
+export function isPlanPath(filePath: string): boolean {
   const norm = filePath.replace(/\\/g, "/");
-  return norm.includes("/.cursor/plans/") && norm.endsWith(".plan.md");
+  return norm.includes(`/${KIT_PATHS.contract.plans}/`) && norm.endsWith(".plan.md");
 }
 
 export const validateCommand = defineCommand({
@@ -78,7 +79,7 @@ export const validateCommand = defineCommand({
         const fileArg = typeof args.file === "string" ? args.file : undefined;
         const filePath = fileArg
           ? path.resolve(cwd, fileArg)
-          : path.join(path.resolve(cwd), ".cursor", "HANDOFF.md");
+          : path.join(path.resolve(cwd), KIT_PATHS.contract.handoff);
         let content = "";
         try {
           content = await readFile(filePath, "utf8");
@@ -92,7 +93,7 @@ export const validateCommand = defineCommand({
           ...validateHandoffText(content),
           ...checkHandoffGrowth(content).map((w) => ({
             ...w,
-            cite: "agent-kit handoff --prune (see .cursor/context/templates/handoff.md)",
+            cite: `agent-kit handoff --prune (see ${KIT_PATHS.kit.templates}/handoff.md)`,
           })),
           ...queueCursorWarnings(content),
           ...unnamed.map((file) => ({

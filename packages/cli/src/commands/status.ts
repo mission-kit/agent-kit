@@ -16,6 +16,7 @@ import {
 } from "../scanner/workspace-parent.js";
 import type { DetectionEvidence, RepositoryProfile } from "../types.js";
 import { readJson } from "../utils/fs.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
 interface ProfileStatus {
@@ -42,7 +43,7 @@ function profileStatus(profile: RepositoryProfile | Record<string, unknown> | nu
  * and every file there (the install summary counts files). Missing tree: zeros.
  */
 export async function countCoreSkills(rootDir: string): Promise<{ skills: number; files: number }> {
-  const core = path.join(rootDir, ".cursor", "skills", "core");
+  const core = path.join(rootDir, KIT_PATHS.kit.skillsCore);
   let entries: Dirent[];
   try {
     entries = await readdir(core, { recursive: true, withFileTypes: true });
@@ -93,7 +94,7 @@ export const statusCommand = defineCommand({
     const [manifest, rawProfile, scan, env] = await Promise.all([
       loadAgentKitManifest(rootDir, args.json ? {} : { onWarning: logger.warn }),
       readJson<RepositoryProfile | Record<string, unknown>>(
-        path.join(rootDir, ".cursor", "agent-kit.config.json"),
+        path.join(rootDir, KIT_PATHS.contract.profile),
       ),
       runScanner(rootDir),
       assessEnvironment(),

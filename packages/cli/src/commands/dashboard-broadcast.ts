@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { defineCommand } from "citty";
+import { readKitEnv } from "../utils/kit-env.js";
 import { logger } from "../utils/logger.js";
 import {
   bundledDashboardCandidates,
@@ -36,9 +37,8 @@ export async function findDashboardBroadcastStart(
     dir = parent;
   }
 
-  for (const key of ["MISSION_CONTROL_KIT_ROOT", "AGENT_KIT_HOME"] as const) {
-    const base = env[key];
-    if (!base || typeof base !== "string" || !base.trim()) continue;
+  for (const base of [env.MISSION_CONTROL_KIT_ROOT, readKitEnv("HOME", env)]) {
+    if (!base?.trim()) continue;
     const candidate = path.join(path.resolve(base.trim()), "dashboard", "start-broadcast.mjs");
     try {
       await access(candidate);

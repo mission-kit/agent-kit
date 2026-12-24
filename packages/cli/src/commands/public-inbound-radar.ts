@@ -1,5 +1,6 @@
 import { defineCommand } from "citty";
 import { checkPublicInbound } from "../lifecycle/public-inbound-radar.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
 export const publicInboundRadarCommand = defineCommand({
@@ -25,8 +26,7 @@ export const publicInboundRadarCommand = defineCommand({
     },
     "respect-prefs": {
       type: "boolean",
-      description:
-        "Honor publicInboundCheck.enabled and intervalDays from .cursor/context/config.json",
+      description: `Honor publicInboundCheck.enabled and intervalDays from ${KIT_PATHS.contract.config}`,
       default: false,
     },
     stamp: {

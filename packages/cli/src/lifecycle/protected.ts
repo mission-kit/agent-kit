@@ -1,16 +1,10 @@
 import {
   type AgentKitManifest,
+  CONTEXT_SESSION_GLOBS,
   DEFAULT_PROTECTED_PATHS,
   LEGACY_CONTEXT_PROTECTED_GLOB,
 } from "../manifest/types.js";
 import { matchesAnyGlob, normalizeRelPath } from "./glob.js";
-
-/** Session-only context paths (kit templates / config.example stay installable). */
-const CONTEXT_SESSION_GLOBS: readonly string[] = [
-  ".cursor/context/config.json",
-  ".cursor/context/current/**",
-  ".cursor/context/backups/**",
-];
 
 /**
  * Expand legacy `.cursor/context/**` into session-only globs so L0 can ship

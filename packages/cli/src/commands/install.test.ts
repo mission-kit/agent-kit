@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KIT_VERSION, pinnedCliSpec } from "../lifecycle/version.js";
 import type { EnvironmentReport } from "../readiness/env-checks.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
@@ -136,14 +138,22 @@ describe("resolveNextStepOptions", () => {
   });
 });
 
+async function runnable(file: string): Promise<void> {
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, "#!/bin/sh\n");
+  await chmod(file, 0o755);
+}
+
 describe("hooksNeedCliBlock", () => {
-  const root = "/work/repo";
-  const none = async () => false;
+  // An empty project: nothing resolves before PATH.
+  let root: string;
+  beforeEach(async () => {
+    root = await makeTempDir("ak-hooks-cli-");
+  });
 
   it("prints a boxed block with both install commands when no CLI resolves (issue #172)", async () => {
     const block = await hooksNeedCliBlock(makeEnvReport({ npxRun: true }), root, {
       runtimeVersion: "6.32.1",
-      existsImpl: none,
       processEnv: {},
     });
     expect(block).not.toBeNull();
@@ -159,7 +169,6 @@ describe("hooksNeedCliBlock", () => {
 
   it("names merge allow rows that sit in settings with no working guard", async () => {
     const block = await hooksNeedCliBlock(makeEnvReport(), root, {
-      existsImpl: none,
       processEnv: {},
       mergeAllowWithoutCli: ["Bash(gh pr merge)"],
     });
@@ -172,27 +181,34 @@ describe("hooksNeedCliBlock", () => {
       binPath: "/usr/local/bin/agent-kit",
       binVersion: "6.32.1",
     });
-    expect(await hooksNeedCliBlock(env, root, { existsImpl: none, processEnv: {} })).toBeNull();
+    expect(await hooksNeedCliBlock(env, root, { processEnv: {} })).toBeNull();
   });
 
   it("is silent when the project has its own CLI the hooks resolve first", async () => {
     for (const rel of ["node_modules/.bin/agent-kit", "packages/cli/dist/index.js"]) {
-      const existsImpl = async (p: string) => p.replace(/\\/g, "/").endsWith(rel);
-      expect(
-        await hooksNeedCliBlock(makeEnvReport(), root, { existsImpl, processEnv: {} }),
-      ).toBeNull();
+      const project = await makeTempDir("ak-hooks-cli-own-");
+      await runnable(path.join(project, rel));
+      expect(await hooksNeedCliBlock(makeEnvReport(), project, { processEnv: {} })).toBeNull();
     }
   });
 
-  it("is silent when AGENT_KIT_HOOK_BIN names a CLI that exists", async () => {
-    const existsImpl = async (p: string) => p === "/opt/ak/agent-kit";
-    expect(
-      await hooksNeedCliBlock(makeEnvReport(), root, {
-        existsImpl,
-        processEnv: { AGENT_KIT_HOOK_BIN: "/opt/ak/agent-kit" },
-      }),
-    ).toBeNull();
+  it("is silent when AGENT_KIT_HOOK_BIN names a CLI that can run", async () => {
+    const bin = path.join(root, "agent-kit");
+    await runnable(bin);
+    const processEnv = { AGENT_KIT_HOOK_BIN: bin };
+    expect(await hooksNeedCliBlock(makeEnvReport(), root, { processEnv })).toBeNull();
   });
+
+  it.skipIf(process.platform === "win32")(
+    "prints the block when the file it finds is not executable",
+    async () => {
+      const bin = path.join(root, "node_modules", ".bin", "agent-kit");
+      await runnable(bin);
+      await chmod(bin, 0o644);
+      const processEnv = { AGENT_KIT_HOOK_BIN: bin };
+      expect(await hooksNeedCliBlock(makeEnvReport(), root, { processEnv })).not.toBeNull();
+    },
+  );
 });
 
 describe("printInstallEpilogue after an npx run", () => {

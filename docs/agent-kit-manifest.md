@@ -25,6 +25,7 @@ The profile and the manifest stay separate on purpose: the profile drives guided
 | `profile` | no | Guided-setup profile id (`default`, `lean`, …). |
 | `packs` | no | Installed pack ids (see [domain packs](domain-packs.md)). Empty if none. |
 | `skills` | no | Installed on-demand skill ids. |
+| `harnesses` | no | Coding agents whose files `update` keeps current, for example `["claude", "qwen"]`. `[]` means the kit core only. See [which coding agents the kit writes for](claude-cli-kit-load.md#which-coding-agents-the-kit-writes-for). |
 | `protected` | no | File patterns (project-relative) that `update` must skip. |
 | `overrides` | no | Your local replacements for kit files (`path`, optional `replaces`, `note`). |
 | `registry` | no | `{ url, ref }` used for the last install/update. |

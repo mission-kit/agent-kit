@@ -1,32 +1,22 @@
+import { isDeepStrictEqual } from "node:util";
 import { defineCommand } from "citty";
-import {
-  type ClaudeCommandAdapterResult,
-  generateClaudeCommandAdapters,
-} from "../generator/claude-command-adapters.js";
 import { CLAUDE_MD_REL, migrateClaudeMdCommitSection } from "../generator/claude-kit-load.js";
-import {
-  CLAUDE_SETTINGS_REL,
-  formatClaudeSettingsDrift,
-  formatMergeAllowFailClosed,
-  formatMergeAllowNoCli,
-  formatPermissionsChanged,
-  type MergeAllowGate,
-  planClaudeSettingsDrift,
-  writeClaudeSessionStartHook,
-} from "../generator/claude-session-start-hook.js";
+import type { MergeAllowGate } from "../generator/claude-session-start-hook.js";
 import {
   describeKitStatusLineResult,
   planKitStatusLineDrift,
   writeKitStatusLine,
 } from "../generator/claude-statusline-setting.js";
+import { type HarnessFlags, harnessFlags } from "../harness/registry.js";
+import { logHarnessNotices, selectHarnesses } from "../harness/selection.js";
 import { feedInstallsRegistry } from "../installs/index.js";
 import { type ApplyStats, buildManifest, saveManifest } from "../lifecycle/apply.js";
 import { checkForUpdates } from "../lifecycle/check-updates.js";
-import { buildMergeAllowGate, formatHooksOffBlock } from "../lifecycle/hook-cli.js";
-import { cliCommand } from "../lifecycle/npx-run.js";
+import { buildMergeAllowGate } from "../lifecycle/hook-cli.js";
+import { NEXT_LAYOUT_MESSAGE, refuseNextLayout, usesNextLayout } from "../lifecycle/next-layout.js";
 import { seedManagedHashLedger } from "../lifecycle/overlay.js";
 import { syncPathCliToRuntime } from "../lifecycle/path-cli.js";
-import { isProtectedPath, resolveProtectedGlobs } from "../lifecycle/protected.js";
+import { resolveProtectedGlobs } from "../lifecycle/protected.js";
 import { formatSkippedSymlinks, logApplyStats } from "../lifecycle/report.js";
 import { REGISTRY_CLI_ARGS, resolveRegistryFromCli } from "../lifecycle/resolve-cli.js";
 import { dropRetiredSkillIds, formatRetiredSkillDrop } from "../lifecycle/retired.js";
@@ -34,10 +24,11 @@ import { detectStaleCli, formatRerunFlags, formatStaleCliRefusal } from "../life
 import { syncFromManifest } from "../lifecycle/sync.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { loadAgentKitManifest } from "../manifest/index.js";
+import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { formatQueueLeaseRefusal, inspectQueueLease } from "../plan-loop/queue-lease.js";
 import { canonicalizePackIds } from "../registry/client.js";
 import { formatPackIdRewrite } from "../registry/pack-aliases.js";
-import { resolveClaudeSurface } from "../scanner/detect-claude.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import { confirmProjectRoot, isNonInteractive, RootRefusedError } from "../utils/terminal.js";
 import { withCliProgress } from "../welcome/visual-kit.js";
@@ -46,6 +37,7 @@ import { NON_INTERACTIVE_ROOT_ARGS } from "./shared-args.js";
 /** Flags a stale-CLI refusal repeats in its re-run line, in this order. */
 const UPDATE_RERUN_FLAGS = [
   "claude",
+  "qwen",
   "claude-statusline",
   "remove-claude-commit-section",
   "yes",
@@ -83,8 +75,7 @@ export const updateCommand = defineCommand({
     },
     "respect-prefs": {
       type: "boolean",
-      description:
-        "Honor updateCheck.enabled and intervalDays from .cursor/context/config.json (hooks)",
+      description: `Honor updateCheck.enabled and intervalDays from ${KIT_PATHS.contract.config} (hooks)`,
       default: false,
     },
     stamp: {
@@ -106,16 +97,19 @@ export const updateCommand = defineCommand({
     },
     force: {
       type: "boolean",
-      description:
-        "Apply even while another live writer holds the queue lease (.cursor/context/run-plan-all.lock); an operator choice, never a default",
+      description: `Apply even while another live writer holds the queue lease (${KIT_PATHS.local.queueLock}); an operator choice, never a default`,
       default: false,
     },
     claude: {
       type: "boolean",
-      description:
-        "Write the Claude Code set without detection: the ledger-aware .claude/settings.json merge and the .claude/commands/* pointer adapters. Default: written when Claude Code is detected (claude on PATH, or your own files in .claude/)",
+      description: `Write the Claude Code set (the ledger-aware .claude/settings.json merge and the .claude/commands/* pointer adapters) and list claude in ${MANIFEST_RELATIVE_PATH}. Default: the harnesses that list names`,
       negativeDescription:
-        "Skip Claude Code detection; only print what .claude/settings.json is missing",
+        "Take claude out of that list; its files stay, and update only prints what .claude/settings.json is missing",
+    },
+    qwen: {
+      type: "boolean",
+      description: `Write the Qwen Code set (the hooks in .qwen/settings.json and the .qwen/commands/* pointers) and list qwen in ${MANIFEST_RELATIVE_PATH}. Default: the harnesses that list names`,
+      negativeDescription: "Take qwen out of that list; its files stay",
     },
     "claude-statusline": {
       type: "boolean",
@@ -161,7 +155,7 @@ export const updateCommand = defineCommand({
           url: args.url,
           ref: args.ref,
           refresh: args.refresh,
-          claude: args.claude,
+          ...harnessFlags(args),
           removeClaudeCommitSection: args["remove-claude-commit-section"],
         },
       });
@@ -196,6 +190,7 @@ export const updateCommand = defineCommand({
       return;
     }
 
+    if (await refuseNextLayout(args.cwd)) return;
     const nonInteractive = args.yes || isNonInteractive();
     let projectRoot: string;
     try {
@@ -222,7 +217,7 @@ export const updateCommand = defineCommand({
       force: args.force,
       allowStaleCli: args["allow-stale-cli"],
       seedOverlay: args["seed-overlay"],
-      claude: args.claude,
+      ...harnessFlags(args),
       claudeStatusline: args["claude-statusline"],
       removeClaudeCommitSection: args["remove-claude-commit-section"],
       rerun: formatRerunFlags(args, UPDATE_RERUN_FLAGS),
@@ -233,7 +228,8 @@ export const updateCommand = defineCommand({
   },
 });
 
-export interface ApplyUpdateOptions {
+/** Harness flags by id: true / false for `--<id>` / `--no-<id>`; unset: the manifest list. */
+export interface ApplyUpdateOptions extends HarnessFlags {
   registry?: string;
   url?: string;
   ref?: string;
@@ -242,8 +238,6 @@ export interface ApplyUpdateOptions {
   force?: boolean;
   allowStaleCli?: boolean;
   seedOverlay?: boolean;
-  /** true / false: --claude / --no-claude; unset: write the Claude Code set when it is detected. */
-  claude?: boolean;
   /** `--claude-statusline`: write or refresh the kit statusLine (never implied by `claude`). */
   claudeStatusline?: boolean;
   /** User settings path for the statusLine skip check (tests; default `~/.claude/settings.json`). */
@@ -252,6 +246,11 @@ export interface ApplyUpdateOptions {
   removeClaudeCommitSection?: boolean;
   /** Flags repeated in a stale-CLI refusal's re-run line. */
   rerun?: string;
+  /**
+   * Do not rewrite a manifest only to add `harnesses` to it (`update --all`: an otherwise
+   * current repository gets no branch for the field). A harness flag records it anyway.
+   */
+  skipFieldOnlyManifest?: boolean;
   /** Sync the PATH CLI to this runtime after the apply (single-repo update only). */
   syncPathCli?: boolean;
   /**
@@ -267,11 +266,11 @@ export type ApplyUpdateResult =
       fromVersion: string;
       toVersion: string;
       stats: ApplyStats;
-      /** Claude Code files this run created or changed (not part of `stats`). */
+      /** Files of the selected harnesses, and `CLAUDE.md`, this run changed (not part of `stats`). */
       claudeWritten: string[];
     }
   | { status: "no-manifest" }
-  /** Lease held or stale CLI: nothing was written. */
+  /** Mission Kit 7 layout, lease held or stale CLI: nothing was written. */
   | { status: "refused"; reason: string }
   /** Partial apply (symlink outside the project): the manifest was not stamped. */
   | { status: "failed"; reason: string };
@@ -286,9 +285,13 @@ export async function applyUpdateAtRoot(
   projectRoot: string,
   options: ApplyUpdateOptions = {},
 ): Promise<ApplyUpdateResult> {
+  if (await usesNextLayout(projectRoot)) {
+    logger.error(NEXT_LAYOUT_MESSAGE);
+    return { status: "refused", reason: NEXT_LAYOUT_MESSAGE };
+  }
   const existing = await loadAgentKitManifest(projectRoot, { onWarning: logger.warn });
   if (!existing) {
-    logger.warn("No .cursor/agent-kit.json — run agent-kit install first.");
+    logger.warn(`No ${MANIFEST_RELATIVE_PATH} — run agent-kit install first.`);
     return { status: "no-manifest" };
   }
 
@@ -376,73 +379,35 @@ export async function applyUpdateAtRoot(
       logger.error(reason);
       return { status: "failed", reason };
     }
-    const surface = await resolveClaudeSurface(projectRoot, options.claude, {
-      protectedGlobs: resolveProtectedGlobs(next),
+    const protectedGlobs = resolveProtectedGlobs(next);
+    const flags = harnessFlags({ ...options });
+    const selection = await selectHarnesses(projectRoot, {
+      command: "update",
+      flags,
+      recorded: existing.harnesses,
+      detect: { protectedGlobs },
     });
-    if (surface.notice) {
-      if (surface.blocked) logger.warn(surface.notice);
-      else logger.info(surface.notice);
-    }
+    logHarnessNotices(selection.notices);
     const claudeWritten: string[] = [];
     // Printed after everything else, so the run does not end on lines that read as a working guard.
-    let hooksOffBlock: string[] = [];
-    if (surface.enabled) {
-      // Scoped to the Claude Code set: settings.json, its ledger and the adapters.
-      // manifest.protected is never edited.
-      const claude = await writeClaudeSessionStartHook(projectRoot, {
-        authorized: true,
+    const closing: string[] = [];
+    // manifest.protected is never edited here.
+    for (const { harness, selected, reportDrift } of selection.decisions) {
+      if (!selected && !reportDrift) continue;
+      const refreshed = await harness.refresh({
+        rootDir: projectRoot,
+        protectedGlobs,
         mergeAllowGate:
           options.mergeAllowGate ?? buildMergeAllowGate(projectRoot, { nonInteractive: true }),
+        selected,
       });
-      if (claude.status === "skipped-symlink") {
+      if (refreshed.failure) {
         logApplyStats(stats);
-        const reason = `Claude settings not written: ${CLAUDE_SETTINGS_REL}, .claude/ or the ledger resolves outside the project (symlink). Nothing was changed there.`;
-        logger.error(reason);
-        return { status: "failed", reason };
+        logger.error(refreshed.failure);
+        return { status: "failed", reason: refreshed.failure };
       }
-      if (claude.status === "unavailable") {
-        logger.warn(claude.instructions ?? `${CLAUDE_SETTINGS_REL} could not be merged.`);
-      } else {
-        console.log(`Claude settings ${claude.status}: ${claude.relativePath}`);
-        if (claude.status !== "unchanged") claudeWritten.push(claude.relativePath);
-        if (claude.ledgerPath) claudeWritten.push(claude.ledgerPath);
-        const changed = formatPermissionsChanged(claude.permissionChanges ?? [], {
-          mergeAllowWithoutGuard: claude.mergeAllowWithoutGuard ?? [],
-          mergeAllowDropped: claude.mergeAllowDropped,
-          hookCliMissing: claude.hookCliMissing,
-        });
-        for (const line of changed) console.log(line);
-        for (const line of formatMergeAllowFailClosed(claude)) logger.warn(line);
-        for (const line of formatMergeAllowNoCli(claude, cliCommand("update --claude"))) {
-          logger.warn(line);
-        }
-        if (claude.hookCliMissing) {
-          hooksOffBlock = formatHooksOffBlock(claude.mergeAllowWithoutCli ?? []);
-        }
-      }
-      // Adopt the command adapters without reapplying L0: writes only
-      // .claude/commands/* (plus the shared managed-hash ledger), overlay-safe.
-      const adapters = await generateClaudeCommandAdapters(projectRoot);
-      const skipped = adapters.filter((a) => a.status === "skipped-symlink");
-      if (skipped.length > 0) {
-        logApplyStats(stats);
-        const reason = `Claude command adapters not written for: ${skipped.map((a) => a.relativePath).join(", ")} (symlink outside the project). Nothing was changed there.`;
-        logger.error(reason);
-        return { status: "failed", reason };
-      }
-      if (adapters.length > 0) console.log(formatClaudeAdapterSummary(adapters));
-      for (const adapter of adapters) {
-        if (adapter.status === "applied" || adapter.status === "refreshed") {
-          claudeWritten.push(adapter.relativePath);
-        }
-      }
-    } else {
-      // Report-only: never writes settings.json or the ledger (not detected, or --no-claude).
-      const drift = await planClaudeSettingsDrift(projectRoot);
-      if (drift) {
-        const protectedPath = isProtectedPath(CLAUDE_SETTINGS_REL, resolveProtectedGlobs(next));
-        for (const line of formatClaudeSettingsDrift(drift, { protectedPath })) console.log(line);
-      }
+      claudeWritten.push(...refreshed.written);
+      closing.push(...(refreshed.closing ?? []));
     }
     if (options.claudeStatusline) {
       const line = await writeKitStatusLine(projectRoot, {
@@ -474,6 +439,12 @@ export async function applyUpdateAtRoot(
         claudeWritten.push(...commitSection.written);
       }
     }
+    const onlyTheField =
+      existing.harnesses === undefined &&
+      Object.keys(flags).length === 0 &&
+      stats.written.length + stats.removed.length + claudeWritten.length === 0 &&
+      isDeepStrictEqual(existing, next);
+    if (!(options.skipFieldOnlyManifest && onlyTheField)) next.harnesses = selection.record;
     await saveManifest(projectRoot, next);
     for (const rewrite of packIds.rewrites) logger.info(formatPackIdRewrite(rewrite));
     for (const id of retiredSkills.dropped) logger.info(formatRetiredSkillDrop(id));
@@ -490,7 +461,7 @@ export async function applyUpdateAtRoot(
       const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION });
       for (const line of sync.lines) console.log(line);
     }
-    for (const line of hooksOffBlock) console.warn(line);
+    for (const line of closing) console.warn(line);
     return {
       status: "applied",
       fromVersion: existing.version,
@@ -501,17 +472,4 @@ export async function applyUpdateAtRoot(
   } finally {
     await registry.unlock?.();
   }
-}
-
-function formatClaudeAdapterSummary(results: ClaudeCommandAdapterResult[]): string {
-  const count = (status: ClaudeCommandAdapterResult["status"]) =>
-    results.filter((r) => r.status === status).length;
-  const parts = [
-    `${count("applied")} written`,
-    `${count("refreshed")} refreshed`,
-    `${count("unchanged")} unchanged`,
-  ];
-  const customized = count("preserved-customized");
-  if (customized > 0) parts.push(`${customized} preserved (customized)`);
-  return `Claude command adapters: ${parts.join(", ")} (.claude/commands/)`;
 }

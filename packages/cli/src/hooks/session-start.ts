@@ -16,6 +16,7 @@ import {
   resolveInventoryRoot,
   stampCursorUpdateCheck,
 } from "../lifecycle/cursor-update-awareness.js";
+import { NEXT_LAYOUT_MESSAGE, usesNextLayout } from "../lifecycle/next-layout.js";
 import {
   shouldEmitPublicInboundNudge,
   stampPublicInboundCheck,
@@ -25,6 +26,7 @@ import {
   UPDATE_NOTICE_SESSION_FETCH_TIMEOUT_MS,
   type UpdateNoticeOptions,
 } from "../lifecycle/update-notice.js";
+import { KIT_VERSION } from "../lifecycle/version.js";
 import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import {
   formatPlanIndexSection,
@@ -39,7 +41,8 @@ import {
 } from "../plan-loop/live-roster.js";
 import { READINESS_SNAPSHOT_RELATIVE_PATH } from "../scanner/snapshot.js";
 import { fileExists } from "../utils/fs.js";
-import { HANDOFF_REL } from "../utils/kit-paths.js";
+import { HANDOFF_REL, KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
+import { qwenCommandName } from "../utils/qwen-commands.js";
 import type { SessionStartHookFormat } from "./format-session-start.js";
 import {
   capHandoffExcerpt,
@@ -54,6 +57,7 @@ import {
   HARD_RULES,
   PI_HOST_HITL,
   PUBLIC_INBOUND_NUDGE,
+  QWEN_HOST_HITL,
   UPDATE_CHECK_NUDGE,
 } from "./hard-rules.js";
 
@@ -154,8 +158,8 @@ function extractUnprocessedDogfoodLine(line: string): string | null {
 async function l0Present(root: string): Promise<boolean> {
   return (
     (await fileExists(path.join(root, MANIFEST_RELATIVE_PATH))) ||
-    (await fileExists(path.join(root, ".cursor", "commands", "agent-kit-onboard.md"))) ||
-    (await fileExists(path.join(root, ".cursor", "commands", "start-project.md")))
+    (await fileExists(path.join(root, KIT_PATHS.kit.commands, "agent-kit-onboard.md"))) ||
+    (await fileExists(path.join(root, KIT_PATHS.kit.commands, "start-project.md")))
   );
 }
 
@@ -231,7 +235,7 @@ async function readinessSection(root: string): Promise<string | null> {
 async function dogfoodInboxSection(root: string): Promise<string | null> {
   const candidateReadmes = [
     path.join(root, "dogfood", "README.md"),
-    path.join(root, ".cursor", "dogfood", "README.md"),
+    path.join(root, KIT_PATHS.local.dogfood, "README.md"),
   ];
   for (const readme of candidateReadmes) {
     if (!(await fileExists(readme))) continue;
@@ -963,6 +967,18 @@ export async function factoryCliDistSection(
   }
 }
 
+/** HITL section of the hosts that get the compact context; null for the full one. */
+function compactHostHitl(host: SessionStartHookFormat | undefined): string | null {
+  if (host === "pi") return PI_HOST_HITL;
+  if (host === "qwen") return QWEN_HOST_HITL;
+  return null;
+}
+
+/** Replaces every repository section when the kit is on the Mission Kit 7 layout. */
+function nextLayoutSection(): string {
+  return `## Kit state not loaded\n\n${NEXT_LAYOUT_MESSAGE}\n\nThe hooks run CLI v${KIT_VERSION}, which reads only \`${KIT_DIR}/\`: HANDOFF, plans and readiness of this repository are not in this context, and the \`${KIT_DIR}/\` paths in the rules above do not apply here.`;
+}
+
 export async function buildSessionStartAdditionalContext(
   rootDir: string,
   _payload: SessionStartPayload = {},
@@ -972,7 +988,7 @@ export async function buildSessionStartAdditionalContext(
     liveRoster?: (root: string) => Promise<LiveRoster>;
     /** Seams for the machine update notice (tests: env, fetch, files, now). */
     updateNotice?: UpdateNoticeOptions;
-    /** Consumer host; `pi` adds the numbered-list HITL section after the hard rules. */
+    /** Consumer host; `pi` and `qwen` add their HITL section after the hard rules. */
     host?: SessionStartHookFormat;
     /** Running CLI script (default `process.argv[1]`); null skips the factory dist check. */
     cliScript?: string | null;
@@ -981,6 +997,12 @@ export async function buildSessionStartAdditionalContext(
   } = {},
 ): Promise<{ additional_context: string }> {
   const root = path.resolve(rootDir);
+  const hostHitl = compactHostHitl(deps.host);
+  if (await usesNextLayout(root)) {
+    // Nothing is read or written: the sections below refresh files in the 6.x kit folder.
+    const parts = [HARD_RULES, ...(hostHitl ? [hostHitl] : []), nextLayoutSection()];
+    return { additional_context: parts.join("\n\n") };
+  }
   // Started first so the roster's ps / git shell-outs overlap the other sections.
   const liveAgentsPending = liveAgentsSection(root, { collect: deps.liveRoster });
   const factoryDistPending = factoryCliDistSection(
@@ -990,14 +1012,15 @@ export async function buildSessionStartAdditionalContext(
   const handoffPath = path.join(root, HANDOFF_REL);
   const handoffFull = await readFull(handoffPath);
   // pi re-sends this context with every turn's system prompt: smaller excerpt, plan
-  // lists left to the Pending plans index, and a compact index.
-  const pi = deps.host === "pi";
-  const excerptMaxBytes = pi ? PI_HANDOFF_EXCERPT_MAX_BYTES : HANDOFF_EXCERPT_MAX_BYTES;
-  const handoff = pi
+  // lists left to the Pending plans index, and a compact index. Qwen Code gets the same
+  // cut: it often runs a local model with a small context window.
+  const compact = hostHitl !== null;
+  const excerptMaxBytes = compact ? PI_HANDOFF_EXCERPT_MAX_BYTES : HANDOFF_EXCERPT_MAX_BYTES;
+  const handoff = compact
     ? capHandoffExcerpt(collapseIndexedPlanLists(handoffFull), { maxBytes: excerptMaxBytes })
     : capHandoffExcerpt(handoffFull);
   const parts: string[] = [HARD_RULES];
-  if (pi) parts.push(PI_HOST_HITL);
+  if (hostHitl) parts.push(hostHitl);
 
   if (await l0Present(root)) {
     const readiness = await readinessSection(root);
@@ -1037,7 +1060,11 @@ export async function buildSessionStartAdditionalContext(
   // One update line: the machine notice wins over the legacy per-repo nudge
   // (explicit `updateCheck.enabled: true` only) when both have something to say.
   if (updateNotice) parts.push(updateNotice);
-  else if (updateNudge) parts.push(updateNudge);
+  else if (updateNudge) {
+    // The nudge comes from the kit's shared text; Qwen Code has its own `/update`.
+    const qwenUpdate = `\`/${qwenCommandName("update")}\``;
+    parts.push(deps.host === "qwen" ? updateNudge.replace("`/update`", qwenUpdate) : updateNudge);
+  }
   if (cursorNudge) parts.push(cursorNudge);
   if (inboundNudge) parts.push(inboundNudge);
 
@@ -1060,7 +1087,7 @@ export async function buildSessionStartAdditionalContext(
     const truncated = handoff.truncatedLines + handoff.machineTruncated;
     const capped = truncated > 0 || handoff.droppedLines > 0;
     const note = capped
-      ? `\n\n_Excerpt capped at ${Math.round(excerptMaxBytes / 1024)} KB (${truncated} lines truncated, ${handoff.droppedLines} dropped); read \`.cursor/HANDOFF.md\` for the full entries._`
+      ? `\n\n_Excerpt capped at ${Math.round(excerptMaxBytes / 1024)} KB (${truncated} lines truncated, ${handoff.droppedLines} dropped); read \`${KIT_PATHS.contract.handoff}\` for the full entries._`
       : "";
     parts.push(`## Current HANDOFF.md (excerpt)\n\n${handoff.text}${note}`);
   } else {
@@ -1071,7 +1098,7 @@ export async function buildSessionStartAdditionalContext(
 
   const pendingPlans = await pendingPlansSection(
     root,
-    pi ? { maxListed: PI_PLAN_INDEX_MAX_LISTED } : {},
+    compact ? { maxListed: PI_PLAN_INDEX_MAX_LISTED } : {},
   );
   if (pendingPlans) parts.push(pendingPlans);
 
@@ -1114,7 +1141,7 @@ async function stampSectionAttempts(
   }
 }
 
-/** Open non-active plans the pi host lists by name before the "…and N more" line. */
+/** Open non-active plans the pi and qwen hosts list by name before the "…and N more" line. */
 export const PI_PLAN_INDEX_MAX_LISTED = 12;
 
 async function pendingPlansSection(

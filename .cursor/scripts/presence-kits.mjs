@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { KIT_PATHS } from "../../dashboard/lib/kit-paths.mjs";
 
 export const SOURCE_PATH = "docs/community/presence-source.json";
 export const PRESENCE_DOC = "docs/comms-presence.md";
@@ -191,7 +192,7 @@ export function renderKit(kit, checked) {
 }
 
 export function kitsDir(repoRoot) {
-  return join(repoRoot, ".cursor", "comms-drafts", "presence");
+  return join(repoRoot, KIT_PATHS.local.commsDrafts, "presence");
 }
 
 export function writeKits(repoRoot, kits, checked) {

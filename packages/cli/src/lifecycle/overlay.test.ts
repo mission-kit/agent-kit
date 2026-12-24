@@ -63,6 +63,7 @@ describe("consumer overlay path detection", () => {
     expect(isConsumerOverlayPath(".cursor/skills/core/clean-code/SKILL.md")).toBe(true);
     expect(isConsumerOverlayPath(".cursor/commands/start-project.md")).toBe(true);
     expect(isConsumerOverlayPath(".claude/commands/start-project.md")).toBe(true);
+    expect(isConsumerOverlayPath(".qwen/commands/start-project.md")).toBe(true);
     expect(isConsumerOverlayPath(".cursor/hooks/pre-commit/check-secrets.sh")).toBe(true);
     expect(isConsumerOverlayPath(".cursor/hooks/agent/session-start.sh")).toBe(true);
     expect(isConsumerOverlayPath(".cursor/scripts/plan-external-review.sh")).toBe(true);

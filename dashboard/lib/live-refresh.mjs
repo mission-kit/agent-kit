@@ -2,6 +2,7 @@
 // Pure helpers for Mission Control live refresh (watch coverage, debounce, silence).
 
 import { join, resolve } from "node:path";
+import { KIT_DIR, KIT_PATHS } from "./kit-paths.mjs";
 
 /** Coalesce bursty fs.watch events into one trailing snapshot. */
 export const WATCH_DEBOUNCE_MS = 400;
@@ -26,23 +27,23 @@ export const SSE_SILENCE_MS = 20000;
  * separately via resolveAgentTranscriptsWatchPath (not this allowlist).
  */
 export const SNAPSHOT_REPO_SOURCE_RELS = Object.freeze([
-  ".cursor/plans",
-  ".cursor/HANDOFF.md",
-  ".cursor/agents",
-  ".cursor/commands",
-  ".cursor/rules",
-  ".cursor/memory",
-  ".cursor/context/config.json",
-  ".cursor/context/current",
-  ".cursor/context/readiness.json",
-  ".cursor/context/install-health.json",
-  ".cursor/context/field-report-dismissals.json",
-  ".cursor/context/field-report-plan-verdicts.json",
-  ".cursor/context/mission-timing.json",
-  ".cursor/context/flight-log.json",
-  ".cursor/context/test-results.json",
-  ".cursor/context/field-report-cadence.json",
-  ".cursor/skills",
+  KIT_PATHS.contract.plans,
+  KIT_PATHS.contract.handoff,
+  KIT_PATHS.kit.agents,
+  KIT_PATHS.kit.commands,
+  KIT_PATHS.kit.rules,
+  KIT_PATHS.contract.memory,
+  KIT_PATHS.contract.config,
+  KIT_PATHS.local.current,
+  KIT_PATHS.local.readiness,
+  KIT_PATHS.local.installHealth,
+  KIT_PATHS.local.fieldReportDismissals,
+  KIT_PATHS.local.fieldReportPlanVerdicts,
+  KIT_PATHS.local.missionTiming,
+  KIT_PATHS.local.flightLog,
+  KIT_PATHS.local.testResults,
+  KIT_PATHS.local.fieldReportCadence,
+  KIT_PATHS.kit.skills,
   "package.json",
 ]);
 
@@ -68,7 +69,7 @@ export function resolveAgentTranscriptsWatchPath(root, home = process.env.HOME |
 }
 
 /**
- * Resolve fs.watch roots. Watching `.cursor` covers create-after-start for HANDOFF
+ * Resolve fs.watch roots. Watching the kit folder covers create-after-start for HANDOFF
  * and nested sources (readiness, agents, skills) that a narrow allowlist missed.
  *
  * @param {string} root - repository root
@@ -77,7 +78,7 @@ export function resolveAgentTranscriptsWatchPath(root, home = process.env.HOME |
  */
 export function resolveWatchPaths(root, dashboardDir) {
   return [
-    join(root, ".cursor"),
+    join(root, KIT_DIR),
     join(root, "package.json"),
     join(dashboardDir, "dashboard-data.mjs"),
   ];

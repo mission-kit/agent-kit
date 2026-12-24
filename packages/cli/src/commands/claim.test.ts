@@ -44,6 +44,16 @@ describe("resolveClaimOwner", () => {
     ).toMatchObject({ sessionId: "cc-1" });
   });
 
+  it("reads the new names first", () => {
+    const env = {
+      MISSIONKIT_CLAIM_PID: "44",
+      AGENT_KIT_CLAIM_PID: "55",
+      MISSIONKIT_QUEUE_LEASE_SESSION: "lease-new",
+      AGENT_KIT_QUEUE_LEASE_SESSION: "lease-old",
+    };
+    expect(resolveClaimOwner({ env })).toMatchObject({ pid: 44, sessionId: "lease-new" });
+  });
+
   it("refuses to guess an owner pid and rejects invalid ones", () => {
     expect(() => resolveClaimOwner({ env: {} })).toThrow(/No owner pid/);
     expect(() => resolveClaimOwner({ pid: "abc", env: {} })).toThrow(/not a valid pid/);

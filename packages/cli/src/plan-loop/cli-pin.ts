@@ -1,15 +1,17 @@
 /**
  * CLI pin for a dispatched agent session (ADR
  * 2026-12-19_headless-worker-backend-inheritance.md point 2): while the
- * session runs, `agent-kit` on the agent's PATH is this engine (same node,
- * same entry script), not a version-manager shim that may be older and lack
- * a backend the driver uses. A one-line shim goes in a private temporary
- * directory that is put first on PATH; `AGENT_KIT_BIN` names it.
+ * session runs, `missionkit` and `agent-kit` on the agent's PATH are this engine
+ * (same node, same entry script), not a version-manager shim that may be older
+ * and lack a backend the driver uses. A small shim per name goes in a private
+ * temporary directory that is put first on PATH; `AGENT_KIT_BIN` names one.
  */
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { KIT_BIN_NAMES } from "../lifecycle/kit-bin.js";
+import { writeKitEnv } from "../utils/kit-env.js";
 
 export const AGENT_KIT_BIN_ENV = "AGENT_KIT_BIN";
 const SHIM_DIR_PREFIX = "agent-kit-bin-";
@@ -57,9 +59,12 @@ function shQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-/** POSIX sh shim that runs the engine with the driver's node. */
+/**
+ * POSIX sh shim that runs the engine with the driver's node. The comment names the package,
+ * so the hook resolver accepts it under the `missionkit` name too (lifecycle/kit-bin.ts).
+ */
 export function shimScript(execPath: string, entry: string): string {
-  return `#!/bin/sh\nexec ${shQuote(execPath)} ${shQuote(entry)} "$@"\n`;
+  return `#!/bin/sh\n# @dadado/agent-kit-cli\nexec ${shQuote(execPath)} ${shQuote(entry)} "$@"\n`;
 }
 
 const NO_PIN: CliPin = { bin: null, note: null, release: () => {} };
@@ -70,7 +75,7 @@ export function pinAgentKitCli(opts: CliPinOptions = {}): CliPin {
   if (platform === "win32") {
     return {
       ...NO_PIN,
-      note: "CLI pin: skipped on Windows; agent-kit inside this session is the one on PATH.",
+      note: "CLI pin: skipped on Windows; missionkit and agent-kit inside this session are the ones on PATH.",
     };
   }
   const entry = opts.entry === undefined ? engineEntry() : opts.entry;
@@ -80,18 +85,19 @@ export function pinAgentKitCli(opts: CliPinOptions = {}): CliPin {
   try {
     // mkdtemp creates the directory with mode 0700.
     dir = mkdtempSync(path.join(opts.tmpRoot ?? os.tmpdir(), SHIM_DIR_PREFIX));
-    const bin = path.join(dir, "agent-kit");
-    writeFileSync(bin, shimScript(execPath, entry), { mode: 0o755 });
-    chmodSync(bin, 0o755);
+    for (const name of KIT_BIN_NAMES) {
+      const shim = path.join(dir, name);
+      writeFileSync(shim, shimScript(execPath, entry), { mode: 0o755 });
+      chmodSync(shim, 0o755);
+    }
   } catch {
     // Fail-open: an unwritable tmp keeps today's PATH rather than failing the run.
     return NO_PIN;
   }
   const bin = path.join(dir, "agent-kit");
   const previousPath = env.PATH;
-  const previousBin = env[AGENT_KIT_BIN_ENV];
   env.PATH = previousPath ? `${dir}${path.delimiter}${previousPath}` : dir;
-  env[AGENT_KIT_BIN_ENV] = bin;
+  const restoreBin = writeKitEnv({ BIN: bin }, env);
   let released = false;
   const cleanup = () => {
     try {
@@ -111,8 +117,7 @@ export function pinAgentKitCli(opts: CliPinOptions = {}): CliPin {
       process.off("exit", cleanup);
       if (previousPath === undefined) delete env.PATH;
       else env.PATH = previousPath;
-      if (previousBin === undefined) delete env[AGENT_KIT_BIN_ENV];
-      else env[AGENT_KIT_BIN_ENV] = previousBin;
+      restoreBin();
       cleanup();
     },
   };

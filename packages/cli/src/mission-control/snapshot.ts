@@ -14,13 +14,14 @@ import {
   findDashboardStart,
   resolveDashboardSnapshotRoot,
 } from "../commands/dashboard.js";
+import { readKitEnv } from "../utils/kit-env.js";
 
 export { PERIODIC_REFRESH_MS, resolveDashboardSnapshotRoot };
 
 export const DEFAULT_DATA_TIMEOUT_MS = 60_000;
 
 export function dataScriptTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  const raw = env.AGENT_KIT_DASHBOARD_DATA_TIMEOUT_MS;
+  const raw = readKitEnv("DASHBOARD_DATA_TIMEOUT_MS", env);
   const n = raw != null && raw !== "" ? Number(raw) : DEFAULT_DATA_TIMEOUT_MS;
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_DATA_TIMEOUT_MS;
 }

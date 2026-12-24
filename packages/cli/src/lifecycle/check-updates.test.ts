@@ -337,6 +337,7 @@ describe("checkRunningCliVsNpmLatest", () => {
     for (const env of [
       { CI: "true" },
       { AGENT_KIT_NO_UPDATE_CHECK: "1" },
+      { MISSIONKIT_NO_UPDATE_CHECK: "1" },
       { NO_UPDATE_NOTIFIER: "1" },
     ]) {
       const off = await checkRunningCliVsNpmLatest(cwd, { respectPrefs: true, env, fetchLatest });

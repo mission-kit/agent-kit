@@ -25,6 +25,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { KIT_PATHS } from "../../dashboard/lib/kit-paths.mjs";
 
 export const CHANGELOG_PATH = "CHANGELOG.md";
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
@@ -484,7 +485,8 @@ function slug(text) {
 }
 
 export function ledgerPath(repoRoot, product, version) {
-  return join(repoRoot, ".cursor", "comms-drafts", "mirror", `${slug(product)}-v${version}.json`);
+  const name = `${slug(product)}-v${version}.json`;
+  return join(repoRoot, KIT_PATHS.local.commsDrafts, "mirror", name);
 }
 
 export function readLedger(repoRoot, product, version) {
@@ -728,7 +730,7 @@ const HELP = `release-mirror: compose links for the posts of an already-public r
                         its page takes no text, then open its compose page; one network per run.
                         CI, a headless run or the run-plan-all ship lane open nothing.
 
-It prints links and keeps a ledger under .cursor/comms-drafts/mirror/. It never posts.
+It prints links and keeps a ledger under ${KIT_PATHS.local.commsDrafts}/mirror/. It never posts.
 `;
 
 export async function main(argv, repoRoot, cwd = process.cwd(), deps = {}) {

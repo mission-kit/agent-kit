@@ -52,14 +52,14 @@ export const hookCommand = defineCommand({
   meta: {
     name: "hook",
     description:
-      "Cursor, Claude Code and pi hook adapters (session-start, pre-compact). CLI is SoT.",
+      "Cursor, Claude Code, pi and Qwen Code hook adapters (session-start, pre-compact). CLI is SoT.",
   },
   subCommands: {
     "session-start": defineCommand({
       meta: {
         name: "session-start",
         description:
-          "Emit sessionStart context (stdin: host payload). --format cursor (default, JSON additional_context) | claude (plain stdout) | pi (plain stdout, numbered-list HITL)",
+          "Emit sessionStart context (stdin: host payload). --format cursor (default, JSON additional_context) | claude (plain stdout) | pi (plain stdout, numbered-list HITL) | qwen (plain stdout, Qwen Code HITL)",
       },
       args: {
         cwd: {
@@ -69,7 +69,7 @@ export const hookCommand = defineCommand({
         format: {
           type: "string",
           default: "cursor",
-          description: "cursor (default) | claude | pi",
+          description: "cursor (default) | claude | pi | qwen",
         },
       },
       async run({ args }) {

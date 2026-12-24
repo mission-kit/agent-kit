@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import { detectAgentSession, operatorOnlyRefusal } from "../utils/agent-session.js";
-import { updateCommand } from "./update.js";
+import { findOnPath } from "../utils/find-on-path.js";
+import { applyUpdateAtRoot, updateCommand } from "./update.js";
 import {
   forgeCreateArgv,
   type GitRunner,
@@ -169,6 +170,13 @@ describe("operator-only refusal", () => {
     expect(detectAgentSession({ AGENT_KIT_QUEUE_LEASE_SESSION: "abc" })?.label).toBe(
       "Agent Kit plan loop",
     );
+    // Either name refuses; an empty new name does not hide the old one.
+    for (const name of ["HEADLESS", "QUEUE_LEASE_SESSION"]) {
+      expect(detectAgentSession({ [`MISSIONKIT_${name}`]: "1" })).not.toBeNull();
+      expect(
+        detectAgentSession({ [`MISSIONKIT_${name}`]: "", [`AGENT_KIT_${name}`]: "1" })?.key,
+      ).toBe(`AGENT_KIT_${name}`);
+    }
     expect(detectAgentSession({ CLAUDECODE: "0", CURSOR_AGENT: "" })).toBeNull();
   });
 
@@ -349,6 +357,95 @@ describe("update --all over three fixture repos", () => {
     expect(again.confirm).not.toHaveBeenCalled();
     expect(again.forge).not.toHaveBeenCalled();
   }, 60_000);
+
+  it("skips a repo on the Mission Kit 7 layout, reports it and updates the others", async () => {
+    const fleet = await makeFleet();
+    // Once with the 6.x manifest left beside the new one, once without it.
+    const { current, dirty } = fleet.repos;
+    git(dirty, "checkout", "--quiet", "HEAD", "--", KIT_FILE);
+    await rm(path.join(dirty, ".cursor", "agent-kit.json"));
+    for (const repo of [current, dirty]) {
+      await mkdir(path.join(repo, ".missionkit"));
+      await writeFile(path.join(repo, ".missionkit", "manifest.json"), "{}\n", "utf8");
+    }
+    const state = (repo: string) => [git(repo, "status", "--porcelain"), git(repo, "branch", "-a")];
+    const before = [state(current), state(dirty)];
+    const lines: string[] = [];
+
+    const result = await runUpdateAll(fleetOptions(fleet, { out: (line) => lines.push(line) }));
+
+    const byPath = new Map(result.results.map((r) => [r.row.path, r]));
+    for (const repo of [current, dirty]) {
+      expect(byPath.get(repo)?.row.skip).toBe(
+        "Mission Kit 7 layout (run npx missionkit@7 update in it)",
+      );
+    }
+    expect(lines.join("\n")).toContain("Mission Kit 7 layout");
+    expect([state(current), state(dirty)]).toEqual(before);
+    expect(byPath.get(fleet.repos.behind)?.row.skip).toBeFalsy();
+    expect(git(fleet.repos.behind, "branch", "-a")).toContain(
+      `remotes/origin/chore/kit-${KIT_VERSION}`,
+    );
+  }, 60_000);
+
+  it.skipIf(process.platform === "win32")(
+    "reports a repo as current when the harness list is all that is missing",
+    async () => {
+      const fleet = await makeFleet();
+      const { behind } = fleet.repos;
+      // git only: a coding agent on the PATH of this machine must not be detected.
+      const bin = await makeTempDir("ak-update-all-bin-");
+      const gitBin = await findOnPath("git");
+      if (!gitBin) throw new Error("git is not on PATH");
+      await symlink(gitBin, path.join(bin, "git"));
+      // Another clone already merged the update, written by a CLI without the list.
+      const other = path.join(fleet.base, "other");
+      git(
+        fleet.base,
+        "clone",
+        "--quiet",
+        "-b",
+        "staging",
+        path.join(fleet.bare, "acme", "behind.git"),
+        other,
+      );
+      git(other, "config", "user.email", "t@example.com");
+      git(other, "config", "user.name", "t");
+      await applyUpdateAtRoot(other, { registry: fleet.kit, claude: false });
+      const file = path.join(other, ".cursor", "agent-kit.json");
+      const { harnesses, ...old } = JSON.parse(await readFile(file, "utf8"));
+      expect(harnesses).toEqual([]);
+      await writeFile(file, `${JSON.stringify(old, null, 2)}\n`, "utf8");
+      git(other, "add", "-A");
+      git(other, "commit", "--quiet", "-m", "update kit");
+      git(other, "push", "--quiet", "origin", "staging");
+
+      mockSyncFromManifest.mockResolvedValueOnce({
+        written: [],
+        removed: [],
+        collisions: [],
+        skippedProtected: [],
+        missing: [],
+        unchanged: [],
+        preservedCustomized: [],
+        skippedSymlink: [],
+      });
+      vi.stubEnv("PATH", bin);
+      try {
+        const result = await runUpdateAll(
+          fleetOptions(fleet, { applyOptions: { registry: fleet.kit } }),
+        );
+        expect(result.results.find((r) => r.row.path === behind)?.outcome).toMatchObject({
+          status: "current",
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(git(behind, "status", "--porcelain")).toBe("");
+      expect(git(behind, "branch", "--list", "chore/*")).toBe("");
+    },
+    60_000,
+  );
 
   it("commits the Claude Code files of a repo where it is detected", async () => {
     const fleet = await makeFleet();

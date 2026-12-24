@@ -48,6 +48,7 @@ describe("formatRerunFlags", () => {
       "--no-claude",
     );
     expect(formatRerunFlags({ claude: undefined }, ["claude"])).toBe("");
+    expect(formatRerunFlags({ qwen: false }, ["claude", "qwen"])).toBe("--no-qwen");
   });
 
   it("keeps passed flags in order and drops defaults", () => {

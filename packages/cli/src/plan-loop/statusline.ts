@@ -8,8 +8,8 @@
  * headless run lives in its process memory, so the state words reuse its
  * vocabulary (`LiveRunPhase`) and are derived from these files instead.
  */
-import { extractHandoffNamedPlans, parsePlanFrontmatter } from "../plan-index/plan-index.js";
-import { readRunQueueState } from "./plan-state.js";
+import { parsePlanFrontmatter } from "../plan-index/plan-index.js";
+import { readRunQueueState, resolvePlanName } from "./plan-state.js";
 import type { QueueLeaseVerdict } from "./queue-lease.js";
 
 export type StatuslineState = "running" | "gate" | "held" | "blocked" | "done" | "stopped";
@@ -65,8 +65,9 @@ function sessionPlanFile(sessionName: string | null | undefined): string | null 
 
 /**
  * Which plan and which state. Plan: a session named after a readable plan
- * (an out-of-queue `/run-plan` launched by `agent-kit launch`), then the
- * queue cursor of an unfinished queue, then the HANDOFF Plan field. State
+ * (an out-of-queue `/run-plan` launched by `agent-kit launch`), then the plan
+ * a headless run would work ({@link resolvePlanName}: the cursor of an
+ * unfinished, not stopped queue, then the HANDOFF Plan field). State
  * order: a pending gate ticket wins; an orphaned lease agent is blocked
  * (only for the queue's own plan); an unfinished queue reads its `Queue status` word
  * (a `running` queue whose lease is stale has no live runner: stopped); with
@@ -78,13 +79,9 @@ export function deriveStatuslineView(input: StatuslineInput): StatuslineView | n
   const inQueue = queue.queue.length > 0 && !queue.finished && queue.current !== null;
   const sessionFile = sessionPlanFile(input.sessionName);
   const sessionText = sessionFile ? input.readPlan(sessionFile) : null;
-  const queueFile = inQueue ? queue.current : null;
-  const file =
-    (sessionText !== null ? sessionFile : null) ??
-    queueFile ??
-    extractHandoffNamedPlans(input.handoff).active;
+  const file = (sessionText !== null ? sessionFile : null) ?? resolvePlanName(input.handoff);
   // The queue's state words describe the cursor plan only.
-  const ownQueue = inQueue && file === queueFile;
+  const ownQueue = inQueue && file === queue.current;
   const text =
     sessionText !== null && file === sessionFile ? sessionText : file ? input.readPlan(file) : null;
   const todos = text ? parsePlanFrontmatter(text).todos : [];

@@ -26,6 +26,7 @@ import {
   listInstalls,
 } from "../installs/index.js";
 import { checkRunningCliVsNpmLatest, compareSemver } from "../lifecycle/check-updates.js";
+import { NEXT_LAYOUT_COMMAND, usesNextLayout } from "../lifecycle/next-layout.js";
 import { MANAGED_HASHES_REL } from "../lifecycle/overlay.js";
 import { isProtectedPath, resolveProtectedGlobs } from "../lifecycle/protected.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
@@ -34,6 +35,7 @@ import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { inspectQueueLease } from "../plan-loop/queue-lease.js";
 import { detectProvider } from "../scanner/detect-git.js";
 import { type OperatorTerminalProbe, operatorOnlyRefusal } from "../utils/agent-session.js";
+import { KIT_DIR } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import { type ApplyUpdateOptions, type ApplyUpdateResult, applyUpdateAtRoot } from "./update.js";
 
@@ -41,8 +43,11 @@ const execFileAsync = promisify(execFile);
 
 /** Top-level paths the kit writes (L0 targets, packs, skills, adapters); dirt is looked for here. */
 export const KIT_PATHSPECS = [
-  ".cursor",
+  KIT_DIR,
   ".claude",
+  // Qwen Code keeps files of its own in `.qwen/`: only what the kit writes counts.
+  ".qwen/commands",
+  ".qwen/settings.json",
   "autogit",
   "git-hooks",
   "AGENTS.md",
@@ -333,6 +338,11 @@ export async function planRow(installPath: string, options: PlanOptions = {}): P
     skip: null,
     branch,
   };
+  // Before the 6.x manifest: a migrated repository may have none, or both.
+  if (await usesNextLayout(installPath)) {
+    row.skip = `Mission Kit 7 layout (run ${NEXT_LAYOUT_COMMAND} in it)`;
+    return row;
+  }
   const record = await inspectInstall(installPath, options.inspect);
   if (!record) {
     row.skip = "no kit manifest any more (run agent-kit installs prune)";
@@ -547,7 +557,8 @@ export async function executeRow(row: PlanRow, options: ExecuteOptions = {}): Pr
   if (row.skip) return { status: "skipped", note: row.skip };
   const git = options.git ?? defaultGit;
   const forge = options.forge ?? defaultForge;
-  const apply = options.apply ?? ((root: string) => applyUpdateAtRoot(root, {}));
+  const apply =
+    options.apply ?? ((root: string) => applyUpdateAtRoot(root, { skipFieldOnlyManifest: true }));
   const root = row.path;
   const preProd = row.preProd as string;
   const branch = row.branch;
@@ -811,7 +822,9 @@ export async function runUpdateAll(options: UpdateAllOptions = {}): Promise<Upda
 
   // 5. Sequential per repo; one failure does not stop the others.
   const apply =
-    options.apply ?? ((root: string) => applyUpdateAtRoot(root, { ...options.applyOptions }));
+    options.apply ??
+    ((root: string) =>
+      applyUpdateAtRoot(root, { ...options.applyOptions, skipFieldOnlyManifest: true }));
   const results: { row: PlanRow; outcome: RowOutcome }[] = [];
   for (const row of rows) {
     if (!row.skip) out(`\n▸ ${displayPath(row.path, home)}`);

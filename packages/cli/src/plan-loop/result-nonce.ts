@@ -13,11 +13,13 @@
 
 import { readSync } from "node:fs";
 import { isatty } from "node:tty";
+import { readKitEnv, writeKitEnv } from "../utils/kit-env.js";
 
 /**
- * Set (to `1`) by Countdown on its child: read the nonce from stdin at
- * startup. Not a secret; the CLI removes it from its environment once read,
- * so nothing the child starts inherits it.
+ * Set (to `1`) by Countdown on its child: read the nonce from stdin at startup. Not a
+ * secret, and only its presence counts, so an inherited value cannot stand in for the
+ * nonce. The CLI removes both names of it from its environment once read, so nothing the
+ * child starts inherits it.
  */
 export const RESULT_NONCE_STDIN_ENV = "AGENT_KIT_RESULT_NONCE_STDIN";
 
@@ -62,8 +64,8 @@ export function takeResultNonce(
   opts: { env?: NodeJS.ProcessEnv; read?: () => string; stdinIsTTY?: boolean } = {},
 ): string | undefined {
   const env = opts.env ?? process.env;
-  const flagged = env[RESULT_NONCE_STDIN_ENV] !== undefined;
-  delete env[RESULT_NONCE_STDIN_ENV];
+  const flagged = readKitEnv("RESULT_NONCE_STDIN", env) !== undefined;
+  writeKitEnv({ RESULT_NONCE_STDIN: undefined }, env);
   processNonce = undefined;
   if (!flagged) return undefined;
   if (opts.read === undefined && (opts.stdinIsTTY ?? isatty(0))) return undefined;

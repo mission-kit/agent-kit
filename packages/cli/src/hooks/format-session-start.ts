@@ -20,21 +20,26 @@
  * itself gains the pi HITL section (`PI_HOST_HITL` in hard-rules.ts), added by
  * `buildSessionStartAdditionalContext` when the host is pi, not here, so the
  * degraded message stays the one-line notice in every format.
+ *
+ * `--format qwen` is plain text too: Qwen Code adds the plain stdout of a
+ * SessionStart command hook to the model context. The hook in `.qwen/settings.json`
+ * (`generator/qwen-settings.ts`) calls it, and the context gains
+ * `QWEN_HOST_HITL` the same way.
  */
 
-export type SessionStartHookFormat = "cursor" | "claude" | "pi";
+export type SessionStartHookFormat = "cursor" | "claude" | "pi" | "qwen";
 
 /** Unknown/omitted values fall back to `cursor` (default unchanged). */
 export function resolveSessionStartFormat(value: unknown): SessionStartHookFormat {
-  return value === "claude" || value === "pi" ? value : "cursor";
+  return value === "claude" || value === "pi" || value === "qwen" ? value : "cursor";
 }
 
 export function formatSessionStartOutput(
   additionalContext: string,
   format: SessionStartHookFormat,
 ): string {
-  if (format === "claude" || format === "pi") return additionalContext;
-  return JSON.stringify({ additional_context: additionalContext });
+  if (format === "cursor") return JSON.stringify({ additional_context: additionalContext });
+  return additionalContext;
 }
 
 /**

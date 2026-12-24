@@ -23,12 +23,16 @@ async function consumer(): Promise<string> {
   return root;
 }
 
-async function claudeBinDir(): Promise<string> {
+async function binDir(name: string): Promise<string> {
   const dir = await makeTempDir("ak-install-detect-bin-");
-  await writeFile(path.join(dir, "claude"), "#!/bin/sh\n", "utf8");
-  await chmod(path.join(dir, "claude"), 0o755);
+  await writeFile(path.join(dir, name), "#!/bin/sh\n", "utf8");
+  await chmod(path.join(dir, name), 0o755);
   return dir;
 }
+const claudeBinDir = () => binDir("claude");
+
+const recorded = async (root: string) =>
+  JSON.parse(await readFile(path.join(root, ".cursor", "agent-kit.json"), "utf8")).harnesses;
 
 /** Runs `install --yes` with the given PATH; `claude` undefined means no flag. */
 async function runInstall(root: string, PATH: string, claude?: boolean): Promise<string> {
@@ -79,6 +83,7 @@ describe("install without a flag: Claude Code detection", { timeout: 60_000 }, (
       const settings = await readFile(path.join(root, ".claude", "settings.json"), "utf8");
       expect(settings).toContain("hook session-start --format claude");
       expect(settings).toContain("guard shell --format claude");
+      expect(await recorded(root)).toEqual(["claude"]);
     },
   );
 
@@ -101,6 +106,30 @@ describe("install without a flag: Claude Code detection", { timeout: 60_000 }, (
       expect(await claudeFiles(root)).toEqual([path.join(".claude", "commands", "agent-kit.md")]);
       expect(out).not.toContain("Claude Code detected");
       expect(out).not.toContain("command adapters missing");
+      expect(out).toContain("only the kit core is installed. Add one with --qwen.");
+      expect(await recorded(root)).toEqual([]);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "writes the Claude Code files when only Grok Build is there, unless --no-claude",
+    async () => {
+      const PATH = await binDir("grok");
+      const root = await consumer();
+      const out = await runInstall(root, PATH);
+      expect(out.split("\n").filter((line) => line.includes("Grok Build detected"))).toHaveLength(
+        1,
+      );
+      expect(out).toMatch(/Next: run \/[a-z-]+ in Grok Build /);
+      expect(await claudeFiles(root)).toContain(path.join(".claude", "commands", "run-plan.md"));
+      expect(await recorded(root)).toEqual(["claude"]);
+
+      const optedOut = await consumer();
+      expect(await runInstall(optedOut, PATH, false)).not.toContain("Grok Build detected");
+      expect(await claudeFiles(optedOut)).toEqual([
+        path.join(".claude", "commands", "agent-kit.md"),
+      ]);
+      expect(await recorded(optedOut)).toEqual([]);
     },
   );
 
@@ -109,6 +138,9 @@ describe("install without a flag: Claude Code detection", { timeout: 60_000 }, (
     const optedOut = await consumer();
     const out = await runInstall(plain, "");
     expect(out).not.toContain("Claude Code detected");
+    expect(out).toContain("only the kit core is installed. Add one with --claude or --qwen.");
+    expect(process.exitCode).toBeUndefined();
+    expect(await recorded(plain)).toEqual([]);
     const hint = out.indexOf("command adapters missing");
     expect(hint).toBeGreaterThan(out.indexOf("Next: run"));
     expect(hint).toBeLessThan(out.indexOf("agent-kit` command won't work yet"));

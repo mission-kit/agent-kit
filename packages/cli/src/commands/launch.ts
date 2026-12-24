@@ -44,6 +44,7 @@ import {
   compareVendorVersions,
   parseVendorVersion,
 } from "../plan-loop/vendor-cli-pins.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import { defaultPiRunner, type PiRunner, parsePiList, sourcesForPackage } from "./pi.js";
 
@@ -113,7 +114,10 @@ export function resolveLaunchTarget(opts: {
     const file = normalizePlanArg(planArg);
     if (!file) return { ok: false, message: `Not a plan name: ${planArg}` };
     if (!opts.planExists(file)) {
-      return { ok: false, message: `No plan ${file} under .cursor/plans/ (or plans/archive/).` };
+      return {
+        ok: false,
+        message: `No plan ${file} under ${KIT_PATHS.contract.plans}/ (or plans/archive/).`,
+      };
     }
     if (file !== active) {
       return {
@@ -133,7 +137,7 @@ export function resolveLaunchTarget(opts: {
     if (!opts.planExists(active)) {
       return {
         ok: false,
-        message: `HANDOFF Plan ${active} is not under .cursor/plans/ (or plans/archive/).`,
+        message: `HANDOFF Plan ${active} is not under ${KIT_PATHS.contract.plans}/ (or plans/archive/).`,
       };
     }
     plan = active;
@@ -197,10 +201,10 @@ export function missingCapabilitiesLine(harness: LaunchHarness): string | null {
  */
 export function interactiveSlashPointer(name: string, host: string): string {
   return [
-    `Read \`.cursor/commands/${name}.md\` now and follow that contract exactly — it is the source of truth for /${name}; this paragraph is only a thin adapter for ${host} (interactive session).`,
+    `Read \`${KIT_PATHS.kit.commands}/${name}.md\` now and follow that contract exactly — it is the source of truth for /${name}; this paragraph is only a thin adapter for ${host} (interactive session).`,
     "",
     `Adapter rules (${host}, interactive):`,
-    "- Ask questions is unavailable here: print one line `HITL_GATE: <ask-id> | <label 1> | <label 2> | ...` immediately followed by the same labels as one numbered list, one list per message, then end your turn and WAIT for the operator's answer (ask-id and labels: `.cursor/skills/core/hitl-gates/SKILL.md`).",
+    `- Ask questions is unavailable here: print one line \`HITL_GATE: <ask-id> | <label 1> | <label 2> | ...\` immediately followed by the same labels as one numbered list, one list per message, then end your turn and WAIT for the operator's answer (ask-id and labels: \`${KIT_PATHS.kit.skillsCore}/hitl-gates/SKILL.md\`).`,
     "- Skip or cancel means stop.",
     "- Never `/git-prod` without an explicit operator yes.",
     "- Do not clone Cursor hooks or invent behavior beyond the SoT file.",
@@ -211,7 +215,7 @@ export function interactiveSlashPointer(name: string, host: string): string {
 
 /** Relative path of the kit command file behind a slash (`/run-plan` -> `.cursor/commands/run-plan.md`). */
 export function slashSourcePath(slash: string): string {
-  return path.join(".cursor", "commands", `${slash.replace(/^\//, "")}.md`);
+  return path.join(KIT_PATHS.kit.commands, `${slash.replace(/^\//, "")}.md`);
 }
 
 export type PointerLaunchPrompt = { ok: true; prompt: string } | { ok: false; message: string };

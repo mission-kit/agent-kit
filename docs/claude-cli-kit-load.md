@@ -112,14 +112,41 @@ Non-goals: not audits / `/plan-external-review`, not a second tick dialect, not 
 
 ## Detected surfaces: command adapters and the SessionStart and PreToolUse hooks
 
-Everything above is always-on kit-load. Two more surfaces are written by `install` and `update` when Claude Code is detected (`packages/cli/src/scanner/detect-claude.ts`):
+Everything above is always-on kit-load. Two more surfaces are written by `install` when Claude Code is detected (`packages/cli/src/harness/claude-detect.ts`), and kept current by `update` while the manifest lists `claude` ([how the list works](#which-coding-agents-the-kit-writes-for)):
 
 - **Signals:** a `claude` executable on PATH (npm's npx cache does not count), or an entry in `.claude/` other than the kit's own `.claude/commands/agent-kit.md`. The command prints the signal it found.
-- **Flags:** `--claude` writes the set without detection; `--no-claude` turns detection off for that run.
+- **Flags:** `--claude` writes the set without detection; `--no-claude` leaves it out. Both are recorded.
+- **Grok Build** reads the same files. When `grok` is on PATH and Claude Code is not detected, `install` writes them and says so in one line. Grok Build loads them only in a folder it trusts (`grok --trust`).
 - **Left alone on a detected run:** a `.claude/` path that a symlink takes outside the project (a warning; `--claude` exits 1 instead), and a `.claude/settings.json` you protected in `.cursor/agent-kit.json` yourself (no kit settings ledger present).
-- **No signal:** the output is the same as with no Claude Code support.
+- **No signal:** only the kit core is written, the exit code is 0, and one line names the flags.
 
-Decision trail: the 2026-08-21 and 2026-12-19 amendments on ADR `2026-08-13_claude-cli-kit-load-bootstrap.md`.
+Decision trail: the 2026-08-21, 2026-12-19 and 2026-12-23 amendments on ADR `2026-08-13_claude-cli-kit-load-bootstrap.md`.
+
+### Which coding agents the kit writes for
+
+`.cursor/agent-kit.json` holds the list in `harnesses`, for example `["claude", "qwen"]`. `[]` means the kit core only.
+
+| Coding agent | Name in the list | Detected by | Files |
+|---|---|---|---|
+| Claude Code | `claude` | `claude` on PATH, or your own files in `.claude/` | this page |
+| Qwen Code | `qwen` | `qwen` on PATH, or your own files in `.qwen/` | [Qwen Code surface](qwen-code-surface.md) |
+| Grok Build | none: it reads the Claude Code files | `grok` on PATH, on `install` only | this page |
+
+The flags below work the same for every name in the list.
+
+| You run | Files written | List afterwards |
+|---|---|---|
+| `install` | the listed ones plus every detected one | the same |
+| `install --claude` or `update --claude` (`--claude --qwen` for both) | exactly the named ones | exactly the named ones |
+| `install --no-claude` or `update --no-claude` | the others | without `claude` |
+| `update` | the listed ones | unchanged |
+
+- With a positive and a negative flag together, the positive one decides.
+- `update` does not add a coding agent you installed later. It prints one line with the flag that adds it.
+- A coding agent that leaves the list keeps its files; `update` stops refreshing them and says so once. Delete them by hand if you do not want them.
+- A manifest from an earlier version has no list. The first `update` builds it from the files the kit wrote and from detection, so that update writes the same files as before. Qwen Code files are newer than the list: that update only names Qwen Code when it finds it. `update --check` records nothing. `update --all` does not open a branch only to add the list to a repository that is otherwise current.
+- Names this version does not know stay in the list, with one line about them.
+- `doctor` prints the list, and says when a listed coding agent has no files or when files are there for one that is not listed.
 
 ### `.claude/commands/<name>.md` pointer adapters
 
@@ -130,11 +157,11 @@ Decision trail: the 2026-08-21 and 2026-12-19 amendments on ADR `2026-08-13_clau
 
 ### Adopting the adapters after install
 
-An `install` that did not detect Claude Code (or ran with `--no-claude`) leaves `.claude/commands/` with only `agent-kit.md`, so `/run-plan`, `/handoff`, `/continue-plan` and the rest are not recognized by Claude Code. Two soft advisories make that visible, and `update` fixes it:
+An `install` that did not detect Claude Code (or ran with `--no-claude`) leaves `.claude/commands/` with only `agent-kit.md`, so `/run-plan`, `/handoff`, `/continue-plan` and the rest are not recognized by Claude Code. Two soft advisories make that visible, and `update --claude` fixes it:
 
 - `agent-kit doctor` prints an advisory when `.claude/` exists and installed kit commands have no `.claude/commands/<name>.md`. It is silent without `.claude/` or without installed commands.
 - `agent-kit install` prints one info line under the same condition, in the readiness summary; `--no-claude` silences it.
-- `agent-kit update` (Claude Code detected, or `--claude`) generates the missing adapters (and applies the Claude settings merge). It writes only `.claude/commands/*`, the Claude settings files and the shared managed-hash ledger; it is safe on a dirty working tree, refreshes unedited adapters, preserves hand-edited ones, and never writes through a symlink that leaves the project. It never runs from hooks, cron or the plan loop.
+- `agent-kit update --claude` (or `update` while the manifest lists `claude`) generates the missing adapters (and applies the Claude settings merge). It writes only `.claude/commands/*`, the Claude settings files and the shared managed-hash ledger; it is safe on a dirty working tree, refreshes unedited adapters, preserves hand-edited ones, and never writes through a symlink that leaves the project. It never runs from hooks, cron or the plan loop.
 
 Headless stays available without any adapter: `agent-kit run <command>`, `agent-kit run-plan --backend claude`, `agent-kit run-plan-all`. Decision trail: the 2026-10-01 amendment on ADR `2026-08-13_claude-cli-kit-load-bootstrap.md`.
 
@@ -144,9 +171,23 @@ Boundary with unattended runs: session kit-load never schedules anything. `agent
 
 - Generator: `packages/cli/src/generator/claude-session-start-hook.ts` (`writeClaudeSessionStartHook`).
 - Idempotent JSON merge into `.claude/settings.json`, touching only `hooks.SessionStart` — every other key and hook type in the file is preserved untouched. A marker substring in the generated command (`hook session-start --format claude`) makes the entry findable for refresh-in-place and prevents duplicates on re-run.
-- Command line: `_AGENT_KIT_HOOK_ROOT="${CLAUDE_PROJECT_DIR}"; AGENT_KIT_RUN_FAILURE=; . "${CLAUDE_PROJECT_DIR}/.cursor/hooks/agent/resolve-agent-kit.sh" 2>/dev/null && resolve_agent_kit && { if command -v run_agent_kit >/dev/null 2>&1; then run_agent_kit hook session-start --format claude; else exec $AGENT_KIT_RESOLVED hook session-start --format claude; fi; }; printf '%s%s' '<degraded-mode text>' "${AGENT_KIT_RUN_FAILURE:+ Cause: $AGENT_KIT_RUN_FAILURE.}"` — reuses the existing L0 resolver (`AGENT_KIT_HOOK_BIN` → `node_modules/.bin/agent-kit` → `packages/cli/dist` → `PATH`) rather than a new `.claude/hooks/` script. The hook-private `_AGENT_KIT_HOOK_ROOT` pins the resolver's root to the project, since under `sh -c` its `$0` is the shell rather than the script; the resolver does not read a user's exported `AGENT_KIT_ROOT`, so that variable cannot redirect the Cursor adapters. `run_agent_kit` quotes arguments and runs the CLI: once the CLI answers (exit 0, or any stdout) it prints that stdout byte for byte and exits with the CLI's status, so nothing after it runs. It returns non-zero without an answer when a `packages/cli/dist` CLI or a node shim resolved but `node` is not on `PATH`, or when the CLI exited non-zero with nothing on stdout (a mise shim with no agent-kit for the active Node prints only to stderr), and sets `AGENT_KIT_RUN_FAILURE` to the reason, which names the resolved path. The `exec $AGENT_KIT_RESOLVED` branch only runs for an older resolver without `run_agent_kit`. The trailing `printf` runs when resolution fails or `run_agent_kit` returns non-zero, appends `Cause: <reason>.` when there is one, and the command then exits 0. A failed `exec` itself (the older-resolver branch with a missing binary) exits the shell before `printf`. A command written before the reason existed (`printf '%s' '<degraded-mode text>'`) keeps working with the current resolver and prints the text without a cause until `agent-kit update --claude` refreshes it.
+- Command line: `_AGENT_KIT_HOOK_ROOT="${CLAUDE_PROJECT_DIR}"; AGENT_KIT_RUN_FAILURE=; . "${CLAUDE_PROJECT_DIR}/.cursor/hooks/agent/resolve-agent-kit.sh" 2>/dev/null && resolve_agent_kit && { if command -v run_agent_kit >/dev/null 2>&1; then run_agent_kit hook session-start --format claude; else exec $AGENT_KIT_RESOLVED hook session-start --format claude; fi; }; printf '%s%s' '<degraded-mode text>' "${AGENT_KIT_RUN_FAILURE:+ Cause: $AGENT_KIT_RUN_FAILURE.}"` — reuses the existing L0 resolver ([which CLI the hooks run](#which-cli-the-hooks-run)) rather than a new `.claude/hooks/` script. The hook-private `_AGENT_KIT_HOOK_ROOT` pins the resolver's root to the project, since under `sh -c` its `$0` is the shell rather than the script; the resolver does not read a user's exported `AGENT_KIT_ROOT`, so that variable cannot redirect the Cursor adapters. `run_agent_kit` quotes arguments and runs the CLI: once the CLI answers (exit 0, or any stdout) it prints that stdout byte for byte and exits with the CLI's status, so nothing after it runs. It returns non-zero without an answer when a `packages/cli/dist` CLI or a node shim resolved but `node` is not on `PATH`, or when the CLI exited non-zero with nothing on stdout (a mise shim with no agent-kit for the active Node prints only to stderr), and sets `AGENT_KIT_RUN_FAILURE` to the reason, which names the resolved path. The `exec $AGENT_KIT_RESOLVED` branch only runs for an older resolver without `run_agent_kit`. The trailing `printf` runs when resolution fails or `run_agent_kit` returns non-zero, appends `Cause: <reason>.` when there is one, and the command then exits 0. A failed `exec` itself (the older-resolver branch with a missing binary) exits the shell before `printf`. A command written before the reason existed (`printf '%s' '<degraded-mode text>'`) keeps working with the current resolver and prints the text without a cause until `agent-kit update --claude` refreshes it.
 - If an existing `.claude/settings.json` cannot be parsed as JSON, nothing is written — `install` prints the hook entry as copy-paste JSON instead (never guess at repairing a file the kit cannot parse).
 - Not `.claude/settings.local.json`: that file is routinely auto-created by Claude Code itself on the first permission approval and is conventionally gitignored, so a skip-if-exists write there would silently no-op for most real users and would not ship as a team default.
+
+### Which CLI the hooks run
+
+The CLI has two binary names: `missionkit`, and `agent-kit`, which is removed in 7.0. The npm package `@dadado/agent-kit-cli` installs both, the package `missionkit` only the first. The hooks work with either one. They take the first of:
+
+1. The executable file named by `MISSIONKIT_HOOK_BIN`. The older name `AGENT_KIT_HOOK_BIN` is read only when `MISSIONKIT_HOOK_BIN` is not set; an empty `MISSIONKIT_HOOK_BIN` turns both off.
+2. `node_modules/.bin/missionkit`, then `node_modules/.bin/agent-kit`, in the project.
+3. `packages/cli/dist/index.js`, in a checkout of the kit itself.
+4. `missionkit`, then `agent-kit`, on PATH.
+
+- A `missionkit` counts only when the first lines of the file name this CLI, so another program with that name does not switch the guard off. If yours is behind a wrapper script of your own, set `MISSIONKIT_HOOK_BIN` to it.
+- A version-manager shim (mise, asdf, Volta) names no package. A `missionkit` shim is used when there is no `agent-kit`.
+- If the `missionkit` found cannot start, the hooks run `agent-kit` when it is installed too.
+- `doctor`, and the check `install` and `update --claude` make before they write the merge allow rows, follow the same steps. A file without the execute bit does not count.
 
 ### PreToolUse(Bash) shell guard (`.claude/settings.json`)
 
@@ -155,14 +196,14 @@ Boundary with unattended runs: session kit-load never schedules anything. `agent
 - Fail-open: if the CLI cannot be resolved, needs a missing `node`, errors, or exits non-zero with no stdout (a mise shim with no agent-kit for the active Node), stdout stays empty and the exit code is 0, so the tool call proceeds. The SessionStart text says the guard is inactive. The `permissions.deny` rows stay as a backstop. Headless (`claude -p`) enforcement of the hook is still unverified; do not rely on it there.
 - `agent-kit doctor` probes the hook (it expects a deny for a force push to `main`) and warns when the resolved CLI is too old or a stale build.
 - Merge allow rows: the same merge adds `Bash(gh pr merge)`, `Bash(gh pr merge *)`, `Bash(glab mr merge)` and `Bash(glab mr merge *)` to `permissions.allow`. Claude Code resolves narrow allow rules before the auto-mode classifier, so the `/git-staging` merge step runs as the routine says instead of being refused as a merge without review. Push and PR creation need no row; auto mode already allows them. The guard pairs with these rows: it resolves the PR/MR base (`gh pr view` / `glab mr view`) and denies a merge into `main`, `master` or `prod`, or into a base it cannot resolve (rule `pr-merge-protected-base`). The rule fails closed: a merge it cannot read at the head of its own segment (loop body, `then`, `!`, `xargs`, `bash -c`) is denied whatever the base, so the rows only let a literal `gh pr merge <n>` into an unprotected base through. Delete the rows to keep merges behind the classifier; the ledger keeps them deleted.
-- Ledger: `.cursor/agent-kit.claude-settings.json` records the deny rows, allow rows and hook entries the kit has written (grow-only). Commit it. `install` and `update` add only rows and entries the ledger has not recorded, so a row or hook you delete stays deleted. `update --no-claude`, or an `update` that does not detect Claude Code, only prints what is missing and never writes settings or the ledger.
+- Ledger: `.cursor/agent-kit.claude-settings.json` records the deny rows, allow rows and hook entries the kit has written (grow-only). Commit it. `install` and `update` add only rows and entries the ledger has not recorded, so a row or hook you delete stays deleted. `update --no-claude` only prints what is missing, and an `update` without `claude` in the list never writes settings or the ledger.
 - Symlinks: install and update never write `.claude/settings.json`, `.claude/commands/` or the ledger through a symlink that leaves the project. With `--claude` they exit 1 naming the path; a detected run warns and continues.
 
 ### Status line (`.claude/settings.json`, opt-in)
 
 - Written only by `install --claude-statusline` or `update --claude-statusline`: `{"type": "command", "command": "agent-kit statusline", "refreshInterval": 5}` under `statusLine`. Detection and `--claude` never write it.
 - `statusLine` is one value, not a merged list: the highest settings level that sets it wins. The kit skips the write, with one line on chaining `agent-kit statusline` from your own command, when `.claude/settings.json`, `.claude/settings.local.json` or `~/.claude/settings.json` already sets it or cannot be parsed.
-- The ledger field `statusLineWritten` records the write. Without the flag, `update` only reports a kit entry that is out of date; `doctor` reports a local status line that hides the kit's, a kit entry that replaces your user-level one, and an `agent-kit` missing from PATH.
+- The ledger field `statusLineWritten` records the write. Without the flag, `update` only reports a kit entry that is out of date; `doctor` reports a local status line that hides the kit's, a kit entry that replaces your user-level one, and an `agent-kit` missing from PATH. The entry keeps the `agent-kit` name in 6.x: with only `missionkit` on PATH, change its command to `missionkit statusline`; the kit then leaves the entry to you.
 
 ### `agent-kit hook session-start --format claude`
 

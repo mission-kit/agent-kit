@@ -1417,23 +1417,39 @@ describe("executeCountdown: cost ledger and --budget-remaining", () => {
   it("only result lines carrying this fire's nonce count; the nonce never reaches stdout, the log or the child's env", async () => {
     const root = await repo();
     await withPlan(root, [["k1", "in_progress"]]);
+    const INHERITED = "f".repeat(32);
     let nonce = "";
     let childEnv: NodeJS.ProcessEnv = {};
-    const { r, echoed } = await fire(root, (child) => {
-      nonce = child.nonce;
-      childEnv = child.env;
-      // Printed by the agent, a tool or a hook: no nonce, never counted.
-      child.emit("✦ result success · cost unknown (claude reported $0.00) · 1s\n");
-      child.emit("✦ result success · $0.00 session total\n");
-      const real = renderedSession([{ subtype: "success", total_cost_usd: 1.5 }], child.nonce);
-      // The nonce split across output chunks is still stripped whole.
-      const at = real.indexOf(child.nonce) + 10;
-      child.emit(real.slice(0, at));
-      child.emit(real.slice(at));
-      child.exit(0);
-    });
+    const { r, echoed } = await fire(
+      root,
+      (child) => {
+        nonce = child.nonce;
+        childEnv = child.env;
+        // Printed by the agent, a tool or a hook: no nonce, never counted.
+        child.emit("✦ result success · cost unknown (claude reported $0.00) · 1s\n");
+        child.emit("✦ result success · $0.00 session total\n");
+        child.emit(renderedSession([{ subtype: "success", total_cost_usd: 9 }], INHERITED));
+        const real = renderedSession([{ subtype: "success", total_cost_usd: 1.5 }], child.nonce);
+        // The nonce split across output chunks is still stripped whole.
+        const at = real.indexOf(child.nonce) + 10;
+        child.emit(real.slice(0, at));
+        child.emit(real.slice(at));
+        child.exit(0);
+      },
+      {
+        // Inherited values of either name, one shaped like a nonce, change nothing.
+        env: {
+          ...GIT_ENV,
+          MISSIONKIT_RESULT_NONCE_STDIN: INHERITED,
+          [RESULT_NONCE_STDIN_ENV]: INHERITED,
+        },
+      },
+    );
     expect(nonce).toMatch(/^[0-9a-f]{32}$/);
+    expect(nonce).not.toBe(INHERITED);
+    expect(JSON.stringify(childEnv)).not.toContain(INHERITED);
     expect(childEnv[RESULT_NONCE_STDIN_ENV]).toBe("1");
+    expect(childEnv.MISSIONKIT_RESULT_NONCE_STDIN).toBeUndefined();
     expect(JSON.stringify(childEnv)).not.toContain(nonce);
     expect(r.result).toMatchObject({ cost_usd: 1.5, cost_usd_reported: 1.5, cost_basis: null });
     const out = echoed.join("");
@@ -1444,6 +1460,21 @@ describe("executeCountdown: cost ledger and --budget-remaining", () => {
     expect(log).not.toContain(nonce);
     const [entry] = await ledgerLines(root);
     expect(entry).toMatchObject({ cost_usd: 1.5, cost_usd_reported: 1.5, cost_basis: null });
+  });
+
+  it("the caps line shows a cap set under either name", async () => {
+    const root = await repo();
+    await withPlan(root, [["k1", "in_progress"]]);
+    const env = {
+      ...GIT_ENV,
+      AGENT_KIT_CLAUDE_MAX_TURNS: "30",
+      MISSIONKIT_CLAUDE_MAX_BUDGET_USD: "2",
+      AGENT_KIT_CLAUDE_MAX_BUDGET_USD: "9",
+    };
+    const { echoed } = await fire(root, (child) => child.exit(0), { env });
+    expect(echoed.join("")).toContain(
+      "max ticks 1, AGENT_KIT_CLAUDE_MAX_TURNS=30, AGENT_KIT_CLAUDE_MAX_BUDGET_USD=2\n",
+    );
   });
 
   it("cost_usd is null when the job printed no cost, and the ledger only appends", async () => {

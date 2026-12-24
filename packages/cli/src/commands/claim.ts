@@ -17,13 +17,9 @@ import {
   readTakeovers,
   releaseClaims,
 } from "../plan-loop/path-claims.js";
-import { processAlive, procStart, QUEUE_LEASE_SESSION_ENV } from "../plan-loop/queue-lease.js";
+import { processAlive, procStart } from "../plan-loop/queue-lease.js";
 import { ensurePathIgnored, gitAt } from "../utils/git-local-exclude.js";
-
-/** Env keys tried for the owner pid when `--pid` is absent, in order. */
-const OWNER_PID_ENVS = [CLAIM_PID_ENV, "CLAUDE_PID"] as const;
-/** Env keys tried for the session id when `--session` is absent, in order. */
-const OWNER_SESSION_ENVS = ["CLAUDE_CODE_SESSION_ID", QUEUE_LEASE_SESSION_ENV] as const;
+import { readKitEnv } from "../utils/kit-env.js";
 
 export interface ClaimOwnerInput {
   pid?: string;
@@ -41,13 +37,9 @@ export function resolveClaimOwner(input: ClaimOwnerInput): ClaimOwner {
   let raw = input.pid?.trim() || undefined;
   let source = "--pid";
   if (!raw) {
-    for (const key of OWNER_PID_ENVS) {
-      if (env[key]?.trim()) {
-        raw = env[key]?.trim();
-        source = key;
-        break;
-      }
-    }
+    const claimPid = readKitEnv("CLAIM_PID", env)?.trim();
+    raw = claimPid || env.CLAUDE_PID?.trim() || undefined;
+    source = claimPid ? CLAIM_PID_ENV : "CLAUDE_PID";
   }
   if (!raw) {
     throw new Error(
@@ -58,15 +50,11 @@ export function resolveClaimOwner(input: ClaimOwnerInput): ClaimOwner {
   if (!Number.isInteger(pid) || pid <= 1) {
     throw new Error(`Owner pid from ${source} is not a valid pid: ${raw}.`);
   }
-  let sessionId = input.session?.trim() || null;
-  if (!sessionId) {
-    for (const key of OWNER_SESSION_ENVS) {
-      if (env[key]?.trim()) {
-        sessionId = env[key]?.trim() ?? null;
-        break;
-      }
-    }
-  }
+  const sessionId =
+    input.session?.trim() ||
+    env.CLAUDE_CODE_SESSION_ID?.trim() ||
+    readKitEnv("QUEUE_LEASE_SESSION", env)?.trim() ||
+    null;
   return { pid, start: procStart(pid), sessionId };
 }
 

@@ -1,5 +1,6 @@
 import { defineCommand } from "citty";
 import { addDogfoodNote, fileDogfoodIssue } from "../lifecycle/dogfood-file.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
 export const dogfoodCommand = defineCommand({
@@ -12,8 +13,7 @@ export const dogfoodCommand = defineCommand({
     add: defineCommand({
       meta: {
         name: "add",
-        description:
-          "Write the dogfood template file and append the Unprocessed index for the detected lane (factory dogfood/, consumer .cursor/dogfood/).",
+        description: `Write the dogfood template file and append the Unprocessed index for the detected lane (factory dogfood/, consumer ${KIT_PATHS.local.dogfood}/).`,
       },
       args: {
         topic: { type: "positional", description: "Short topic", required: true },

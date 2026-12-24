@@ -71,6 +71,33 @@ describe("readBinVersion", () => {
     expect(reads[0]?.endsWith("package.json")).toBe(true);
   });
 
+  it("reads the CLI version behind the missionkit wrapper: linked, hoisted and pnpm shim", async () => {
+    tmpDir = await makeTempDir("agent-kit-binver-");
+    const lib = path.join(tmpDir, "lib", "node_modules");
+    const wrapper = path.join(lib, "missionkit");
+    const binDir = path.join(tmpDir, "bin");
+    await mkdir(wrapper, { recursive: true });
+    await mkdir(binDir, { recursive: true });
+    await writeFile(path.join(wrapper, "bin.js"), "#!/usr/bin/env node\n");
+    // The wrapper's own version is not the answer: 0.1.x runs whatever 6.x it was given.
+    await writeFile(path.join(wrapper, "package.json"), JSON.stringify({ version: "0.1.1" }));
+    const linked = path.join(binDir, "missionkit");
+    await symlink(path.join(wrapper, "bin.js"), linked);
+    const shim = path.join(binDir, "shim");
+    await writeFile(
+      shim,
+      '#!/bin/sh\nexec node "$basedir/../lib/node_modules/missionkit/bin.js" "$@"\n',
+    );
+    expect(await readBinVersion(linked)).toBeNull();
+
+    await bundleLayout(path.join(wrapper, "node_modules", "@dadado", "agent-kit-cli"), "6.33.0");
+    expect(await readBinVersion(linked)).toBe("6.33.0");
+    expect(await readBinVersion(shim)).toBe("6.33.0");
+    await rm(path.join(wrapper, "node_modules"), { recursive: true });
+    await bundleLayout(path.join(lib, "@dadado", "agent-kit-cli"), "6.34.0");
+    expect(await readBinVersion(linked)).toBe("6.34.0");
+  });
+
   it("follows a global-style bin symlink without reading the bundle", async () => {
     tmpDir = await makeTempDir("agent-kit-binver-");
     const pkgDir = path.join(tmpDir, "lib", "node_modules", "@dadado", "agent-kit-cli");

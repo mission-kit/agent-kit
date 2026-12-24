@@ -7,6 +7,7 @@ import {
   findUnnamedInProgressPlans,
   nextOpenTodoId,
   queueCursorWinsMessage,
+  readRunQueueState,
   resolveActivePlanPath,
   unnamedInProgressMessage,
 } from "./plan-state.js";
@@ -45,6 +46,24 @@ describe("resolveActivePlanPath", () => {
       ].join("\n"),
     );
     expect(path.basename((await resolveActivePlanPath(root)) ?? "")).toBe("zzz.plan.md");
+  });
+
+  it("a stopped queue does not win over the Plan field; its cursor is the fallback for an empty field", async () => {
+    const stopped = (plan: string) =>
+      [
+        `- **Plan:** ${plan}`,
+        "- **Run queue:** [aaa.plan.md, zzz.plan.md]",
+        "- **Queue cursor:** 1 (current: zzz.plan.md; third pass)",
+        '- **Queue status:** stopped (operator, chat: "stop here")',
+        "",
+      ].join("\n");
+    const root = await fixture(stopped("`aaa.plan.md`"));
+    expect(path.basename((await resolveActivePlanPath(root)) ?? "")).toBe("aaa.plan.md");
+    const state = readRunQueueState(stopped("`aaa.plan.md`"));
+    expect(state).toMatchObject({ cursor: 1, current: "zzz.plan.md", stopped: true });
+    expect(state.finished).toBe(false);
+    const unnamed = await fixture(stopped("none"));
+    expect(path.basename((await resolveActivePlanPath(unnamed)) ?? "")).toBe("zzz.plan.md");
   });
 
   it("falls back to the alphabetical pick only when HANDOFF names no plan", async () => {
@@ -131,9 +150,10 @@ describe("Plan-field drift (ADR 2026-12-19 worker inheritance point 5)", () => {
 
   it("an unfinished queue whose cursor names another plan wins over the Plan field", () => {
     expect(queueCursorWinsMessage(queued("running"))).toBe(
-      "Queue cursor names `zzz.plan.md` and the run queue is not finished, so headless runs (agent-kit run-plan, run-plan-all) resolve that plan, not the Plan field `aaa.plan.md`. Finish or stop the queue (Queue status exhausted), or move the cursor, before a headless run of `aaa.plan.md`.",
+      "Queue cursor names `zzz.plan.md` and the run queue is not finished, so headless runs (agent-kit run-plan, run-plan-all) resolve that plan, not the Plan field `aaa.plan.md`. Set Queue status to stopped (keeps the cursor for a later resume) or exhausted, or move the cursor, before a headless run of `aaa.plan.md`.",
     );
     expect(queueCursorWinsMessage(queued("exhausted"))).toBeNull();
+    expect(queueCursorWinsMessage(queued("stopped (operator)"))).toBeNull();
     expect(queueCursorWinsMessage(queued("running", "zzz.plan.md"))).toBeNull();
     expect(queueCursorWinsMessage("- **Plan:** `aaa.plan.md`\n")).toBeNull();
   });

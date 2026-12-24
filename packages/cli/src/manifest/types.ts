@@ -1,4 +1,5 @@
-import { HANDOFF_REL } from "../utils/kit-paths.js";
+import path from "node:path";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 
 /**
  * Distribution manifest (.cursor/agent-kit.json).
@@ -29,6 +30,12 @@ export interface AgentKitManifest {
   profile?: string;
   packs?: string[];
   skills?: string[];
+  /**
+   * Coding agents whose files `update` keeps current (`harness/registry.ts` ids). Empty means
+   * the kit core only; absent means a CLI without the field wrote the manifest. Ids this CLI
+   * does not know are kept.
+   */
+  harnesses?: string[];
   protected?: string[];
   overrides?: AgentKitManifestOverride[];
   registry?: AgentKitManifestRegistry;
@@ -42,9 +49,16 @@ export interface AgentKitManifest {
   unknownFields?: Record<string, unknown>;
 }
 
-export const MANIFEST_FILENAME = "agent-kit.json";
-export const MANIFEST_RELATIVE_PATH = `.cursor/${MANIFEST_FILENAME}`;
+export const MANIFEST_RELATIVE_PATH = KIT_PATHS.contract.manifest;
+export const MANIFEST_FILENAME = path.posix.basename(MANIFEST_RELATIVE_PATH);
 export const MANIFEST_SCHEMA_VERSION = 1 as const;
+
+/** Session state under the context folder; kit templates and `config.example.json` stay installable. */
+export const CONTEXT_SESSION_GLOBS: readonly string[] = [
+  KIT_PATHS.contract.config,
+  `${KIT_PATHS.local.current}/**`,
+  `${KIT_PATHS.local.backups}/**`,
+];
 
 /**
  * Default L3 / session globs every install should protect.
@@ -52,16 +66,14 @@ export const MANIFEST_SCHEMA_VERSION = 1 as const;
  * `config.example.json` must remain installable (L0). Session state only.
  */
 export const DEFAULT_PROTECTED_PATHS: readonly string[] = [
-  HANDOFF_REL,
-  ".cursor/plans/**",
-  ".cursor/memory/**",
-  ".cursor/context/config.json",
-  ".cursor/context/current/**",
-  ".cursor/context/backups/**",
+  KIT_PATHS.contract.handoff,
+  `${KIT_PATHS.contract.plans}/**`,
+  `${KIT_PATHS.contract.memory}/**`,
+  ...CONTEXT_SESSION_GLOBS,
 ];
 
 /** Legacy blanket replaced by session globs in normalizeProtectedGlobs. */
-export const LEGACY_CONTEXT_PROTECTED_GLOB = ".cursor/context/**";
+export const LEGACY_CONTEXT_PROTECTED_GLOB = `${KIT_PATHS.contract.context}/**`;
 
 /** Initial L1 pack ids (membership refined in f1-domain-packs). */
 export const DOMAIN_PACK_IDS: readonly string[] = [

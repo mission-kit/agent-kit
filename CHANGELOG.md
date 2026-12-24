@@ -10,6 +10,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.37.0] - 2026-12-23
+
+### Added
+
+- Your choice of coding agents is remembered. `install` stores it as `harnesses` in `.cursor/agent-kit.json`, and `update` keeps those files current; `--no-claude` no longer has to be repeated. An existing repository gets the list on its next `update`, from the files already there and what is detected, and that update writes the same files as before.
+- Grok Build gets the kit's slash commands from a plain `install`: when `grok` is on your PATH and Claude Code is not detected, the Claude Code files that Grok Build reads are written, and one line says so. `--no-claude` leaves them out.
+- `doctor` shows which coding agents the repository is set up for, and says when a listed one has no files or when files are there for one that is not listed.
+- Qwen Code support in your repository: `install --qwen` writes the kit's slash commands to `.qwen/commands/` and adds session context and a shell guard to `.qwen/settings.json`. A plain `install` does it when `qwen` is on your PATH or you have your own files in `.qwen/`; `--no-qwen` leaves it out, and `update --qwen` adds it later (`update --claude --qwen` when you also use Claude Code). Your settings are kept, and a settings file with comments is not touched: the steps to do by hand are printed. In Qwen Code the kit's `/summary` and `/update` are `/agent-kit-summary` and `/agent-kit-update`, because the short names are Qwen Code's own. Qwen Code asks you to approve the hooks before it runs them. Local model example and how to turn off its usage statistics: `docs/qwen-code-surface.md`.
+- `doctor` checks the Qwen Code files: hooks that wait for your approval, commands that are missing or out of date, and a CLI too old for the guard.
+- `agent-kit guard shell --format qwen` and `agent-kit hook session-start --format qwen` are the two commands the Qwen Code hooks run.
+- `agent-kit doctor` warns when the primary e-mail of your GitHub account is public, because merges made on GitHub then record that address in the commit. It asks your local `gh` for the visibility only, never the address, and stays silent without `gh` or without the scope to read it. `/git-staging` runs the same check before a merge.
+- README has a Support section with the GitHub Sponsors and Substack links and the place where sponsors are listed.
+- Mission Control has a footer with one Sponsor link to GitHub Sponsors. It is a plain link: the dashboard loads nothing from GitHub for it, and it is hidden in fullscreen.
+
+### Changed
+
+- `update` no longer adds Claude Code files on its own when you install Claude Code after the kit: it prints one line, and `update --claude` adds them. A coding agent you take out with `--no-claude` keeps its files, and `update` says so.
+- An `install` that finds no supported coding agent says so in one line and names the flag that adds one.
+- The hooks work with only `missionkit` installed. The Claude Code and Grok Build hooks, `doctor` and the pi extension look for `missionkit` and then `agent-kit`; before, `npm i -g missionkit` left the Bash guard and the session context off. Another program called `missionkit` is not used. Run `update` to get the new hook resolver.
+- `MISSIONKIT_HOOK_BIN` names the CLI the hooks run. `AGENT_KIT_HOOK_BIN` still works and is read when the new name is not set. The full order is in `docs/claude-cli-kit-load.md`, "Which CLI the hooks run".
+- `install`, `init`, `update`, `add` and `doctor` leave a repository on the Mission Kit 7 layout untouched. When it has `.missionkit/manifest.json` they stop with exit code 1 before the first write and print the command to run, `npx missionkit@7 update`. `update --all` skips such a repository, says so in its table and goes on with the others. The session context there says that the kit state is not loaded.
+- During a headless run, `missionkit` and `agent-kit` inside the agent session are both the CLI that started the run. Before, `missionkit` could be another installed version.
+
+### Fixed
+
+- A stopped `/run-plan-all` queue no longer takes over a headless run. With `Queue status: stopped`, `agent-kit run-plan`, `agent-kit statusline` and the live panel use the plan in the HANDOFF `Plan` field; the queue cursor stays for a later resume. Before, they picked the plan at the cursor.
+- `agent-kit run-plan` prints a warning when an unfinished queue makes it work another plan than the HANDOFF `Plan` field.
+- `doctor` no longer reports that the CLI is not resolvable when `MISSIONKIT_HOOK_BIN` or `AGENT_KIT_HOOK_BIN` names the one the hooks run.
+- `install` and `update --claude` no longer take a CLI file without the execute bit for a working guard when they decide on the PR and MR merge allow rows. The hooks cannot run such a file.
+- `doctor` reads the version of a CLI installed with `npm i -g missionkit`, and says why the kit status line stays blank when only `missionkit` is on PATH.
+
 ## [6.36.0] - 2026-12-22
 
 ### Added

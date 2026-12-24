@@ -9,6 +9,7 @@ import {
   releaseDirLock,
   writeLockOwner,
 } from "../utils/dir-lock.js";
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import { processAlive, type QueueLeaseProc } from "./queue-lease.js";
 
 /**
@@ -26,7 +27,7 @@ import { processAlive, type QueueLeaseProc } from "./queue-lease.js";
  * that never calls it is not stopped.
  */
 
-export const CLAIMS_RELDIR = ".cursor/context/claims";
+export const CLAIMS_RELDIR = KIT_PATHS.local.claims;
 /** Append-only takeover log inside the claims directory (one JSON line per reclaimed claim). */
 export const CLAIM_TAKEOVERS_FILE = "takeovers.ndjson";
 const TAKEOVERS_DEFAULT_LIMIT = 20;
