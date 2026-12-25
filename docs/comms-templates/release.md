@@ -8,7 +8,7 @@ Format approved on 2026-11-24 (thread of gains, install and links last). Opening
 
 ## Rules
 
-1. **Only what the release says.** Every sentence is backed by the closed `CHANGELOG.md` section of that version. A patch release gets no post of its own: its section goes into the next minor's post, which then covers both (decision of 2026-12-20, to stay within the publishing quota). No roadmap, no claim from `[Unreleased]`.
+1. **Only what the release says.** Every sentence is backed by the closed `CHANGELOG.md` section of that version. A patch release gets no post of its own: its section goes into the next minor's post, which then covers both (decision of 2026-12-20, to stay within the publishing quota). No roadmap, no claim from `[Unreleased]`. One exception: the optional `Sponsors: {{names}}` line, the last line of the thread's last post, the single post, the condensed post and the two pt-BR texts. The operator gives the names for that release; only sponsors who agreed to be named, spelled as they gave it, with no amount or tier. No names: leave the line out. A post that does not fit drops this line before a gain or a link.
 2. **Gains, not features.** Each arrow and each post says what the reader can now do, or what stops going wrong for them. A feature name alone is not a gain. Changes that only matter inside the project (CI, refactors, internal docs) are left out.
 3. **Version first, then the gain.** Post 1 opens with `{{Product}} v{{version}}:` followed by one short sentence a person who has never used the product understands. No flag or command name and no detail about how the project is organised there. Commands and links belong to the last post.
 4. **One post per gain**, three gains at most. More than three user gains: pick the three that matter most to a user; the release notes carry the rest.
@@ -46,6 +46,7 @@ Last post, version and links:
 
 Notes: {{release link}}
 Site: {{site}}
+Sponsors: {{names}}
 ```
 
 Each post replies to the previous one, so the thread reads top to bottom.
@@ -57,6 +58,7 @@ Each post replies to the previous one, so the thread reads top to bottom.
 
 {{install or download command pinned to the version}}
 {{release link}}
+Sponsors: {{names}}
 ```
 
 ## Condensed post (Bluesky, Substack, and any network whose compose link has no reply parameter)
@@ -71,6 +73,7 @@ One post instead of a thread: the hook, then the release link. When it does not 
 → {{gain 3}}
 
 Notes: {{release link}}
+Sponsors: {{names}}
 ```
 
 ## Portuguese texts (LinkedIn and Threads)

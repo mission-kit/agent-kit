@@ -45,6 +45,7 @@ Living inventory for internal coherence (`f6-coherence`). Classifies each artifa
 |----|------|-------|-------|
 | `clean-code` | core | core | Full body promoted from former `code-deslop`; alias in description |
 | `docs-repo` | core | core | on demand |
+| `interface-review` | core | core | on demand |
 | `git-workflow` | core | core | aligns with git-workflow rule |
 | `ide-guide` | core | core | stub OK until expanded |
 | `security-review` | core | core | pairs with security-reviewer agent |
@@ -74,7 +75,7 @@ Workspace layout after dogfood `update`: `.cursor/skills/core|community/<id>/SKI
 
 ---
 
-## Agents (`.cursor/agents/` - 14)
+## Agents (`.cursor/agents/` - 13)
 
 Install path = pack/registry member, or dogfood-only / demoted (see [domain-packs.md](domain-packs.md)). Catalog label `core` ≠ L0 install layer.
 
@@ -93,7 +94,6 @@ Install path = pack/registry member, or dogfood-only / demoted (see [domain-pack
 | `sql-schema.md` | stack | Demoted; prefer `sql-postgres` skill |
 | `clickup-tasks.md` | stack | L1 `project-management` |
 | `test-suites.md` | stack | L1 `quality` |
-| `mission-kit-comms.md` | stack | Community skill `mission-kit-comms`; not Core Pack; HITL drafts only |
 
 ---
 

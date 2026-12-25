@@ -121,6 +121,44 @@ Published CLI packs `dashboard/**` from 4.8.2 onward; consumers normally run `ag
 `packages/cli/src/dashboard/*.test.ts`, importing the `.mjs` files directly so there is one
 implementation under test rather than a copy. `dashboard/README.md` documents the layout.
 
+### Mission Control browser smoke
+
+`pnpm mc:smoke` starts the built CLI on a fixture workspace in a temp dir and drives three journeys in
+headless Chromium: the plan panel renders, saving a setting changes the file and the page, and a plan
+change arrives over SSE as a second, newer event. It is not part of `pnpm test`. Factory only: the
+script is not in the public sync, and `playwright-core` is a dev dependency of the workspace root.
+
+```bash
+pnpm --dir packages/cli build
+pnpm exec playwright-core install --only-shell chromium   # once per Playwright version
+pnpm mc:smoke
+```
+
+Screenshots per step, `console.log`, `server.log` and `results.json` land in `mc-smoke-output/`. In CI the
+job `mc-smoke` runs after `build` when `dashboard/`, `packages/cli/` or the smoke changed, uploads that
+folder as an artifact, and does not block a merge. On an Ubuntu runner without Chromium's system libraries,
+`scripts/ci-chromium-libs.sh` unpacks them from the distribution's signed packages into the job's temp
+folder, without root and without changing the host. If that fails, the job prints a warning that the smoke
+did not run; an administrator then installs them once with
+`npx playwright-core install-deps chromium`. New journeys select by id, data attribute, role or
+ARIA state, not by CSS class.
+
+### Gates only tighten
+
+`AGENTS.md` has the rule: a raise needs an operator Ask recorded in the PR body, tightening does not. Per gate:
+
+| Gate | Counts as a raise | Enforced by the tool |
+|------|-------------------|----------------------|
+| Biome (`biome.json`, suppression comments) | a rule turned off or lowered in `biome.json`, a suppression that names no single rule | Biome fails a missing or empty reason; `pnpm check:stale-refs` (rule `loose-suppression`) fails a placeholder reason and a suppression of a group or of all lint rules |
+| `packages/cli/src/docs/size-budgets.test.ts` | a higher number, a new override or exempt file | the current number |
+| `scripts/stale-refs-allowlist.json` | a new entry, a higher count | reason, exact count, stale entries |
+| `scripts/l0-dependency-allowlist.json` | a new or wider entry | reason, stale entries |
+| Skill categories (`scripts/build-registry.mjs`) | a new entry in `PENDING_CATEGORIES` | exit 1 on a category outside `categories.md` |
+| `scripts/kit-paths-baseline.json` | a new `allow` entry, a higher count | reason; the baseline total may not exceed the one on `origin/staging` |
+| Temp-dir guard (`packages/cli/src/test-support/vitest-global-setup.ts`) | a new ignored entry | no leftover outside the ignored tool caches |
+
+No tool compares a raise with the Ask in the PR body: the reviewer does.
+
 ## Public sync awareness
 
 - Allowlist: `scripts/public-sync.manifest` (positive globs + exclusions).

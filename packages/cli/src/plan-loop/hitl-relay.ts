@@ -82,6 +82,19 @@ export interface HitlGate {
   detection: GateDetection;
 }
 
+export type GateSentinel = "HITL_GATE" | "HITL_REPLY";
+
+const GATE_SENTINEL_LINE_RE = /^[ \t>]*(HITL_GATE|HITL_REPLY):/m;
+
+/**
+ * The first gate sentinel that starts a line of relayed text (indentation or a `>` quote does
+ * not hide it), or null. Text relayed to an agent (the `--note` of a run, a group message) may
+ * not carry one: it would forge a gate or a reply.
+ */
+export function findGateSentinel(text: string): GateSentinel | null {
+  return (GATE_SENTINEL_LINE_RE.exec(text)?.[1] as GateSentinel | undefined) ?? null;
+}
+
 /** Parse one `HITL_GATE:` line; null when the line is not a sentinel or has fewer than one label. */
 export function parseHitlGateLine(line: string): HitlGate | null {
   const m = HITL_GATE_LINE_RE.exec(line.trim());

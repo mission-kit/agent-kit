@@ -1369,6 +1369,8 @@ describe("executeCountdown: cost ledger and --budget-remaining", () => {
       "outcome",
       "cost_usd_reported",
       "cost_basis",
+      "tier",
+      "fallback_from",
     ]);
     expect(entry).toEqual({
       at: "2026-10-15T03:00:00.000Z",
@@ -1385,6 +1387,8 @@ describe("executeCountdown: cost ledger and --budget-remaining", () => {
       outcome: "ok",
       cost_usd_reported: 1.85,
       cost_basis: null,
+      tier: null,
+      fallback_from: null,
     });
   });
 

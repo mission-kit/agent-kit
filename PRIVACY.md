@@ -6,6 +6,8 @@ Mission Kit (Agent Kit on npm) collects no telemetry.
 
 `agent-kit init` (`packages/cli/src/commands/init.ts`) is a wrapper over install. `agent-kit install` (`packages/cli/src/commands/install.ts`) writes local project files. Neither command posts usage events, identifiers, or prompt text. `install`, `init`, `update` and `doctor` also record the repository's local path, its `origin` remote (credentials stripped) and kit version in a machine index, `~/.config/agent-kit/installs.json`, which stays on your machine (`agent-kit installs` lists it).
 
+`agent-kit usage` reads the Claude Code transcripts saved on your machine for the current folder and uses only their token counts (per call and per model request), request type, model id, service tier, speed, timestamps, client version and session, agent, message and request ids; it does not use, print or store message text, and nothing leaves the machine. `agent-kit queue worker-context` reads the same fields of the transcript of the worker that runs it. To report tokens per to-do, the kit keeps a local, gitignored list of agent id, plan name, to-do id and time (`.cursor/context/worker-todos.ndjson`).
+
 Hooks in `.cursor/hooks/` call the local CLI. The shell adapters do not open a network connection. Two checks can reach the network:
 
 - Update check (on by default since 6.24.0; it only notifies): a GET of the public npm document for `@dadado/agent-kit-cli` (`agent-kit doctor` also reads `@missionkit/cli`), cached once a day on your machine. It is off under `CI`, with `AGENT_KIT_NO_UPDATE_CHECK` or `NO_UPDATE_NOTIFIER` set, or with `updateCheck.enabled: false` in `.cursor/context/config.json`.

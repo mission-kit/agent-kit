@@ -14,6 +14,11 @@ Official list of categories for skill metadata. Used in frontmatter (`category`)
 | language    | Language and runtime conventions: Node.js, PHP, Python |
 | mobile      | Mobile apps: React Native, Expo, Flutter |
 | web         | Web front end: HTML, CSS, JavaScript frameworks, accessibility |
+| core        | Everyday kit workflow: git routine, docs upkeep, IDE use, security review |
+| community   | Contributed skills for one team tool, such as Jira |
+| pm          | Project management: tasks and trackers such as ClickUp |
+| prompts     | Writing and versioning agent prompts |
+| ux          | Message and conversation design: tone, flows, public posts |
 
 ## Usage in frontmatter
 
@@ -27,4 +32,4 @@ category: data
 ---
 ```
 
-Value of `category` must be one of the table items (ex.: `integrations`, `data`, `docs`, `devops`, `quality`, `creation`, `api`, `language`, `mobile`, `web`).
+The value of `category` must be in the table. `node scripts/build-registry.mjs` fails when a skill under `registry/skills/` uses another one. To use a new category, add its row here first.

@@ -25,7 +25,6 @@ import type {
 import { ensureDir, fileExists, writeJson } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 import { generateClaudeKitLoadArtifacts } from "./claude-kit-load.js";
-import type { MergeAllowGate } from "./claude-session-start-hook.js";
 import { generateVSCodeArtifacts } from "./vscode.js";
 
 export const PERSONALIZATION_CONTRACT_VERSION = 1 as const;
@@ -353,8 +352,8 @@ export async function applyPersonalization(input: {
    * selects them from detection, `--<harness>` or `--no-<harness>`.
    */
   harnesses?: readonly Harness[];
-  /** Asks before the merge allow rows land while no CLI resolves for the guard hook. */
-  mergeAllowGate?: MergeAllowGate;
+  /** True when the hooks find a CLI to run (`buildHookCliCheck`). */
+  hookCliCheck?: () => Promise<boolean>;
 }): Promise<{
   result: PersonalizationResult;
   manifest: AgentKitManifest;
@@ -465,7 +464,7 @@ export async function applyPersonalization(input: {
   for (const harness of input.harnesses ?? []) {
     const written = await harness.write({
       rootDir: input.rootDir,
-      mergeAllowGate: input.mergeAllowGate,
+      hookCliCheck: input.hookCliCheck,
     });
     for (const file of written.files) {
       protectedPaths.add(file.path);

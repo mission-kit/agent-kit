@@ -234,6 +234,8 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
       "context/gate-exit.json",
       "context/review-ledger.json",
       "context/cost-ledger.ndjson",
+      "context/worker-todos.ndjson",
+      "context/session-hours.json",
       "context/plan-index.json",
       "context/run-plan-all.lock",
       "context/claims/",

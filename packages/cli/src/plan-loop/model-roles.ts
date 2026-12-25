@@ -41,7 +41,10 @@ export const ROLE_CAPABILITIES: Readonly<Record<BackendId, RoleCapability>> = Ob
 export const ROLE_MODEL_ID = /^[A-Za-z0-9._:/+=,[\]-]{1,128}$/;
 /** Plan `worker_type` values used as `roles.subworker.byWorkerType` keys. */
 export const ROLE_WORKER_TYPE_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
-/** Reserved `roles.subworker.model` value (auto tier routing is a separate plan). */
+/**
+ * `roles.subworker.model` value filled from the to-do's tier (`roles.tiers`,
+ * ADR 2026-12-19 auto tier routing point 5). Without a tier map it only warns.
+ */
 export const SUBWORKER_AUTO = "auto";
 export const REVIEWER_SCOPES = ["off", "tick", "plan"] as const;
 export const REVIEWER_BACKENDS = ["auto", "claude", "cursor-agent"] as const;
@@ -49,6 +52,19 @@ export const REVIEWER_BACKENDS = ["auto", "claude", "cursor-agent"] as const;
 export const CLAUDE_SUBAGENT_MODEL_ENV = "CLAUDE_CODE_SUBAGENT_MODEL";
 
 export type ReviewerScope = (typeof REVIEWER_SCOPES)[number];
+
+/** Tier names of `roles.tiers` (ADR 2026-12-19 auto tier routing point 1). */
+export const TIER_NAMES = ["light", "standard", "heavy"] as const;
+export type TierName = (typeof TIER_NAMES)[number];
+/** One entry of a tier's ordered list; the list order is the operator's ranking. */
+export interface TierCandidate {
+  backend: BackendId;
+  model?: string;
+  /** Subworker model, used only where ROLE_CAPABILITIES supports it. */
+  subworker?: string;
+}
+export type TierMap = Partial<Record<TierName, TierCandidate[]>>;
+
 export type RoleSource = "flag" | "driver" | "plan" | "config" | "default";
 
 /**
@@ -79,6 +95,8 @@ export interface ModelRoles {
   worker?: WorkerRole;
   subworker?: SubworkerRole;
   reviewer?: ReviewerRole;
+  /** Absent (or an empty object) = no tier map: `auto` keeps the fixed detect order. */
+  tiers?: TierMap;
 }
 
 export type ParseRolesResult = { ok: true; roles: ModelRoles } | { ok: false; error: string };
@@ -95,6 +113,51 @@ function modelField(v: unknown, where: string): { value?: string; error?: string
   return { value: v.trim() };
 }
 
+/** Parse `roles.tiers`: tier name to one candidate or an ordered candidate list. */
+function parseTierMap(raw: unknown): { tiers?: TierMap; error?: string } {
+  if (raw === undefined || raw === null) return {};
+  if (!isPlainObject(raw)) return { error: "roles.tiers must be an object" };
+  const tiers: TierMap = {};
+  for (const [name, value] of Object.entries(raw)) {
+    if (!(TIER_NAMES as readonly string[]).includes(name)) {
+      return { error: `unknown roles.tiers key: ${name} (tiers: ${TIER_NAMES.join(", ")})` };
+    }
+    if (value === null) continue;
+    const list = Array.isArray(value) ? value : [value];
+    if (list.length === 0) return { error: `roles.tiers.${name} must name at least one backend` };
+    const candidates: TierCandidate[] = [];
+    for (const [i, entry] of list.entries()) {
+      const where = `roles.tiers.${name}[${i}]`;
+      if (!isPlainObject(entry)) return { error: `${where} must be an object` };
+      for (const key of Object.keys(entry)) {
+        if (key !== "backend" && key !== "model" && key !== "subworker") {
+          return { error: `unknown ${where} key: ${key}` };
+        }
+      }
+      const b = typeof entry.backend === "string" ? entry.backend.trim().toLowerCase() : "";
+      if (!isBackendId(b)) {
+        return {
+          error: `${where}.backend must be a kit backend id, never auto (got ${JSON.stringify(entry.backend)})`,
+        };
+      }
+      const model = modelField(entry.model, `${where}.model`);
+      if (model.error) return { error: model.error };
+      const subworker = modelField(entry.subworker, `${where}.subworker`);
+      if (subworker.error) return { error: subworker.error };
+      if (b === "local" && !/^[a-z][a-z-]*:.+/.test(model.value ?? "")) {
+        return { error: `${where}.model must be <source>:<id> from \`agent-kit models\`` };
+      }
+      candidates.push({
+        backend: b,
+        ...(model.value ? { model: model.value } : {}),
+        ...(subworker.value ? { subworker: subworker.value } : {}),
+      });
+    }
+    tiers[name as TierName] = candidates;
+  }
+  return Object.keys(tiers).length > 0 ? { tiers } : {};
+}
+
 /**
  * Parse `config.roles`. Absent is `{}`. Unknown keys and malformed values are
  * errors: the caller stops instead of guessing.
@@ -104,7 +167,7 @@ export function parseModelRoles(raw: unknown): ParseRolesResult {
   if (!isPlainObject(raw)) return { ok: false, error: "roles must be an object" };
   const roles: ModelRoles = {};
   for (const key of Object.keys(raw)) {
-    if (key !== "worker" && key !== "subworker" && key !== "reviewer") {
+    if (!["worker", "subworker", "reviewer", "tiers"].includes(key)) {
       return { ok: false, error: `unknown roles key: ${key}` };
     }
   }
@@ -204,6 +267,9 @@ export function parseModelRoles(raw: unknown): ParseRolesResult {
     }
     roles.reviewer = reviewer;
   }
+  const map = parseTierMap(raw.tiers);
+  if (map.error) return { ok: false, error: map.error };
+  if (map.tiers) roles.tiers = map.tiers;
   return { ok: true, roles };
 }
 
@@ -338,6 +404,15 @@ export function resolveWorkerRole(input: ResolveWorkerInput): ResolvedWorker {
   };
 }
 
+/**
+ * True when the tier map resolves the worker role (ADR 2026-12-19 auto tier
+ * routing point 4): a map exists, the chosen backend is `auto`, and no layer
+ * set a model beside it. Every explicit backend or model keeps its old path.
+ */
+export function workerUsesTiers(worker: ResolvedWorker, roles: ModelRoles | undefined): boolean {
+  return Boolean(roles?.tiers) && worker.backend === "auto" && !worker.model;
+}
+
 export interface DriverWorker {
   backend?: string;
   model?: string;
@@ -400,8 +475,14 @@ export function describeWorkerExport(vars: DriverWorkerExport): string | null {
 
 export interface ResolvedSubworker {
   model?: string;
-  source?: "plan" | "worker_type" | "config";
+  source?: "plan" | "worker_type" | "config" | `tier ${TierName}`;
   warning?: string;
+}
+
+/** The `subworker` field `auto` resolves to for one tick (tier-routing.ts `subworkerFor`). */
+export interface TierSubworker {
+  tier: TierName;
+  model?: string;
 }
 
 /** Subworker model for one tick on a resolved backend (ADR points 4 and 6). */
@@ -409,6 +490,8 @@ export function resolveSubworkerModel(input: {
   backend: BackendId;
   roles?: ModelRoles;
   plan?: PlanRoleOverrides;
+  /** Set only when a tier map exists. */
+  tier?: TierSubworker;
 }): ResolvedSubworker {
   const sub = input.roles?.subworker;
   const type = input.plan?.nextWorkerType;
@@ -426,10 +509,14 @@ export function resolveSubworkerModel(input: {
   }
   if (!model) return {};
   if (model === SUBWORKER_AUTO) {
-    return {
-      warning:
-        "subworker model auto is reserved and not implemented yet (auto tier routing); no subworker model set",
-    };
+    if (!input.tier?.model) {
+      const detail = input.tier ? ` (tier ${input.tier.tier} maps none for ${input.backend})` : "";
+      return {
+        warning: `subworker model auto is reserved and not implemented yet (auto tier routing); no subworker model set${detail}`,
+      };
+    }
+    model = input.tier.model;
+    source = `tier ${input.tier.tier}`;
   }
   if (!ROLE_MODEL_ID.test(model)) {
     return {
@@ -461,6 +548,40 @@ export function describeResolvedRoles(input: {
     ? `, subworker ${input.subworker.model} (${input.subworker.source})`
     : "";
   return `roles: worker ${input.backendId} (${input.backendSource}), model ${model}${sub}`;
+}
+
+/** What the `roles:` line and the cost ledger record about a tier-routed worker. */
+export interface TierRecord {
+  tier: TierName;
+  /** What chose the tier, e.g. `read_scope 212 files`. */
+  signal: string;
+  backend: string;
+  model?: string;
+  /** `<backend>/<model>: usage-limit|backend-unavailable` of the candidate left behind. */
+  fallbackFrom?: string;
+}
+
+/** The `roles:` line of a tier-routed tick (ADR 2026-12-19 auto tier routing points 4 and 10). */
+export function describeTierRoles(record: TierRecord, subworker?: ResolvedSubworker): string {
+  const sub = subworker?.model ? `, subworker ${subworker.model} (${subworker.source})` : "";
+  const from = record.fallbackFrom ? `, fallback from ${record.fallbackFrom}` : "";
+  return `roles: worker ${record.backend}${record.model ? `/${record.model}` : ""} (tier ${record.tier}: ${record.signal})${sub}${from}`;
+}
+
+const TIER_ROLES_LINE =
+  /^roles: worker ([a-z-]+)(?:\/(\S+))? \(tier (light|standard|heavy): ([^)]*)\)(?:, subworker \S+ \([^)]*\))?(?:, fallback from (.+))?$/;
+
+/** Read a {@link describeTierRoles} line back (countdown), or null. */
+export function parseTierRolesLine(line: string): TierRecord | null {
+  const m = TIER_ROLES_LINE.exec(line.trim());
+  if (!m?.[1] || !m[3]) return null;
+  return {
+    backend: m[1],
+    ...(m[2] ? { model: m[2] } : {}),
+    tier: m[3] as TierName,
+    signal: m[4] ?? "",
+    ...(m[5] ? { fallbackFrom: m[5] } : {}),
+  };
 }
 
 /** Effective reviewer role: when a review runs and with which backend and model. */
@@ -641,6 +762,21 @@ export function checkPlanRoleOverrides(plan: PlanRoleOverrides): string | null {
     }
   }
   return null;
+}
+
+/**
+ * `roles.tiers` alone, for a session whose slash reads no other role (`agent-kit
+ * run <slash>`, countdown dispatch). A config without the key is `{}`, whatever
+ * else `roles` holds, so those sessions do not change without a map.
+ */
+export async function loadTierRoles(
+  root: string,
+): Promise<{ ok: true; roles: ModelRoles } | { ok: false; error: string }> {
+  const raw = (await loadContextConfig(root))?.roles;
+  if (!isPlainObject(raw) || raw.tiers === undefined) return { ok: true, roles: {} };
+  const map = parseTierMap(raw.tiers);
+  if (map.error) return { ok: false, error: `${KIT_PATHS.contract.config}: ${map.error}` };
+  return { ok: true, roles: map.tiers ? { tiers: map.tiers } : {} };
 }
 
 /**

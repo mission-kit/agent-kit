@@ -1,5 +1,3 @@
-import { confirm, isCancel } from "@clack/prompts";
-import type { MergeAllowGate } from "../generator/claude-session-start-hook.js";
 import { assessEnvironment } from "../readiness/env-checks.js";
 import { resolveProjectHookCli } from "./kit-bin.js";
 import { KIT_VERSION, pinnedCliSpec } from "./version.js";
@@ -19,28 +17,10 @@ export async function hookCliResolvable(
   return options.binOnPath || (await resolveProjectHookCli(projectRoot, options.env)) !== null;
 }
 
-/**
- * The merge allow gate for install and `update --claude` (public issue #172). An
- * interactive run asks, default No; a non-interactive run cannot ask, so the rows are
- * not written (fail closed).
- */
-export function buildMergeAllowGate(
-  projectRoot: string,
-  options: { nonInteractive: boolean },
-): MergeAllowGate {
-  return {
-    cliResolvable: async () =>
-      hookCliResolvable(projectRoot, { binOnPath: (await assessEnvironment()).binOnPath }),
-    confirm: options.nonInteractive
-      ? null
-      : async (rows) => {
-          const answer = await confirm({
-            message: `No missionkit or agent-kit CLI resolves for the guard hook here, so nothing would deny a merge into main. Allow ${rows.join(", ")} in .claude/settings.json anyway?`,
-            initialValue: false,
-          });
-          return !isCancel(answer) && Boolean(answer);
-        },
-  };
+/** `hookCliResolvable` for this machine, asked only when a harness needs the answer. */
+export function buildHookCliCheck(projectRoot: string): () => Promise<boolean> {
+  return async () =>
+    hookCliResolvable(projectRoot, { binOnPath: (await assessEnvironment()).binOnPath });
 }
 
 /**

@@ -40,6 +40,8 @@ Numbered-list fallback is **path 1** when Ask questions is missing (one list per
 4. Gate A: write plan + HANDOFF per pick. Backlog paths skip Gate B (`Mode: STOPPED` or current plan stays active). After an activating pick writes the `- **Plan:**` field, run `agent-kit validate handoff`: a `queue-cursor-wins-plan-field` warning means an unfinished run queue's cursor names another plan, and headless runs will work that plan instead of the new one. Say so in the reply (an older CLI without the code: skip).
 5. Gate B (park or no-active-plan activate only): one unit, HANDOFF, stop. Suggest `/git-staging` if there is a diff. Manual mode: one phase per chat unless the operator used `/run-plan`.
 
+**Forge sync (Gate A, Gate B):** with a GitHub or GitLab `origin` and its CLI signed in, unless `## Forge roadmap sync` in `.cursor/project-context.md` says `Off.`, list the owed milestone and issue writes in the question: [forge-roadmap-sync](https://github.com/mission-kit/agent-kit/blob/main/.cursor/skills/core/forge-roadmap-sync/SKILL.md).
+
 ## Opt-in public inbound nudge (factory)
 
 When `publicInboundCheck.enabled` is true and the interval elapsed, after the default Gate Ask (never before it), optionally run `agent-kit public-inbound-radar --json --respect-prefs --stamp` and surface `/public-inbound-radar` route Ask if open items exist. Default off. Fail-open. See ADR `2026-09-24_public-inbound-radar.md`.

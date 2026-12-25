@@ -239,6 +239,8 @@ export const KIT_OWNED_IGNORE_PATTERNS = [
   KIT_PATHS.local.gateExit,
   KIT_PATHS.local.reviewLedger,
   KIT_PATHS.local.costLedger,
+  KIT_PATHS.local.workerTodos,
+  KIT_PATHS.local.sessionHours,
   KIT_PATHS.local.planIndex,
   KIT_PATHS.local.queueLock,
   `${KIT_PATHS.local.claims}/`,

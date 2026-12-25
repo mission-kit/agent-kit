@@ -26,6 +26,10 @@
 .cursor/context/review-ledger.json
 # Local countdown cost ledger (one NDJSON line per fire; append-only)
 .cursor/context/cost-ledger.ndjson
+# Local worker id -> plan and to-do record (agent-kit queue record-worker; append-only)
+.cursor/context/worker-todos.ndjson
+# Local hours of activity per session id (long-session hint of the hooks; last 48 hours)
+.cursor/context/session-hours.json
 # Local pending-only plan index (generated from HANDOFF-named plans)
 .cursor/context/plan-index.json
 # Local /run-plan-all queue owner lease (pid, session, heartbeat; run-plan-all only)
@@ -91,6 +95,8 @@ Thumbs.db
 node_modules
 dist/
 coverage/
+# Screenshots and logs of `pnpm mc:smoke`
+mc-smoke-output/
 .turbo/
 *.tsbuildinfo
 *.p12
@@ -124,16 +130,15 @@ __pycache__/
 .cursor/context/landing-colony/dist/
 .cursor/context/landing-oligarchy/dist/
 
-# Landing promote/rollback release archives — timestamped zips of bytes that
-# were actually deployed to the missionkit.io root (landing-home since the 2026-11-12
-# site split; landing-missionkit before it), written by `pnpm landing:promote`
-# / archived pre-promote for `pnpm landing:rollback`. Derived, potentially
-# large (binary assets), and account-specific; not source. See
+# Landing release archives, written by `pnpm landing:promote`: the deploy zips sent to the
+# missionkit.io root, which `pnpm landing:rollback` redeploys, and captures of the live site
+# (landing-home since the 2026-11-12 site split; landing-missionkit before it). Derived,
+# potentially large (binary assets), and account-specific; not source. See
 # docs/agentkit-landing.md and missionkit-staging-promote.plan.md.
 .cursor/context/landing-home/releases/
 .cursor/context/landing-missionkit/releases/
 # Same for agent.missionkit.io / colony.missionkit.io / oligarchy.missionkit.io (`pnpm landing:promote -- --site <id>`
-# writes a per-file upload manifest and a pre-promote baseline here).
+# writes a per-file upload manifest and a capture of the live site here).
 .cursor/context/landing-colony/releases/
 .cursor/context/landing-oligarchy/releases/
 

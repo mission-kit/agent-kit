@@ -124,6 +124,8 @@ export interface PlanFrontmatterTodo {
   id: string;
   status: string;
   content?: string;
+  /** `max_ticks` when it is a positive integer. */
+  maxTicks?: number;
 }
 
 export function parsePlanFrontmatter(raw: string): {
@@ -137,11 +139,20 @@ export function parsePlanFrontmatter(raw: string): {
   const todos: PlanFrontmatterTodo[] = [];
   let currentId: string | undefined;
   let currentContent: string | undefined;
+  // `max_ticks` may sit before or after `status`, where the to-do is pushed.
+  const maxTicks = new Map<string, number>();
+  let maxTicksId: string | undefined;
   for (const line of block.split("\n")) {
     const idMatch = line.match(/^\s*- id:\s*(\S+)/);
     if (idMatch?.[1]) {
       currentId = idMatch[1].replace(/^["']|["']$/g, "");
       currentContent = undefined;
+      maxTicksId = currentId;
+      continue;
+    }
+    const maxTicksMatch = line.match(/^\s+max_ticks:\s*["']?([1-9]\d*)["']?\s*(?:#.*)?$/);
+    if (maxTicksMatch?.[1] && maxTicksId) {
+      maxTicks.set(maxTicksId, Number(maxTicksMatch[1]));
       continue;
     }
     const contentMatch = line.match(/^\s*content:\s*(.+)$/);
@@ -157,6 +168,10 @@ export function parsePlanFrontmatter(raw: string): {
       currentId = undefined;
       currentContent = undefined;
     }
+  }
+  for (const todo of todos) {
+    const limit = maxTicks.get(todo.id);
+    if (limit !== undefined) todo.maxTicks = limit;
   }
   return { name, todos };
 }

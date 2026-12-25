@@ -6,8 +6,11 @@ import {
   DEFAULT_SHIP_CONVERGE_DELAY_MS,
   DEFAULT_SHIP_CONVERGE_WINDOW_MS,
   decideAdvanceAfterShip,
+  decidePromoteCheckMissing,
   decideShipDone,
   decideShipLane,
+  foldStagingReady,
+  isShipNotDoneStatus,
   type ShipDoneInput,
   type ShipLaneInput,
   shipAuthFromConfirmLabel,
@@ -87,6 +90,14 @@ describe("release bump", () => {
 });
 
 describe("ship lane", () => {
+  it("a docs-only last to-do does not hide the diff of an earlier one", () => {
+    expect(foldStagingReady(undefined, "no-diff")).toBe("no-diff");
+    expect(foldStagingReady("yes", "no-diff")).toBe("yes");
+    expect(foldStagingReady("no", "no-diff")).toBe("no");
+    expect(foldStagingReady("no", "yes")).toBe("yes");
+    expect(foldStagingReady("yes", "no")).toBe("no");
+  });
+
   it("skips a completed plan with no product diff and still stops an unready diff", () => {
     const empty = decideShipLane({ ...ready, productDiff: false, stagingReady: false });
     expect(empty).toEqual({ action: "skip", reason: "no_product_diff" });
@@ -300,5 +311,33 @@ describe("ship converge poll helpers", () => {
       }),
     ).resolves.toEqual({ ok: true });
     expect(matches).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("promote wait exit 5 in the queue", () => {
+  const input = { plan: "a.plan.md", pr: 7, missing: ["build", "scan"] };
+
+  it("one release per plan: stops and says what is left to do", () => {
+    const d = decidePromoteCheckMissing({ ...input, auth: "per-plan-release" });
+    expect(d).toMatchObject({ action: "stop", reason: "previous_ship_not_done" });
+    expect(d.queueStatus).toBe("blocked (ship not done: a.plan.md, PR #7)");
+    expect(isShipNotDoneStatus(d.queueStatus)).toBe(true);
+    expect(d.message).toContain("no report from build, scan");
+    expect(d.message).toContain("merge PR #7 yourself");
+    expect(d.message).toContain("run /run-plan-all again");
+  });
+
+  it("plans only: same row, and the queue goes on", () => {
+    const d = decidePromoteCheckMissing({ ...input, auth: "plans-only" });
+    expect(d).toMatchObject({ action: "defer_advance", queueStatus: "running" });
+    expect(d.outcome).toBe(
+      decidePromoteCheckMissing({ ...input, auth: "per-plan-release" }).outcome,
+    );
+  });
+
+  it("no other status counts as a held release", () => {
+    for (const s of ["blocked", "running", "exhausted (deferred: a -> b)", "", null, undefined]) {
+      expect(isShipNotDoneStatus(s)).toBe(false);
+    }
   });
 });

@@ -68,7 +68,7 @@ New skills still need a `registry/registry.json` entry (and pack membership if a
 
 ## Target repo (after Phase B)
 
-Registry contributions target the **public** `agent-kit` repository (main branch) - the public registry is now canonical ([topology-private-public.md](topology-private-public.md)). CLI and sync tooling changes still target the private repository.
+Registry contributions target the **public** `agent-kit` repository (main branch) - the public registry is now canonical ([topology-private-public.md](topology-private-public.md)). A CLI or docs change from outside also starts as a PR on public `main`; a maintainer applies it in the private repository ([CONTRIBUTING.md](CONTRIBUTING.md#where-your-pr-goes)).
 
 ## Acceptance (`f5-upstream-flow`)
 

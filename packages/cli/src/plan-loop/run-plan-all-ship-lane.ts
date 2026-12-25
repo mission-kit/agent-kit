@@ -72,6 +72,21 @@ export type ShipLaneDecision = {
   bump?: "patch" | "minor";
 };
 
+export type StagingReady = "yes" | "no" | "no-diff";
+
+/**
+ * `Staging ready` of a plan across its workers (one per to-do): the latest
+ * return that had a diff decides. A docs-only last to-do returning `no-diff`
+ * must not hide the diff an earlier to-do landed. `kept` is the value stored in
+ * the plan's `Queue outcomes` row.
+ */
+export function foldStagingReady(
+  kept: StagingReady | undefined,
+  latest: StagingReady,
+): StagingReady {
+  return latest === "no-diff" ? (kept ?? "no-diff") : latest;
+}
+
 const BREAKING_SUBJECT = /^[a-zA-Z]+(?:\([^)\n]+\))?!:/;
 const FEAT_SUBJECT = /^feat(?:\([^)\n]+\))?:/;
 const BREAKING_BODY = /BREAKING CHANGE/;
@@ -118,6 +133,60 @@ export function decideShipLane(input: ShipLaneInput): ShipLaneDecision {
   if (bump === "stop-breaking") return { action: "stop", reason: "breaking_needs_operator" };
   if (bump === "minor") return { action: "ship-minor", bump: "minor", reason: "feat_subjects" };
   return { action: "ship-patch", bump: "patch", reason: "no_feat_subjects" };
+}
+
+/** Start of the `Queue status` that holds a queue on a release that is not Done. */
+export const SHIP_NOT_DONE_STATUS_PREFIX = "blocked (ship not done:";
+
+export function isShipNotDoneStatus(queueStatus: string | null | undefined): boolean {
+  return queueStatus?.trim().startsWith(SHIP_NOT_DONE_STATUS_PREFIX) ?? false;
+}
+
+export type PromoteCheckMissingDecision = {
+  action: "stop" | "defer_advance";
+  reason: "previous_ship_not_done" | "operator_gate_deferred";
+  /** `Queue outcomes` row of the plan: the same on both paths. */
+  outcome: string;
+  /** `Queue status` to write. */
+  queueStatus: string;
+  /** What the operator does to resume. */
+  message: string;
+};
+
+/**
+ * `agent-kit promote wait` exit 5: a required check never reported on the
+ * promote PR (ADR 2026-12-19_promote-wait-required-check-gap, Amend
+ * 2026-12-24). The row is `deferred-operator` with no second wait. With one
+ * release per plan the queue also stops: a next plan would land on staging
+ * while this release is open, and one tag could then carry two plans.
+ */
+export function decidePromoteCheckMissing(input: {
+  auth: ShipAuth;
+  plan: string;
+  pr: number;
+  missing: readonly string[];
+}): PromoteCheckMissingDecision {
+  const checks = input.missing.length > 0 ? input.missing.join(", ") : "a required check";
+  const outcome = `deferred-operator (gate: promote PR #${input.pr}, no report from ${checks})`;
+  if (input.auth !== "per-plan-release") {
+    return {
+      action: "defer_advance",
+      reason: "operator_gate_deferred",
+      outcome,
+      queueStatus: "running",
+      message: `${input.plan}: PR #${input.pr} waits for ${checks}. The queue goes on.`,
+    };
+  }
+  return {
+    action: "stop",
+    reason: "previous_ship_not_done",
+    outcome,
+    queueStatus: `${SHIP_NOT_DONE_STATUS_PREFIX} ${input.plan}, PR #${input.pr})`,
+    message: [
+      `The queue stopped: the release of ${input.plan} is not done. PR #${input.pr} has no report from ${checks}, and the next plan starts only after this release.`,
+      `To resume: 1) make the check report (the recovery that \`agent-kit promote wait\` printed); 2) merge PR #${input.pr} yourself; 3) run /run-plan-all again. It finishes this release (tag and verification) and then starts the next plan.`,
+    ].join("\n"),
+  };
 }
 
 /** Eventually-consistent post-prod rows that may poll after a green producing step. */

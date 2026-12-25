@@ -3,7 +3,6 @@ import path from "node:path";
 import { confirm, isCancel } from "@clack/prompts";
 import { defineCommand } from "citty";
 import { bold, cyan, green, options as koloristOptions } from "kolorist";
-import type { MergeAllowGate } from "../generator/claude-session-start-hook.js";
 import {
   describeKitStatusLineResult,
   type WriteKitStatusLineResult,
@@ -18,7 +17,7 @@ import { feedInstallsRegistry } from "../installs/index.js";
 import { type ApplyStats, buildManifest, mergeStats, saveManifest } from "../lifecycle/apply.js";
 import { warnIfRunningCliBehindNpm } from "../lifecycle/check-updates.js";
 import {
-  buildMergeAllowGate,
+  buildHookCliCheck,
   formatHooksOffBlock,
   hookCliResolvable,
 } from "../lifecycle/hook-cli.js";
@@ -111,8 +110,8 @@ interface InstallOptions {
   userClaudeSettingsPath?: string;
   /** Apply even when the registry is newer than this CLI (manifest stays capped at KIT_VERSION). */
   allowStaleCli?: boolean;
-  /** Asks before the merge allow rows land while no CLI resolves for the guard hook (issue #172). */
-  mergeAllowGate?: MergeAllowGate;
+  /** True when the hooks find a CLI to run (`buildHookCliCheck`). */
+  hookCliCheck?: () => Promise<boolean>;
   /**
    * Called with what the install is about to write, before the first write.
    * Returning false stops with InstallDeclinedError and nothing written.
@@ -338,7 +337,7 @@ export async function hooksNeedCliBlock(
   env: EnvironmentReport,
   projectRoot: string,
   options: HooksCliLineOptions & {
-    /** Merge allow rows now in `.claude/settings.json` (none when withheld). */
+    /** Merge allow rows of the user in `.claude/settings.json`. */
     mergeAllowWithoutCli?: readonly string[];
     /** The Qwen Code hooks were installed too. */
     qwen?: boolean;
@@ -456,7 +455,7 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
         manifest: draft,
         generatorVersion: KIT_VERSION,
         harnesses,
-        mergeAllowGate: options.mergeAllowGate,
+        hookCliCheck: options.hookCliCheck,
       });
       mergeAllowWithoutCli = personalization.mergeAllowWithoutCli;
       // This manifest already leaves out skill/pack ids whose install skipped
@@ -655,7 +654,7 @@ export const installCommand = defineCommand({
           refresh: args.refresh,
           harnesses,
           recordHarnesses: selection.record,
-          mergeAllowGate: buildMergeAllowGate(projectRoot, { nonInteractive }),
+          hookCliCheck: buildHookCliCheck(projectRoot),
           claudeStatusline: args["claude-statusline"],
           allowStaleCli: args["allow-stale-cli"],
           confirmWrites: async (preview) => {

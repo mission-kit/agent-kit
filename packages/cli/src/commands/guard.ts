@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { defineCommand } from "citty";
 import {
   extractGuardShellInput,
+  formatGuardShellContext,
   formatGuardShellOutput,
   resolveGuardShellFormat,
 } from "../hooks/format-guard-shell.js";
@@ -20,6 +21,8 @@ import {
   prMergeTargets,
   type ShellGuardResult,
 } from "../invariants/shell-guard.js";
+import { recordSessionHour } from "../usage/session-hours.js";
+import { workerContextAnswer } from "../usage/worker-context.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -170,12 +173,15 @@ export interface RunGuardShellHookDeps extends Partial<GuardShellDeps> {
   /** `--command` flag; when set, stdin is not read. */
   command?: string;
   cwd?: string;
+  /** Workspace whose session ledger is used (default: `CLAUDE_PROJECT_DIR`, else the cwd). */
+  projectDir?: string;
 }
 
 /**
  * `guard shell` body with injectable stdin/git (pattern: `runSessionStartHook`).
  * cursor: unchanged (`JSON.stringify(ShellGuardResult)`). claude and qwen: PreToolUse
- * deny JSON or '' for allow; any throw, empty stdin or bad JSON -> '' (fail-open,
+ * deny JSON or '' for allow (claude: plus the answer to `queue worker-context` or the
+ * long-session hint); any throw, empty stdin or bad JSON -> '' (fail-open,
  * exit 0, no systemMessage) per ADR 2026-08-13 Amend (2026-09-27).
  */
 export async function runGuardShellHook(
@@ -186,9 +192,11 @@ export async function runGuardShellHook(
   const run = async (): Promise<string> => {
     let command = typeof deps.command === "string" ? deps.command : "";
     let cwd = deps.cwd ?? process.cwd();
+    let payload: unknown;
     if (!command) {
       const readStdin = deps.readStdin ?? readStdinJson;
-      const input = extractGuardShellInput(await readStdin(), format);
+      payload = await readStdin();
+      const input = extractGuardShellInput(payload, format);
       command = input.command;
       if (input.cwd) cwd = input.cwd;
     }
@@ -198,7 +206,12 @@ export async function runGuardShellHook(
       resolvePrBase: deps.resolvePrBase ?? defaultGuardShellDeps.resolvePrBase,
       isDirectory: deps.isDirectory ?? defaultGuardShellDeps.isDirectory,
     });
-    return formatGuardShellOutput(result, format);
+    const out = formatGuardShellOutput(result, format);
+    if (out || format !== "claude") return out;
+    const project = deps.projectDir ?? process.env.CLAUDE_PROJECT_DIR ?? cwd;
+    const longSession = await recordSessionHour(project, payload);
+    const context = (await workerContextAnswer(payload)) ?? longSession;
+    return context ? formatGuardShellContext(context) : "";
   };
   if (format === "cursor") return run();
   try {
@@ -218,7 +231,7 @@ export const guardCommand = defineCommand({
       meta: {
         name: "shell",
         description:
-          "Evaluate a shell command against the git-workflow / protected-branch deny-list (git checkout|restore|reset --hard|clean -fd + pushes to main/master/prod + gh pr merge / glab mr merge into main/master/prod or an unresolved base + any gh pr merge / glab mr merge not at the head of its own segment (loop body, if, !, xargs, bash -c / sh -c) + any gh api / glab api merge call + direct git push/gh pr create|merge against the public repo). A script file that runs a merge is out of reach. Not a general destructive-command guard: rm -rf, chmod, dd are allowed.",
+          "Evaluate a shell command against the git-workflow / protected-branch deny-list (git checkout|restore|reset --hard|clean -fd + pushes to main/master/prod + forced pushes: --force, -f, +refspec or --mirror on any branch, --force-with-lease only to main/master/prod/staging/develop/homologacao; ALLOW_FORCE_PUSH=1 in the environment the harness starts with lifts that rule, never for main/master/prod + git push --no-verify + gh pr merge --admin + gh pr merge / glab mr merge into main/master/prod or an unresolved base + any gh pr merge / glab mr merge not at the head of its own segment (loop body, if, !, xargs, bash -c / sh -c) + any gh api / glab api merge call + direct git push/gh pr create|merge against the public repo). A script file that runs a merge is out of reach. Not a general destructive-command guard: rm -rf, chmod, dd are allowed.",
       },
       args: {
         json: {

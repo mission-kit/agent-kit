@@ -11,6 +11,7 @@
  *                     this repo's kit (its rules/hooks apply in every workspace);
  *   (d) registry-pin  a semver `registry.ref` pin older than the CLI, so
  *                     `update` would re-apply an old tree.
+ * Doctor adds a fifth row, `session-load`, from `session-load.ts`.
  *
  * Every check is a pure function over injected inputs (paths, env, versions,
  * fetched latest). The gatherer reads the filesystem through injectable
@@ -44,7 +45,12 @@ export function miseToolEntry(packageName: string): string {
   return `"npm:${packageName}" = { version = "latest", allow_low_downloads = true, minimum_release_age = "0s" }`;
 }
 
-export type InstallHealthCheckId = "global-cli" | "node-manager" | "home-install" | "registry-pin";
+export type InstallHealthCheckId =
+  | "global-cli"
+  | "node-manager"
+  | "home-install"
+  | "registry-pin"
+  | "session-load";
 
 /** `info` = nothing to fix, but the check could not fully run (offline, no binary, …). */
 export type InstallHealthSeverity = "ok" | "warning" | "info";
@@ -61,6 +67,7 @@ export interface InstallHealthCheck {
    * `command` runs as is in a terminal; `config-line` goes into the file named
    * in `detail`; `template` is a command with a placeholder (`<new>`) the
    * operator fills in first, so Mission Control never offers it as a terminal copy.
+   * Null with a `fix` is a sentence to read.
    */
   fixKind: "command" | "config-line" | "template" | null;
 }
@@ -75,9 +82,10 @@ const LABELS: Record<InstallHealthCheckId, string> = {
   "node-manager": "Node version manager",
   "home-install": "Home-level install",
   "registry-pin": "Registry pin",
+  "session-load": "session load (approx.)",
 };
 
-function check(
+export function check(
   id: InstallHealthCheckId,
   severity: InstallHealthSeverity,
   detail: string,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Paste-ready profile kits, one per network and name, from docs/community/presence-source.json.
- * Factory-only, same family as comms-draft.mjs. Writes only under .cursor/comms-drafts/presence/
+ * Factory-only. Writes only under .cursor/comms-drafts/presence/
  * (gitignored). Never creates an account and never calls a network.
  *
  *   node .cursor/scripts/presence-kits.mjs                 # every network and name

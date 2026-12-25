@@ -58,6 +58,31 @@ On Claude Code before 2.1.275: `/plugin marketplace add mission-kit/agent-kit`, 
 
 VS Code and Windsurf get partial config generators, not full parity.
 
+In Grok Build, Claude Code and Qwen Code, a shell guard refuses commands that throw away uncommitted work, push to `main` or force a push: [what it covers and what it does not](docs/shell-guard.md).
+
+## MCP server
+
+Skills, plan files and HANDOFF notes for your coding agent. Read-only, no sign-in. Nothing to install: add this URL to any client that takes remote MCP servers over HTTP.
+
+```
+https://mcp.missionkit.io/mcp
+```
+
+In Claude Code:
+
+```bash
+claude mcp add --transport http mission-kit https://mcp.missionkit.io/mcp
+```
+
+| Tool | What it returns |
+|------|-----------------|
+| `search_kit` | Skills and packs that match a task, each with its install command |
+| `get_skill` | The full `SKILL.md` playbook of one skill, to apply in the chat |
+| `draft_plan_file` | A `.plan.md` file from the goal and phases you agreed on, and the path to save it under |
+| `draft_handoff_file` | A `HANDOFF.md` for the next session, and the path to save it under |
+
+The tools return text and write nothing to your repository. Setup for other clients and examples: [mcp/README.md](mcp/README.md).
+
 ## A normal day
 
 ```

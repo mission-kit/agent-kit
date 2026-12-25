@@ -3,7 +3,12 @@ import path from "node:path";
 import { fileExists } from "../utils/fs.js";
 import { writeKitEnv } from "../utils/kit-env.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
-import { claudeRedactions, RedactingStreamBuffer, redactSecrets } from "./backends.js";
+import {
+  claudeRedactions,
+  headlessAgentEnv,
+  RedactingStreamBuffer,
+  redactSecrets,
+} from "./backends.js";
 
 /** Canonical L0 launcher (preferred). */
 const CANONICAL_REL = path.join(KIT_PATHS.kit.scripts, "plan-external-review.sh");
@@ -115,7 +120,7 @@ export async function armExternalPlanReview(
   const implementerModel = options.implementerModel?.trim();
   if (implementerModel) args.push("--implementer-model", implementerModel);
 
-  const env = { ...process.env };
+  const env = headlessAgentEnv({ ...process.env });
   writeKitEnv({ HEADLESS: "1" }, env);
 
   return new Promise((resolve) => {

@@ -1,10 +1,14 @@
 import { KIT_PATHS } from "../utils/kit-paths.js";
 import { QWEN_NAMES_NOTE } from "../utils/qwen-commands.js";
 
+/** Hint for a task switch; session start leaves it out with `usageHints: false`. */
+export const FRESH_SESSION_HINT =
+  "When a plan ends and the next work is another plan, print one line: HANDOFF saved. Start the next plan in a fresh session (`/clear` in Claude Code, a new chat elsewhere).";
+
 /** Shared session hard rules injected on sessionStart (deny/annotate only; no stop). */
 export const HARD_RULES = `# Agent Kit session hard rules (manual mode default)
 
-1. **One phase per chat.** Finish the current phase (or one to-do if the phase is huge), update \`${KIT_PATHS.contract.handoff}\`, then STOP and ask the user before starting the next phase.
+1. **One phase per chat.** Finish the current phase (or one to-do if the phase is huge), update \`${KIT_PATHS.contract.handoff}\`, then STOP and ask the user before starting the next phase. ${FRESH_SESSION_HINT}
 2. **Do not burn the window.** Never run an entire multi-phase plan in one conversation unless the user explicitly ran \`/run-plan\` (or a deprecated alias \`/run-plan-loop\` / \`/run-plan-orchestrated\`).
 3. **Context questions are not optional.** If the user asks about context / contexto / window size, run the context-guardian protocol: warn, offer handoff, do NOT dismiss with "it's fine" and keep coding.
 4. **Read HANDOFF first** when resuming. Do not restart the plan from scratch.
@@ -12,7 +16,7 @@ export const HARD_RULES = `# Agent Kit session hard rules (manual mode default)
 6. **HITL slash commands win.** When waiting for confirmation on \`/git-staging\` or \`/git-prod\` (or similar), do not divert to continue-plan / phase-boundary chatter; stay on that routine until the user answers.
 7. **\`/start-project\` is plan bootstrap, not execute.** Broad Intake Review first, then two gates: (A) single composite question (with active plan: backlog+write / park+write / modify / cancel; without: write / write+backlog (\`Write plan and add to backlog\`) / modify / cancel): approve/write the plan file only, (B) approve the first unit. Goal text in the same message is NOT permission to edit product files. Never "create plan and start Phase 1" in one turn. If HANDOFF already has an active plan, disposition is merged into Gate A composite options; never park silently. Gates use Ask questions per \`${KIT_PATHS.kit.skillsCore}/hitl-gates/SKILL.md\` and \`${KIT_PATHS.kit.rules}/hitl-ask-questions.mdc\`. Fallback: numbered list is path 1.
 8. **\`/continue-plan\` waits for yes.** Summarize next \`[to-do-id]\`, then stop until the user confirms before editing.
-9. **\`/run-plan-all\` is a pure orchestrator.** After the confirm queue Ask, dispatch one Task subagent per plan (run the \`/run-plan\` tick contract inside it). Do not implement that plan's to-dos in the orchestrator window. When Ship auth is \`per-plan-release\`, this window ships one release after each completed plan and waits until it is Done before the next plan. \`Run plans only\` does not ship. A red public sync stops the queue.
+9. **\`/run-plan-all\` is a pure orchestrator.** After the confirm queue Ask, dispatch one Task subagent per to-do, one at a time (each runs one \`/run-plan\` tick and exits). Do not implement to-dos in the orchestrator window. When Ship auth is \`per-plan-release\`, this window ships one release after each completed plan and waits until it is Done before the next plan. \`Run plans only\` does not ship. A red public sync stops the queue.
 10. **Backlog CRUD never activates.** \`/backlog-add\` enqueues (Broad Intake + write Ask + plan file + HANDOFF Backlog) without park, activate, or Gate B. \`/backlog-edit\` / \`/backlog-delete\` / \`/backlog-cancel\` require Ask confirm before mutate; delete archives from Backlog, cancel is soft in place. No Field Report cards for routine backlog CRUD.
 11. **HANDOFF machine fields are bullet fields, not \`##\` headings.** Mission Control parses \`- **Plan:**\`, \`- **Backlog plans:**\`, \`- **Parked plans:**\`, \`- **Run queue:**\` (etc.). Canonical Plan: \`- **Plan:** \\\`name.plan.md\\\`\` or \`none\`. Nested backlog/parked rows: \`- \\\`other.plan.md\\\`\`. Never invent \`## Backlog plans\` / \`## Parked plans\` / \`## Run queue\` headings in place of those fields (Checklist / Current mission go empty or idle).
 12. **Plans inventory is index + HANDOFF.** \`/continue-plan\`, \`/run-plan-all\`, and Broad Intake read \`${KIT_PATHS.local.planIndex}\` and \`${KIT_PATHS.contract.handoff}\` only. Do not glob \`${KIT_PATHS.contract.plans}/*.plan.md\`. Named single-file reads of a known basename remain OK. Delegation stays (ADR \`decisions/2026-07-26_command-orchestration-delegation-pattern.md\`).`;

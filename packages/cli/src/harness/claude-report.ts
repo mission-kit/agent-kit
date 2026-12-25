@@ -62,10 +62,10 @@ export async function assessClaudeCommandAdapters(rootDir: string): Promise<stri
  * shorter claim hid the permission change (public issue #172).
  */
 export const UPDATE_CLAUDE_WRITES =
-  "It writes `.claude/commands/*` and merges into `.claude/settings.json`: the SessionStart and PreToolUse(Bash) guard hooks, allow rows for `gh pr merge` and `glab mr merge`, and deny rows for pushes to main/master and force pushes. It prints every permission row it adds or removes.";
+  "It writes `.claude/commands/*` and merges into `.claude/settings.json`: the SessionStart and PreToolUse(Bash) guard hooks, and deny rows for pushes to main/master and force pushes. It removes the merge allow rows an earlier version wrote. It prints every permission row it adds or removes.";
 
 /**
- * Merge allow rows (`gh pr merge` / `glab mr merge`, kit or hand-written) rely on the
+ * Merge allow rows (`gh pr merge` / `glab mr merge`, hand-written or from an earlier kit version) rely on the
  * PreToolUse(Bash) `agent-kit guard shell` hook (rule `pr-merge-protected-base`) to deny
  * a merge into main. Flags them when neither `.claude/settings.json` nor
  * `.claude/settings.local.json` wires that hook. Silent when the files are absent or

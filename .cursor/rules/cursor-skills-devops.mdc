@@ -26,4 +26,4 @@ alwaysApply: false
 ## Containers and CI
 
 - Docker: pinned base image, multi-stage build, non-root user, `.dockerignore`, no secrets in layers.
-- CI: lint and unit tests first, slow suites after; cache dependencies; pin third-party actions to a commit SHA; give tokens the least scope that works.
+- CI: lint and fast checks first, then E2E on the built artifact with its output uploaded (trace, transcript, screenshots); never raise a threshold or silence a rule to turn a job green; cache dependencies; pin third-party actions to a commit SHA; give tokens the least scope that works.

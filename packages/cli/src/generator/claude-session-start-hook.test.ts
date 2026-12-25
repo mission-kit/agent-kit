@@ -3,11 +3,12 @@ import { chmod, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { makeTempDir } from "../test-support/temp-dir.js";
+import { makeTempDir, makeTempDirSync } from "../test-support/temp-dir.js";
+import { linkTools } from "../test-support/tool-bin.mjs";
 import {
   HEADLESS_ONLY_DENY_RULES,
-  INTERACTIVE_ALLOW_RULES,
   INTERACTIVE_DENY_RULES,
+  RETIRED_MERGE_ALLOW_RULES,
 } from "./claude-permissions.js";
 import {
   buildGuardShellHookCommand,
@@ -16,7 +17,6 @@ import {
   buildSessionStartHookEntry,
   CLAUDE_SETTINGS_REL,
   diffPermissionRows,
-  formatMergeAllowFailClosed,
   formatPermissionsChanged,
   GUARD_SHELL_HOOK_MARKER,
   mergeAllowRowsWithoutGuard,
@@ -28,6 +28,14 @@ import {
 } from "./claude-session-start-hook.js";
 
 const repoRoot = path.resolve(fileURLToPath(import.meta.url), "../../../../..");
+// What the hook scripts and the fake CLIs call. No node and no agent-kit, on any machine.
+const TOOLS = linkTools(makeTempDirSync("ak-claude-hook-tools-"), [
+  "sh",
+  "cat",
+  "dirname",
+  "grep",
+  "head",
+]);
 
 describe("buildSessionStartHookCommand", () => {
   it("carries the marker, uses ${CLAUDE_PROJECT_DIR} (not a monorepo-relative path), and has no node -e unwrapper", () => {
@@ -61,7 +69,7 @@ describe("buildSessionStartHookCommand", () => {
     );
 
     const env: NodeJS.ProcessEnv = {
-      PATH: "/usr/bin:/bin",
+      PATH: TOOLS,
       HOME: project,
       CLAUDE_PROJECT_DIR: project,
     };
@@ -101,7 +109,7 @@ describe("buildSessionStartHookCommand", () => {
     await writeFile(path.join(bin, "agent-kit"), cli);
     await chmod(path.join(bin, "agent-kit"), 0o755);
     const env: NodeJS.ProcessEnv = {
-      PATH: `${bin}:/usr/bin:/bin`,
+      PATH: `${bin}:${TOOLS}`,
       HOME: project,
       CLAUDE_PROJECT_DIR: project,
     };
@@ -164,7 +172,7 @@ describe("buildSessionStartHookCommand", () => {
     const a = await setup(newResolver);
     const viaBin = run(
       {
-        PATH: "/usr/bin:/bin",
+        PATH: TOOLS,
         HOME: a.project,
         CLAUDE_PROJECT_DIR: a.project,
         AGENT_KIT_HOOK_BIN: path.join(a.bin, "agent-kit"),
@@ -177,7 +185,7 @@ describe("buildSessionStartHookCommand", () => {
     // Older resolver without run_agent_kit: falls back to exec $AGENT_KIT_RESOLVED.
     const b = await setup(oldResolver);
     const viaPath = run(
-      { PATH: `${b.bin}:/usr/bin:/bin`, HOME: b.project, CLAUDE_PROJECT_DIR: b.project },
+      { PATH: `${b.bin}:${TOOLS}`, HOME: b.project, CLAUDE_PROJECT_DIR: b.project },
       b.project,
     );
     expect(viaPath.status).toBe(0);
@@ -200,7 +208,7 @@ describe("buildSessionStartHookCommand", () => {
     // PATH has no agent-kit; only the project-local stub can satisfy the resolve.
     const result = spawnSync("sh", ["-c", buildSessionStartHookCommand()], {
       cwd: project,
-      env: { PATH: "/usr/bin:/bin", HOME: project, CLAUDE_PROJECT_DIR: project },
+      env: { PATH: TOOLS, HOME: project, CLAUDE_PROJECT_DIR: project },
       encoding: "utf8",
     });
     expect(result.status).toBe(0);
@@ -292,7 +300,6 @@ describe("mergeSessionStartHookIntoSettings", () => {
     }
     expect(JSON.parse(first.content ?? "{}").permissions.allow).toEqual([
       "Bash(git push origin *)",
-      ...INTERACTIVE_ALLOW_RULES,
     ]);
 
     const second = mergeSessionStartHookIntoSettings(first.content);
@@ -303,107 +310,42 @@ describe("mergeSessionStartHookIntoSettings", () => {
   it("leaves a non-array permissions.deny or permissions.allow untouched", () => {
     const badDeny = JSON.stringify({ permissions: { deny: "Bash(rm *)" } });
     const parsed = JSON.parse(mergeSessionStartHookIntoSettings(badDeny).content ?? "{}");
-    expect(parsed.permissions).toEqual({ deny: "Bash(rm *)", allow: [...INTERACTIVE_ALLOW_RULES] });
+    expect(parsed.permissions).toEqual({ deny: "Bash(rm *)" });
     const badAllow = JSON.stringify({ permissions: { allow: "Bash(ls)" } });
     const both = JSON.parse(mergeSessionStartHookIntoSettings(badAllow).content ?? "{}");
     expect(both.permissions).toEqual({ allow: "Bash(ls)", deny: [...INTERACTIVE_DENY_RULES] });
   });
 
-  it("unions the interactive allow rows ledger-aware: a deleted row stays deleted", () => {
+  it("writes no allow row, with or without a ledger", () => {
+    expect(JSON.parse(mergeSessionStartHookIntoSettings(null).content ?? "{}").permissions).toEqual(
+      {
+        deny: [...INTERACTIVE_DENY_RULES],
+      },
+    );
+  });
+
+  it("removes only the merge allow rows the ledger records, and only when authorized", () => {
+    const [kitRow, operatorRow] = RETIRED_MERGE_ALLOW_RULES as [string, string];
     const ledger = {
       schemaVersion: 1 as const,
       denyRowsWritten: [...INTERACTIVE_DENY_RULES],
-      allowRowsWritten: [...INTERACTIVE_ALLOW_RULES],
+      allowRowsWritten: [kitRow],
       hookEntriesWritten: [],
       statusLineWritten: [],
     };
-    const raw = JSON.stringify({
-      permissions: { deny: [...INTERACTIVE_DENY_RULES], allow: ["Bash(mine)"] },
-    });
-    const kept = mergeSessionStartHookIntoSettings(raw, { ledger });
-    expect(JSON.parse(kept.content ?? "{}").permissions.allow).toEqual(["Bash(mine)"]);
-    const fresh = mergeSessionStartHookIntoSettings(raw, {
-      ledger: { ...ledger, allowRowsWritten: [] },
-    });
-    expect(JSON.parse(fresh.content ?? "{}").permissions.allow).toEqual([
+    const raw = JSON.stringify({ permissions: { allow: ["Bash(mine)", kitRow, operatorRow] } });
+    const allowOf = (merged: { content: string | null }) =>
+      JSON.parse(merged.content ?? "{}").permissions.allow;
+    expect(allowOf(mergeSessionStartHookIntoSettings(raw, { ledger }))).toEqual([
       "Bash(mine)",
-      ...INTERACTIVE_ALLOW_RULES,
+      operatorRow,
     ]);
-    expect(fresh.ledgerAdditions?.allowRowsWritten).toEqual([...INTERACTIVE_ALLOW_RULES]);
-    // Unauthorized with no ledger: the guard hook stays pending, so no allow row is offered.
-    const dry = mergeSessionStartHookIntoSettings(raw, { authorized: false });
-    expect(dry.pending?.allowRows).toEqual([]);
-    expect(dry.mergeAllowWithheld).toEqual([...INTERACTIVE_ALLOW_RULES]);
-  });
-
-  describe("fail closed: merge allow rows need the guard hook in the same file", () => {
-    const guardDeleted = {
-      schemaVersion: 1 as const,
-      denyRowsWritten: [...INTERACTIVE_DENY_RULES],
-      allowRowsWritten: [] as string[],
-      hookEntriesWritten: [
-        { event: "SessionStart", marker: SESSION_START_HOOK_MARKER },
-        { event: "PreToolUse", marker: GUARD_SHELL_HOOK_MARKER },
-      ],
-      statusLineWritten: [] as string[],
-    };
-    const noGuard = (allow: string[]) =>
-      JSON.stringify({
-        hooks: { SessionStart: [{ hooks: [buildSessionStartHookEntry()] }] },
-        permissions: { deny: [...INTERACTIVE_DENY_RULES], allow },
-      });
-
-    it("does not write the rows or record them in the ledger", () => {
-      const merged = mergeSessionStartHookIntoSettings(noGuard(["Bash(mine)"]), {
-        ledger: guardDeleted,
-      });
-      expect(JSON.parse(merged.content ?? "{}").permissions.allow).toEqual(["Bash(mine)"]);
-      expect(merged.status).toBe("unchanged");
-      expect(merged.ledgerAdditions?.allowRowsWritten).toEqual([]);
-      expect(merged.mergeAllowWithheld).toEqual([...INTERACTIVE_ALLOW_RULES]);
-      expect(merged.mergeAllowDropped).toBeUndefined();
-    });
-
-    it("removes the rows the ledger says the kit wrote", () => {
-      const ledger = { ...guardDeleted, allowRowsWritten: [...INTERACTIVE_ALLOW_RULES] };
-      const merged = mergeSessionStartHookIntoSettings(
-        noGuard(["Bash(mine)", ...INTERACTIVE_ALLOW_RULES]),
-        { ledger },
-      );
-      expect(merged.status).toBe("refreshed");
-      expect(JSON.parse(merged.content ?? "{}").permissions.allow).toEqual(["Bash(mine)"]);
-      expect(merged.mergeAllowDropped).toEqual([...INTERACTIVE_ALLOW_RULES]);
-      expect(merged.mergeAllowWithheld).toBeUndefined();
-    });
-
-    it("never touches a merge row the operator added, and never adopts it into the ledger", () => {
-      const operatorRow = INTERACTIVE_ALLOW_RULES[1] as string;
-      let raw = noGuard(["Bash(mine)", operatorRow]);
-      for (let run = 0; run < 2; run++) {
-        const merged = mergeSessionStartHookIntoSettings(raw, { ledger: guardDeleted });
-        expect(JSON.parse(merged.content ?? "{}").permissions.allow).toEqual([
-          "Bash(mine)",
-          operatorRow,
-        ]);
-        expect(merged.ledgerAdditions?.allowRowsWritten).toEqual([]);
-        expect(merged.mergeAllowDropped).toBeUndefined();
-        raw = merged.content ?? "";
-      }
-      // No ledger at all: nothing says the kit wrote it, so it stays as well.
-      const noLedger = mergeSessionStartHookIntoSettings(
-        JSON.stringify({ permissions: { allow: [operatorRow] } }),
-        { authorized: false },
-      );
-      expect(JSON.parse(noLedger.content ?? "{}").permissions.allow).toEqual([operatorRow]);
-    });
-
-    it("writes the rows when the guard hook is present", () => {
-      const merged = mergeSessionStartHookIntoSettings(null);
-      expect(JSON.parse(merged.content ?? "{}").permissions.allow).toEqual([
-        ...INTERACTIVE_ALLOW_RULES,
-      ]);
-      expect(merged.mergeAllowWithheld).toBeUndefined();
-    });
+    const untouched = ["Bash(mine)", kitRow, operatorRow];
+    expect(allowOf(mergeSessionStartHookIntoSettings(raw, { ledger, authorized: false }))).toEqual(
+      untouched,
+    );
+    // No ledger: nothing says the kit wrote them.
+    expect(allowOf(mergeSessionStartHookIntoSettings(raw))).toEqual(untouched);
   });
 
   it("degrades to print-instructions on unparseable existing JSON, never guesses/overwrites", () => {
@@ -522,7 +464,7 @@ describe("writeClaudeSessionStartHook", () => {
     expect(result.status).toBe("applied");
     const parsed = JSON.parse(await readFile(path.join(dir, "settings.json"), "utf8"));
     expect(parsed.permissions).toEqual({
-      allow: ["Bash(git status:*)", ...INTERACTIVE_ALLOW_RULES],
+      allow: ["Bash(git status:*)"],
       deny: [...INTERACTIVE_DENY_RULES],
     });
     expect(parsed.hooks.SessionStart).toHaveLength(1);
@@ -566,9 +508,7 @@ describe("writeClaudeSessionStartHook", () => {
     );
     const first = await writeClaudeSessionStartHook(root);
     const added = (first.permissionChanges ?? []).filter((c) => c.change === "added");
-    expect(added.filter((c) => c.kind === "allow").map((c) => c.row)).toEqual([
-      ...INTERACTIVE_ALLOW_RULES,
-    ]);
+    expect(added.filter((c) => c.kind === "allow")).toEqual([]);
     expect(added.filter((c) => c.kind === "deny").map((c) => c.row)).toEqual([
       ...INTERACTIVE_DENY_RULES,
     ]);
@@ -577,46 +517,11 @@ describe("writeClaudeSessionStartHook", () => {
     expect(second.permissionChanges).toEqual([]);
   });
 
-  it("withholds merge allow rows when the ledger records the guard hook as deleted", async () => {
-    const root = await makeTempDir("ak-claude-settings-noguard-");
-    await mkdir(path.join(root, ".claude"), { recursive: true });
-    await mkdir(path.join(root, ".cursor"), { recursive: true });
-    await writeFile(
-      path.join(root, CLAUDE_SETTINGS_REL),
-      JSON.stringify({
-        hooks: { SessionStart: [{ hooks: [buildSessionStartHookEntry()] }] },
-        permissions: { deny: [...INTERACTIVE_DENY_RULES] },
-      }),
-      "utf8",
-    );
-    await writeFile(
-      path.join(root, ".cursor", "agent-kit.claude-settings.json"),
-      JSON.stringify({
-        schemaVersion: 1,
-        denyRowsWritten: [...INTERACTIVE_DENY_RULES],
-        hookEntriesWritten: [
-          { event: "SessionStart", marker: SESSION_START_HOOK_MARKER },
-          { event: "PreToolUse", marker: GUARD_SHELL_HOOK_MARKER },
-        ],
-      }),
-      "utf8",
-    );
-    const result = await writeClaudeSessionStartHook(root, { authorized: true });
-    expect(result.mergeAllowWithoutGuard).toEqual([]);
-    expect(result.mergeAllowWithheld).toEqual([...INTERACTIVE_ALLOW_RULES]);
-    expect(result.permissionChanges).toEqual([]);
-    const settings = await readFile(path.join(root, CLAUDE_SETTINGS_REL), "utf8");
-    expect(JSON.parse(settings).permissions.allow).toBeUndefined();
-    const line = formatMergeAllowFailClosed(result).join("\n");
-    expect(line).toContain("did not write");
-    expect(line).toContain("pr-merge-protected-base");
-  });
-
   it("removes kit merge allow rows and says so; an operator row stays and is still warned", async () => {
     const root = await makeTempDir("ak-claude-settings-noguard-");
     await mkdir(path.join(root, ".claude"), { recursive: true });
     await mkdir(path.join(root, ".cursor"), { recursive: true });
-    const [kitRow, operatorRow] = INTERACTIVE_ALLOW_RULES as [string, string];
+    const [kitRow, operatorRow] = RETIRED_MERGE_ALLOW_RULES as [string, string];
     const before = JSON.stringify({
       hooks: { SessionStart: [{ hooks: [buildSessionStartHookEntry()] }] },
       permissions: { deny: [...INTERACTIVE_DENY_RULES], allow: [kitRow, operatorRow] },
@@ -636,19 +541,14 @@ describe("writeClaudeSessionStartHook", () => {
       "utf8",
     );
     const result = await writeClaudeSessionStartHook(root, { authorized: true });
-    expect(result.mergeAllowDropped).toEqual([kitRow]);
     expect(result.mergeAllowWithoutGuard).toEqual([operatorRow]);
     const settings = JSON.parse(await readFile(path.join(root, CLAUDE_SETTINGS_REL), "utf8"));
     expect(settings.permissions.allow).toEqual([operatorRow]);
     const lines = formatPermissionsChanged(result.permissionChanges ?? [], {
       mergeAllowWithoutGuard: result.mergeAllowWithoutGuard ?? [],
-      mergeAllowDropped: result.mergeAllowDropped,
     }).join("\n");
-    expect(lines).toContain(
-      `- allow ${kitRow} -- removed by the kit: no PreToolUse(Bash) guard hook`,
-    );
+    expect(lines).toContain(`- allow ${kitRow} -- written by an earlier kit version`);
     expect(lines).toMatch(/WARNING/);
-    expect(formatMergeAllowFailClosed(result).join("\n")).toContain(`removed ${kitRow}`);
   });
 });
 
@@ -658,7 +558,7 @@ describe("permission change report", () => {
   });
   const after = JSON.stringify({
     permissions: {
-      allow: ["Bash(npm test)", ...INTERACTIVE_ALLOW_RULES],
+      allow: ["Bash(npm test)", ...RETIRED_MERGE_ALLOW_RULES],
       deny: ["Bash(rm -rf *)", INTERACTIVE_DENY_RULES[0]],
     },
   });
@@ -666,7 +566,7 @@ describe("permission change report", () => {
   it("diffPermissionRows lists added and removed rows per kind", () => {
     const changes = diffPermissionRows(before, after);
     expect(changes).toEqual([
-      ...INTERACTIVE_ALLOW_RULES.map((row) => ({ change: "added", kind: "allow", row })),
+      ...RETIRED_MERGE_ALLOW_RULES.map((row) => ({ change: "added", kind: "allow", row })),
       { change: "removed", kind: "allow", row: "Bash(old row)" },
       { change: "added", kind: "deny", row: INTERACTIVE_DENY_RULES[0] },
     ]);
@@ -674,18 +574,17 @@ describe("permission change report", () => {
     expect(diffPermissionRows(after, after)).toEqual([]);
   });
 
-  it("names each row and the merge rows' compensating control", () => {
+  it("names each row and why it changed", () => {
     const lines = formatPermissionsChanged(diffPermissionRows(before, after), {
       mergeAllowWithoutGuard: [],
     });
     const text = lines.join("\n");
     expect(lines[0]).toBe(`Permissions changed in ${CLAUDE_SETTINGS_REL}:`);
-    for (const row of INTERACTIVE_ALLOW_RULES) {
+    for (const row of RETIRED_MERGE_ALLOW_RULES) {
       expect(text).toContain(`+ allow ${row}`);
     }
-    expect(text).toContain("`pr-merge-protected-base`");
     expect(text).toContain("- allow Bash(old row)");
-    expect(text).toContain(`+ deny ${INTERACTIVE_DENY_RULES[0]}`);
+    expect(text).toContain(`+ deny ${INTERACTIVE_DENY_RULES[0]} -- narrows permissions`);
     expect(text).not.toMatch(/WARNING/);
   });
 
@@ -694,8 +593,8 @@ describe("permission change report", () => {
   });
 
   it("mergeAllowRowsWithoutGuard needs a PreToolUse Bash group carrying the guard marker", () => {
-    const allow = { permissions: { allow: [...INTERACTIVE_ALLOW_RULES, "Bash(npm test)"] } };
-    expect(mergeAllowRowsWithoutGuard(allow)).toEqual([...INTERACTIVE_ALLOW_RULES]);
+    const allow = { permissions: { allow: [...RETIRED_MERGE_ALLOW_RULES, "Bash(npm test)"] } };
+    expect(mergeAllowRowsWithoutGuard(allow)).toEqual([...RETIRED_MERGE_ALLOW_RULES]);
     const guarded = {
       ...allow,
       hooks: { PreToolUse: [{ matcher: "Bash", hooks: [buildGuardShellHookEntry()] }] },
@@ -705,7 +604,7 @@ describe("permission change report", () => {
       ...allow,
       hooks: { PreToolUse: [{ matcher: "Edit", hooks: [buildGuardShellHookEntry()] }] },
     };
-    expect(mergeAllowRowsWithoutGuard(wrongMatcher)).toEqual([...INTERACTIVE_ALLOW_RULES]);
+    expect(mergeAllowRowsWithoutGuard(wrongMatcher)).toEqual([...RETIRED_MERGE_ALLOW_RULES]);
     expect(mergeAllowRowsWithoutGuard({ permissions: { allow: ["Bash(npm test)"] } })).toEqual([]);
   });
 });
@@ -739,7 +638,7 @@ describe("buildGuardShellHookCommand end-to-end (sh -c, PreToolUse stdin)", () =
   const run = (project: string, env: NodeJS.ProcessEnv = {}) =>
     spawnSync("sh", ["-c", buildGuardShellHookCommand()], {
       cwd: project,
-      env: { PATH: "/usr/bin:/bin", HOME: project, CLAUDE_PROJECT_DIR: project, ...env },
+      env: { PATH: TOOLS, HOME: project, CLAUDE_PROJECT_DIR: project, ...env },
       input: stdin,
       encoding: "utf8",
     });
@@ -763,7 +662,7 @@ describe("buildGuardShellHookCommand end-to-end (sh -c, PreToolUse stdin)", () =
   it("CLI unresolved: exit 0 and empty stdout (no degraded text)", async () => {
     const project = await setup(await readResolver());
     await rm(path.join(project, "node_modules"), { recursive: true });
-    const env = { PATH: "/usr/bin:/bin" };
+    const env = { PATH: TOOLS };
     expect(
       spawnSync("sh", ["-c", "command -v agent-kit"], { env, encoding: "utf8" }).status,
     ).not.toBe(0); // precondition
@@ -804,7 +703,7 @@ describe("buildGuardShellHookCommand end-to-end (sh -c, PreToolUse stdin)", () =
     );
     expect(
       spawnSync("sh", ["-c", "command -v node"], {
-        env: { PATH: "/usr/bin:/bin" },
+        env: { PATH: TOOLS },
         encoding: "utf8",
       }).status,
     ).not.toBe(0); // precondition
@@ -893,14 +792,10 @@ describe("ledger-aware settings merge", () => {
     settings.hooks = {};
     await writeFile(path.join(root, CLAUDE_SETTINGS_REL), JSON.stringify(settings), "utf8");
     const r = await writeClaudeSessionStartHook(root);
-    // The guard hook is gone, so the kit merge allow rows go too (fail closed).
-    expect(r.status).toBe("refreshed");
-    expect(r.mergeAllowDropped).toEqual([...INTERACTIVE_ALLOW_RULES]);
+    expect(r.status).toBe("unchanged");
     const after = await readJson(root, CLAUDE_SETTINGS_REL);
     expect(after.hooks.SessionStart ?? []).toHaveLength(0);
     expect(after.hooks.PreToolUse ?? []).toHaveLength(0);
-    expect(after.permissions.allow).toEqual([]);
-    expect((await writeClaudeSessionStartHook(root)).status).toBe("unchanged");
   });
 
   it("a new kit row (absent from present and ledger) is added once, idempotently", () => {

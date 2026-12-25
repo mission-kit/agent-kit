@@ -1,6 +1,7 @@
 ---
 name: memory-extractor
 description: Extract learnings into .cursor/memory/, dedupe entries, update _index.md. Use after milestones, before heavy handoff, or "save what we learned".
+model: inherit
 readonly: false
 rules:
   - memory-loop

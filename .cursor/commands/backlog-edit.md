@@ -48,6 +48,8 @@ Examples:
 
    **Fallback:** numbered list in chat when Ask questions is unavailable.
 
+   **Forge sync:** with a GitHub or GitLab `origin` and its CLI signed in, unless `## Forge roadmap sync` in `.cursor/project-context.md` says `Off.`, list the owed milestone and issue writes in the question: [forge-roadmap-sync](../skills/core/forge-roadmap-sync/SKILL.md).
+
 4. **Cancel / skipped:** stop. No edits.
 
 5. **On confirm:** apply only plan-file edits (frontmatter + body). Do not:

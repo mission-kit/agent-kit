@@ -1,7 +1,7 @@
 import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { INTERACTIVE_ALLOW_RULES } from "../generator/claude-permissions.js";
+import { RETIRED_MERGE_ALLOW_RULES } from "../generator/claude-permissions.js";
 import {
   assessClaudeCommandAdapters,
   assessClaudeGuardProbe,
@@ -355,7 +355,7 @@ describe("assessClaudeGuardProbe", () => {
 });
 
 describe("assessClaudeMergeAllowGuard", () => {
-  const mergeRows = [...INTERACTIVE_ALLOW_RULES];
+  const mergeRows = [...RETIRED_MERGE_ALLOW_RULES];
   const guardGroup = { matcher: "Bash", hooks: [{ command: "x guard shell --format claude" }] };
 
   async function setup(files: Record<string, unknown>) {
@@ -577,7 +577,7 @@ describe("assessClaudeCommandAdapters", () => {
     const [msg] = await assessClaudeCommandAdapters(root);
     expect(msg).not.toMatch(/writes only/);
     expect(msg).toContain(".claude/settings.json");
-    expect(msg).toContain("allow rows");
+    expect(msg).toContain("removes the merge allow rows an earlier version wrote");
     expect(msg).toContain("deny rows");
   });
 

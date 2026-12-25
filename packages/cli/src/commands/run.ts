@@ -3,9 +3,9 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { defineCommand } from "citty";
 import { shouldUseLiveTui, withLiveTui } from "../mission-control/live-run.js";
-import type { AgentBackend, SpawnInfo, VersionFn } from "../plan-loop/backends.js";
+import type { AgentBackend, BackendId, SpawnInfo, VersionFn } from "../plan-loop/backends.js";
 import { getBackend } from "../plan-loop/backends.js";
-import type { WhichFn } from "../plan-loop/detect.js";
+import type { DetectResult, WhichFn } from "../plan-loop/detect.js";
 import { detectAgentBackend, listDetectBackendIds } from "../plan-loop/detect.js";
 import {
   buildDispatchPrompt,
@@ -32,13 +32,18 @@ import {
   CLAUDE_SUBAGENT_MODEL_ENV,
   type DriverWorkerExport,
   describeResolvedRoles,
+  describeTierRoles,
   describeWorkerExport,
   driverWorkerExport,
   loadRolesContext,
+  loadTierRoles,
+  type ModelRoles,
   readDriverWorkerEnv,
+  readPlanRoleOverrides,
   resolveReviewJobRole,
   resolveSubworkerModel,
   resolveWorkerRole,
+  workerUsesTiers,
 } from "../plan-loop/model-roles.js";
 import { resolveActivePlanPath } from "../plan-loop/plan-state.js";
 import {
@@ -52,8 +57,16 @@ import {
   type QueueLeaseEnv,
   type QueueLeaseHandle,
 } from "../plan-loop/queue-lease.js";
+import { resultNonce } from "../plan-loop/result-nonce.js";
 import { REVIEW_PACK_SLASH, runReviewJob } from "../plan-loop/review-job.js";
 import { type DriverRunOptions, type RunRolesOptions, runPlanLoop } from "../plan-loop/run-loop.js";
+import {
+  activePlanText,
+  describeFallback,
+  resolveConfirmedPick,
+  type TierDeps,
+  TierRouter,
+} from "../plan-loop/tier-routing.js";
 import {
   dispatchStopLabel,
   formatBackendUnavailable,
@@ -93,6 +106,8 @@ export interface ExecuteRunInput {
    */
   note?: string;
   whichFn?: WhichFn;
+  /** Test seam: availability probes of the tier resolver. */
+  tierDeps?: TierDeps;
   /** Test seam: replacement for `node:child_process` spawn (dispatch paths). */
   spawnFn?: typeof spawn;
   /** Test seam: `claude --version` reader (claude dispatch only). */
@@ -137,11 +152,34 @@ async function dispatchSubworkerEnv(
 ): Promise<NodeJS.ProcessEnv | undefined> {
   const detected = await detectAgentBackend(backendRequest, whichFn);
   if (!detected.ok) return undefined;
-  const sub = resolveSubworkerModel({ backend: detected.id, roles: runRoles.roles });
+  const tierSub = await runRoles.tier?.router.subworkerFor(detected.id, null);
+  const sub = resolveSubworkerModel({
+    backend: detected.id,
+    roles: runRoles.roles,
+    ...(tierSub ? { tier: tierSub } : {}),
+  });
   if (sub.warning) note(`roles: ${sub.warning}`);
   return sub.model && detected.id === "claude"
     ? { [CLAUDE_SUBAGENT_MODEL_ENV]: sub.model }
     : undefined;
+}
+
+/** Subworker model and child env for a session the tier map resolved. */
+function tierSubworker(router: TierRouter, roles: ModelRoles, planText: string | null = null) {
+  return async (backend: BackendId) => {
+    const resolved = resolveSubworkerModel({
+      backend,
+      roles,
+      ...(planText ? { plan: readPlanRoleOverrides(planText) } : {}),
+      tier: await router.subworkerFor(backend, planText),
+    });
+    return {
+      resolved,
+      ...(resolved.model && backend === "claude"
+        ? { env: { [CLAUDE_SUBAGENT_MODEL_ENV]: resolved.model } }
+        : {}),
+    };
+  };
 }
 
 /**
@@ -178,6 +216,14 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
   let backendRequest = input.backend.trim() || "auto";
   let model = input.model?.trim() || undefined;
   let runRoles: RunRolesOptions | undefined;
+  // Auto tier routing (ADR 2026-12-19): set when `roles.tiers` exists and the
+  // worker resolves to `auto` with no model beside it.
+  let router: TierRouter | undefined;
+  const tierRouter = (roles: ModelRoles) =>
+    new TierRouter(root, roles.tiers ?? {}, {
+      ...(input.whichFn ? { whichFn: input.whichFn } : {}),
+      ...input.tierDeps,
+    });
   let dispatchEnv: NodeJS.ProcessEnv | undefined;
   const rolesWarnings: string[] = [];
   // Env a run-plan-all driver hands to its agent's nested run-plan (ADR
@@ -208,6 +254,17 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
       ...(worker.modelSource ? { modelSource: worker.modelSource } : {}),
       reviewer: ctx.reviewer,
     };
+    if (ctx.roles.tiers) {
+      const routed = workerUsesTiers(worker, ctx.roles);
+      const forRun = tierRouter(ctx.roles);
+      runRoles.tier = { router: forRun, routed };
+      if (routed) router = forRun;
+    }
+  } else if (slash !== REVIEW_PACK_SLASH && backendRequest.toLowerCase() === "auto" && !model) {
+    // Any other slash reads no role but the map: `auto` is the standard tier.
+    const tiers = await loadTierRoles(root);
+    if (!tiers.ok) return { exitCode: 1, error: tiers.error };
+    if (tiers.roles.tiers) router = tierRouter(tiers.roles);
   }
   if (slash === REVIEW_PACK_SLASH) {
     // The reviewer role: flag > roles.reviewer > auto; the identical model is
@@ -246,7 +303,10 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
       slash: DRIVER_DISPATCH_SLASH,
       backend: backendRequest,
       model,
-      ...(runRoles
+      ...(router && runRoles
+        ? { tier: { router, subworker: tierSubworker(router, runRoles.roles) } }
+        : {}),
+      ...(runRoles && !router
         ? { env: await dispatchSubworkerEnv(backendRequest, runRoles, rolesNote, input.whichFn) }
         : {}),
       dryRun: input.dryRun,
@@ -263,13 +323,57 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
     return { exitCode };
   }
 
-  const detected = await detectAgentBackend(backendRequest, input.whichFn);
+  let detected: DetectResult;
+  if (router) {
+    // run-plan previews here and asks per tick inside the loop; a dry run
+    // never asks. Every other session resolves (and asks) once, now.
+    const planText = kind === "run-plan" ? await activePlanText(root) : null;
+    const current = router;
+    const picked =
+      kind === "run-plan" || input.dryRun
+        ? await current.pick(planText)
+        : await resolveConfirmedPick(current, async () => planText, {
+            policy: input.noHitl ? "off" : "prompt",
+            say: (line) => console.log(line),
+          });
+    if (picked.kind === "stop") return { exitCode: 1, error: picked.message };
+    if (picked.kind === "unconfirmed") {
+      return { exitCode: picked.stop.exitCode, error: picked.message };
+    }
+    if (picked.kind === "interrupted") return { exitCode: 0, stdout: picked.reason };
+    const pick = "pick" in picked ? picked.pick : picked;
+    detected = { ok: true, id: pick.backend, bin: pick.bin };
+    model = pick.model;
+    if (kind !== "run-plan" || input.dryRun) {
+      if (pick.kind === "ask") {
+        console.log(
+          `roles: ${pick.local.backend}/${pick.local.model} is unavailable (${pick.reason}); a real run asks before it uses ${pick.backend}`,
+        );
+      } else {
+        if (pick.warning) console.log(`roles: ${pick.warning}`);
+        const moved = describeFallback(pick, "session");
+        if (moved) console.log(moved);
+      }
+      const sub = await tierSubworker(current, runRoles?.roles ?? {}, planText)(pick.backend);
+      if (sub.resolved.warning) console.log(`roles: ${sub.resolved.warning}`);
+      dispatchEnv = sub.env;
+      // Countdown trusts only a line that carries its nonce (stripped before echo).
+      console.log(`${resultNonce() ?? ""}${describeTierRoles(pick, sub.resolved)}`);
+    }
+  } else {
+    detected = await detectAgentBackend(backendRequest, input.whichFn);
+  }
   if (!detected.ok) {
     return { exitCode: 1, error: detected.message };
   }
-  if (runRoles && kind !== "run-plan") {
+  if (runRoles && !router && kind !== "run-plan") {
     // run-plan-all: the queue session's Task workers are the subworkers.
-    const sub = resolveSubworkerModel({ backend: detected.id, roles: runRoles.roles });
+    const tierSub = await runRoles.tier?.router.subworkerFor(detected.id, null);
+    const sub = resolveSubworkerModel({
+      backend: detected.id,
+      roles: runRoles.roles,
+      ...(tierSub ? { tier: tierSub } : {}),
+    });
     if (sub.warning) console.log(`roles: ${sub.warning}`);
     if (sub.model && detected.id === "claude") {
       dispatchEnv = { [CLAUDE_SUBAGENT_MODEL_ENV]: sub.model };
@@ -296,7 +400,7 @@ export async function executeRun(input: ExecuteRunInput): Promise<ExecuteRunResu
     }
     if (input.dryRun) {
       const preview = [
-        `--dry-run: alias agent-kit run-plan (backend ${detected.id} at ${displayPath(detected.bin)}${runRoles ? `, from ${runRoles.backendSource}` : ""})`,
+        `--dry-run: alias agent-kit run-plan (backend ${detected.id} at ${displayPath(detected.bin)}${runRoles ? `, from ${router ? "roles.tiers" : runRoles.backendSource}` : ""})`,
         "No agent will be started. Tick prompt is the existing run-plan loop prompt.",
       ].join("\n");
       return { exitCode: 0, stdout: preview };

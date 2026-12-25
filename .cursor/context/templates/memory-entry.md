@@ -10,6 +10,8 @@ H1 title = short summary. Compact body:
 - **Error:** symptom / message / context
 - **Cause:** root cause
 - **Solution:** what to do
+- **Prevention:** the test, guard or rule that now stops this class of error, with its path; or `none` and why. "More attention" is not a prevention: name a check, or the plan that will add one
+- **Detection:** what showed the problem, and what could have shown it sooner (optional)
 - **Files:** paths touched (optional)
 - **Tags:** lowercase keywords, comma-separated
 

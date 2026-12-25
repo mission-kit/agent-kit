@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderClaudeMd, SHIPPED_COMMIT_SECTION } from "../generator/claude-kit-load.js";
 import {
-  INTERACTIVE_ALLOW_RULES,
   INTERACTIVE_DENY_RULES,
+  RETIRED_MERGE_ALLOW_RULES,
 } from "../generator/claude-permissions.js";
 import { mergeSessionStartHookIntoSettings } from "../generator/claude-session-start-hook.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
@@ -36,8 +36,8 @@ async function fixture(
   const root = await makeTempDir("ak-update-claude-drift-");
   await mkdir(path.join(root, ".cursor"), { recursive: true });
   if (opts.projectCli ?? true) {
-    // A project-local CLI the hooks resolve, so the merge allow gate (issue #172) does not
-    // depend on an `agent-kit` on the test machine's PATH.
+    // A project-local CLI the hooks resolve, so the "hooks are off" block does not depend on
+    // an `agent-kit` on the test machine's PATH.
     await mkdir(path.join(root, "node_modules", ".bin"), { recursive: true });
     await writeFile(path.join(root, "node_modules", ".bin", "agent-kit"), "#!/bin/sh\n", {
       mode: 0o755,
@@ -131,25 +131,25 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
     expect(manifest.protected).toEqual([SETTINGS]);
   });
 
-  it("prints a permissions changed block naming each added row and its control, once", async () => {
+  it("prints a permissions changed block naming each added row, once, and adds no allow row", async () => {
     const root = await fixture();
     await mkdir(path.join(root, ".claude"), { recursive: true });
     const parsed = JSON.parse(mergeSessionStartHookIntoSettings(null).content as string);
-    delete parsed.permissions.allow;
+    delete parsed.permissions;
     await writeFile(path.join(root, SETTINGS), `${JSON.stringify(parsed, null, 2)}\n`, "utf8");
 
     const out = await runUpdate(root, true);
 
     expect(out).toContain(`Permissions changed in ${SETTINGS}:`);
-    for (const row of INTERACTIVE_ALLOW_RULES) expect(out).toContain(`+ allow ${row}`);
-    expect(out).toContain("`pr-merge-protected-base`");
+    for (const row of INTERACTIVE_DENY_RULES) expect(out).toContain(`+ deny ${row}`);
+    expect(out).not.toContain("+ allow");
     expect(out).not.toMatch(/WARNING/);
 
     const again = await runUpdate(root, true);
     expect(again).not.toContain("Permissions changed");
   });
 
-  it("without a CLI for the hooks, a non-interactive run writes no merge allow row and says so (issue #172)", async () => {
+  it("without a CLI for the hooks, a run ends with the block that says the hooks are off (issue #172)", async () => {
     const root = await fixture([], { projectCli: false });
     await mkdir(path.join(root, ".claude"), { recursive: true });
     const hookBin = process.env.AGENT_KIT_HOOK_BIN;
@@ -167,9 +167,9 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
     try {
       const out = await runUpdate(root, true, { yes: true });
       const settings = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
-      expect(settings.permissions.allow ?? []).toEqual([]);
+      expect(settings.permissions.allow).toBeUndefined();
       expect(settings.permissions.deny.length).toBeGreaterThan(0);
-      expect(out).not.toContain("compensating control");
+      expect(out).not.toContain("+ allow");
       expect(warned.join("\n")).toContain("Hooks are off");
       expect(warned.at(-1)).toMatch(/^─+$/);
     } finally {
@@ -179,32 +179,46 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
     }
   });
 
-  it("drops the kit merge allow rows once the guard hook is gone; an operator row stays", async () => {
+  it("removes the merge allow rows the ledger records, keeps the user's, and prints each one", async () => {
     const operatorRow = "Bash(gh pr merge --squash *)";
     const root = await fixture();
     await mkdir(path.join(root, ".claude"), { recursive: true });
     await runUpdate(root, true);
+    // The state an earlier kit version left, plus a row of the user.
     const settings = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
-    expect(settings.permissions.allow).toEqual([...INTERACTIVE_ALLOW_RULES]);
-    // The operator deletes the guard hook and adds a merge row of their own.
-    delete settings.hooks.PreToolUse;
-    settings.permissions.allow = [...INTERACTIVE_ALLOW_RULES, operatorRow];
+    settings.permissions.allow = [...RETIRED_MERGE_ALLOW_RULES, operatorRow];
     await writeFile(path.join(root, SETTINGS), JSON.stringify(settings, null, 2), "utf8");
-    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const ledger = JSON.parse(await readFile(path.join(root, LEDGER), "utf8"));
+    ledger.allowRowsWritten = [...RETIRED_MERGE_ALLOW_RULES];
+    await writeFile(path.join(root, LEDGER), JSON.stringify(ledger, null, 2), "utf8");
+
+    const drift = await runUpdate(root, false);
+    expect(drift).toContain("Remove from permissions.allow");
+    expect(drift).toContain("until a person merges it");
+    const before = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
+    expect(before.permissions.allow).toEqual([...RETIRED_MERGE_ALLOW_RULES, operatorRow]);
 
     const out = await runUpdate(root, true);
 
     const after = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
     expect(after.permissions.allow).toEqual([operatorRow]);
-    expect(after.hooks.PreToolUse ?? []).toEqual([]);
-    for (const row of INTERACTIVE_ALLOW_RULES) {
-      expect(out).toContain(`- allow ${row} -- removed by the kit`);
-    }
-    expect(warn.mock.calls.flat().join("\n")).toContain("Merge allow rows: removed");
-    const again = await runUpdate(root, true);
-    expect(again).not.toContain("Permissions changed");
+    expect(after.permissions.deny).toEqual(settings.permissions.deny);
+    expect(after.hooks).toEqual(settings.hooks);
+    for (const row of RETIRED_MERGE_ALLOW_RULES) expect(out).toContain(`- allow ${row} -- `);
+    expect(out).not.toContain(`- allow ${operatorRow}`);
+    expect(out).toContain("until a person merges it");
+    expect(out).toContain("## Staging merge route");
+
+    // The ledger forgets them: the same row added by the user afterwards stays.
+    expect(JSON.parse(await readFile(path.join(root, LEDGER), "utf8")).allowRowsWritten).toEqual(
+      [],
+    );
+    after.permissions.allow = [RETIRED_MERGE_ALLOW_RULES[0]];
+    await writeFile(path.join(root, SETTINGS), JSON.stringify(after, null, 2), "utf8");
+    expect(await runUpdate(root, true)).not.toContain("Permissions changed");
+    expect(await runUpdate(root, true)).not.toContain("Permissions changed");
     const final = JSON.parse(await readFile(path.join(root, SETTINGS), "utf8"));
-    expect(final.permissions.allow).toEqual([operatorRow]);
+    expect(final.permissions.allow).toEqual([RETIRED_MERGE_ALLOW_RULES[0]]);
   });
 
   it("a row the ledger says was deleted stays deleted", async () => {

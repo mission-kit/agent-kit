@@ -14,7 +14,9 @@ import type { ShellGuardResult } from "../invariants/shell-guard.js";
  * `hookSpecificOutput` with `permissionDecision: "deny"` on exit 0; an allow is
  * empty stdout, so Claude Code's own permission flow still runs (emitting
  * `"allow"` would bypass it). ADR 2026-08-13_claude-cli-kit-load-bootstrap,
- * Amend (2026-09-27).
+ * Amend (2026-09-27). An allowed command can get `additionalContext`, still without a
+ * decision: `agent-kit queue worker-context` in a worker (`usage/worker-context.ts`), and the
+ * long-session hint (`usage/session-hours.ts`).
  *
  * Qwen Code's PreToolUse hook has the same input and the same answer. Its shell tools take an
  * optional `tool_input.directory`, the folder the command runs in, which the `cwd` of the
@@ -74,5 +76,12 @@ export function formatGuardShellOutput(
         result.agent_message ??
         `Denied by agent-kit guard shell (rule \`${result.rule ?? "unknown"}\`).`,
     },
+  });
+}
+
+/** Text next to the tool result, without a permission decision. */
+export function formatGuardShellContext(additionalContext: string): string {
+  return JSON.stringify({
+    hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext },
   });
 }

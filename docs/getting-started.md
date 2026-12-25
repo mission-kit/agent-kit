@@ -50,6 +50,17 @@ Two views of the same state, both named Mission Control:
 
 The browser dashboard ships inside the CLI package since 4.8.2. The install does not copy a `dashboard/` folder into your project; that is expected.
 
+## Keep sessions small
+
+Every request of an agent session sends the whole conversation again, so a long or mixed session costs more per answer. The kit says one line when it can see such a moment:
+
+- **Task switch:** when a plan ends and the next work is another plan, start it in a fresh session. The state is in HANDOFF.
+- **Long session** (Claude Code): from activity in 8 separate hours on, at most once an hour, it suggests `/handoff` and a fresh session. The hours are kept in `.cursor/context/session-hours.json`, on this machine only, for 48 hours.
+- **Subagents:** a subagent that writes no code can use a smaller model ([`roles.subworker`](consumer-configuration.md#model-roles)).
+- **Skills:** `agent-kit doctor` estimates what the session start and your enabled skills add to each request.
+
+`"usageHints": false` in `.cursor/context/config.json` turns the lines off.
+
 ## What the kit will not do
 
 - It will not push to production without your explicit confirmation.
@@ -148,7 +159,7 @@ The table below lists **subcommands**. Prefix each one with `npx missionkit@late
 |------------|-------------|
 | `install [profile]` | Install the base kit, run readiness, apply safe local fixes |
 | `init` | Compatibility entry that runs the same install and readiness workflow |
-| `doctor` | Print or repair repository readiness (`--json`, `--fix-safe`); `--json` includes an `env` pillar (bin-on-PATH, npm prefix writability, Node version, shell profile). With `gh` logged in, it warns when the primary e-mail of your GitHub account is public, because merges made on GitHub then record it in the commit; it reads the visibility only, stays silent when it cannot read it, and is off with the update-check opt-outs |
+| `doctor` | Print or repair repository readiness (`--json`, `--fix-safe`); `--json` includes an `env` pillar (bin-on-PATH, npm prefix writability, Node version, shell profile). With `gh` logged in, it warns when the primary e-mail of your GitHub account is public, because merges made on GitHub then record it in the commit; it reads the visibility only, stays silent when it cannot read it, and is off with the update-check opt-outs. Under the same conditions it warns when GitHub has no ruleset and no classic protection on the default branch or `main` ([detail](consumer-configuration.md#branch-protection-and-the-staging-merge)). The `session load (approx.)` row under `install:` estimates the tokens that the SessionStart context and the skill descriptions add to every request (bytes / 4, local files only), names the three largest skills and warns from 15,000 ([`usageHints`](consumer-configuration.md#session-config-knobs-cursorcontextconfigjson)) |
 | `setup-global` | Self-heal a root-owned npm global prefix: relocate to `~/.npm-global`, fix `PATH`, reinstall globally (`--dry-run`, `--yes`/`-y`) |
 | `add <id>` | Add one skill or pack later |
 | `status` | Show install state, readiness summary, and profile origin |
@@ -169,8 +180,6 @@ The table below lists **subcommands**. Prefix each one with `npx missionkit@late
 | `mission-control` | ASCII Mission Control (mission, flight log, checklist, crew monitor); live TTY quits with `q` or Ctrl-C; `--once` prints one frame |
 | `scan` | Just scan the project, don't install |
 
-Optional: `add mission-kit-comms` drafts recap/release/contributor copy. It does **not** post. Ask before any public network. Guide: [comms.md](comms.md).
-
 ## A normal day
 
 The idea is simple: work against a plan, save your place before a conversation gets too big, and (in **manual** mode) keep **one phase per chat**. Continuous and queue modes are opt-in denser paths under [Less babysitting](#less-babysitting). Modes overview: [plan-routine §5](../autogit/plan-routine.md#5-two-execution-modes).
@@ -182,7 +191,7 @@ Operator sequence when you drive each unit (command SoT: [`.cursor/commands/cont
 0. **`/agent-kit-onboard`** *(first time / incomplete readiness)* - Repository preparation only: show detected facts, safe fixes, and one pending decision at a time via **Ask questions**. Completes when essential readiness checks pass (or allowed non-essential items are deferred with a recovery action). Skins and external review stay optional after essentials. Path after CLI install: open the folder in Grok Build → `/agent-kit-onboard` → `/start-project`. Contract: [repository-readiness-onboarding.md](repository-readiness-onboarding.md).
 1. **`/start-project`** - After the repository is prepared, Broad Intake Review (buckets listed in the command, including **Unprocessed dogfood** from `dogfood/README.md` or `.cursor/dogfood/README.md` under `##` or `### Unprocessed Files`) and two gates using **Ask questions**: (A) the agent proposes and writes a plan with checkable to-dos (no coding yet); (B) only after you confirm, it runs the **first** unit. Broad Intake's Memory bucket consults `.cursor/memory/plan-monitor-*.md` and theme-matched `plan-review-*` audits (duplicates / open residuals / outdated reviews) without changing Field Report detection. Unprocessed dogfood uses the same triage labels and never auto-analyzes (ADR `2026-08-11_dogfood-unprocessed-broad-intake-bucket.md`). Uses clickable options with chat fallback when tool unavailable. Goal text in the same message is not execute permission.
 1b. **Backlog without activation** - `/backlog-add` runs the same Broad Intake (including plan-monitor consult and Unprocessed dogfood), writes a plan, and appends it under HANDOFF Backlog plans (no Gate B, never parks or activates the new plan). Manage rows with `/backlog-edit`, `/backlog-delete` (move to `.cursor/plans/archive/`), and `/backlog-cancel` (soft-cancel open to-dos, keep the file). All mutates use **Ask questions** (chat numbered-list fallback). Distinct from `/archive-plan` (parked list only). Routine backlog CRUD does not create Field Report cards.
-2. **Confirm the unit, then work one phase.** On `/continue-plan` (and after Gate B on a new plan), the agent uses **Ask questions** before editing (`Start [to-do-id]` / `Edit plan first` / `Switch to different plan` / `Stop here`). Before that Ask, if Unprocessed dogfood is non-empty, it may Ask `Analyze inbox now` / `Enqueue Fix now` / `Not now` (never auto-analyze; never block solely for inbox). After you pick Start, it implements **only** that phase (or one heavy to-do), checks it off, updates `.cursor/HANDOFF.md`, and **stops**. Context Guardian plus **native Grok Build desktop hooks** (`sessionStart` / `preCompact`) enforce that boundary; multi-phase in one window needs `/run-plan` or `/run-plan-all` below. `/run-plan` and `/run-plan-all` apply the same inbox Ask on first tick / queue confirm (per-plan workers skip a second Ask).
+2. **Confirm the unit, then work one phase.** On `/continue-plan` (and after Gate B on a new plan), the agent uses **Ask questions** before editing (`Start [to-do-id]` / `Edit plan first` / `Switch to different plan` / `Stop here`). Before that Ask, if Unprocessed dogfood is non-empty, it may Ask `Analyze inbox now` / `Enqueue Fix now` / `Not now` (never auto-analyze; never block solely for inbox). After you pick Start, it implements **only** that phase (or one heavy to-do), checks it off, updates `.cursor/HANDOFF.md`, and **stops**. Context Guardian plus **native Grok Build desktop hooks** (`sessionStart` / `preCompact`) enforce that boundary; multi-phase in one window needs `/run-plan` or `/run-plan-all` below. `/run-plan` and `/run-plan-all` apply the same inbox Ask on first tick / queue confirm (queue workers skip a second Ask).
 3. **Suggest staging when there is a diff.** After the unit, the agent should suggest `/git-staging` (you run it when ready). Do not expect automatic promote to production; `/git-prod` is always a separate HITL step.
 4. **Handoff if the window fills.** `/handoff` (or guardian auto-handoff when configured) writes where things stand before context is lost.
 5. **New chat → paste `/continue-plan`.** Open a **fresh** conversation for the next phase. The agent reads HANDOFF, confirms the next unit again, and continues without you re-explaining the project. Chat tone follows the Autopilot persona by default (see [personas contract](personas-contract.md)). Mission Control Checklist Actions can copy `/continue-plan <plan>`; Current mission shows operator-friendly Mode labels (auto mode / run all / human-in-the-loop; HANDOFF keeps raw Mode tokens) and offers copy-only `/git-staging` (and mode-aware `/continue-plan` when Mode is manual).
@@ -231,6 +240,18 @@ Stay on the main commands. Specialist slashes remain the contracts and are invok
 
 Details: [external plan review](external-plan-review.md). Routing ADR: `2026-08-14_main-command-dogfood-audit-routing.md`. `/qa` contract: [`.cursor/commands/qa.md`](../.cursor/commands/qa.md).
 
+### Updating past 6.37
+
+After this update the agent no longer merges into `staging` by itself. `/run-plan`, `/run-plan-all` and unattended runs stop at each PR or MR and leave it open until a person merges it. `update` prints this when it removes merge allow rows, and `agent-kit doctor` repeats it while the repository has no server workflow and no written route. Choose one:
+
+| You want | Do this |
+|---|---|
+| A person merges | Write "A person merges each PR into `staging`." under `## Staging merge route` in `.cursor/project-context.md`. The `doctor` note stops. |
+| The agent keeps merging | Write that route under the same heading, for example "The agent merges into `staging` after the gates of `/git-staging`." In Claude Code, add your own allow row (`Bash(gh pr merge *)` or `Bash(glab mr merge *)`) to `permissions.allow` in `.claude/settings.json` after the update. The kit keeps rows you add. |
+| GitHub merges after green checks | Set up the [server-side staging merge](server-side-staging-merge.md). GitHub only. |
+
+A person makes this choice. An agent writes the route only from your recorded answer and cites it there; the allow row is always yours to add. The route covers `staging` only, never `main`, `master` or `prod`.
+
 ### Keeping Mission Kit current (consumers)
 
 - **Update notice (on by default, check-only):** at most once a day the CLI asks npm for `latest` and compares it with the CLI, and compares every registered install with the CLI. When something is behind, sessionStart prints one line naming the command to run, and Mission Control Health shows one Updates card. It is silent when everything is current, off under `CI`, and off with `updateCheck.enabled: false` in `.cursor/context/config.json` or `AGENT_KIT_NO_UPDATE_CHECK=1` (`NO_UPDATE_NOTIFIER=1` works too). It never applies anything.
@@ -272,9 +293,9 @@ For the full list of consumer-configurable knobs (session config, dashboard skin
      | `Include Gate-B plans` | Re-run synthesis with Gate-B-awaiting plans included (when any exist) |
      | `Cancel` | Abort; HANDOFF unchanged |
 
-  3. **Execute** - after you confirm, the main window is a **pure orchestrator**: it dispatches **one Task subagent per plan** (each runs the `/run-plan` tick contract). It never implements to-dos in-window. Plans run **sequentially**, not in parallel. After each completed plan, when Ship auth is `per-plan-release`, it ships one release and waits until that release is Done before the next plan. `Run plans only` leaves promote for a later `/git-prod`. The queue is **non-stop** mid-run: no external-review Ask/paste between plans. Optional external review arms **once at queue end**; see [external plan review](external-plan-review.md#run-plan-all).
+  3. **Execute** - after you confirm, the main window is a **pure orchestrator**: it dispatches **one Task subagent per to-do** (each closes that to-do under the `/run-plan` tick contract, returns and exits). It never implements to-dos in-window. Plans and to-dos run **sequentially**, not in parallel. After each completed plan, when Ship auth is `per-plan-release`, it ships one release and waits until that release is Done before the next plan. `Run plans only` leaves promote for a later `/git-prod`. The queue is **non-stop** mid-run: no external-review Ask/paste between plans. Optional external review arms **once at queue end**; see [external plan review](external-plan-review.md#run-plan-all).
 
-  **Resume mid-queue:** if context fills up or you start a fresh chat, paste `/run-plan-all` again. The agent reads HANDOFF (`Mode: run-plan-all`, `Run queue`, `Queue cursor`, `Queue outcomes`) and dispatches the next plan as a Task without re-synthesizing. If a queued plan was deleted or materially changed outside the queue, run a new synthesis.
+  **Resume mid-queue:** if context fills up or you start a fresh chat, paste `/run-plan-all` again. The agent reads HANDOFF (`Mode: run-plan-all`, `Run queue`, `Queue cursor`, `Queue outcomes`) and dispatches the next open to-do as a Task without re-synthesizing. If a queued plan was deleted or materially changed outside the queue, run a new synthesis.
 
   **Named model tip:** for long queues, prefer a **named model** (Claude Opus, Sonnet 4.6, Composer 2.5 Fast) over Auto. Named models have separate quota buckets and keep Ask questions available for HITL.
 
@@ -320,7 +341,7 @@ The session kit-load above is always on. Two more Claude Code surfaces are writt
 - With no sign of Claude Code, nothing extra is written.
 - Qwen Code works the same way with `--qwen` and `--no-qwen`: [Qwen Code surface](qwen-code-surface.md).
 
-This generates `.claude/commands/<name>.md` for every `.cursor/commands/*.md` you actually have installed (thin pointers, not copies — each one just tells Claude Code to read the matching `.cursor/commands/` file), and merges a SessionStart hook into `.claude/settings.json` so the same session context the Grok Build desktop app gets from `sessionStart` loads automatically in Claude Code too. The same merge adds the PreToolUse(Bash) `agent-kit guard shell` hook, allow rows for `gh pr merge` and `glab mr merge` (the guard denies a merge into main/master/prod), and deny rows for pushes to main/master and force pushes; the command prints every permission row it adds or removes. The guard hook calls the `agent-kit` CLI, so put it on PATH (`npm i -g @dadado/agent-kit-cli`) or in the project (`npm i -D @dadado/agent-kit-cli`): without it the hook checks nothing, and install asks before writing the merge allow rows (a non-interactive run leaves them out). Re-running `install` is idempotent: unedited generated files refresh, files you hand-edited are preserved, and the hook entry is never duplicated. If an existing `.claude/settings.json` cannot be parsed as JSON, install prints the hook entry for you to paste in by hand instead of guessing at the file.
+This generates `.claude/commands/<name>.md` for every `.cursor/commands/*.md` you actually have installed (thin pointers, not copies — each one just tells Claude Code to read the matching `.cursor/commands/` file), and merges a SessionStart hook into `.claude/settings.json` so the same session context the Grok Build desktop app gets from `sessionStart` loads automatically in Claude Code too. The same merge adds the PreToolUse(Bash) `agent-kit guard shell` hook (it denies a merge into main/master/prod) and deny rows for pushes to main/master and force pushes. It writes no allow row, and removes the merge allow rows an earlier version wrote; the command prints every permission row it adds or removes. The guard hook calls the `agent-kit` CLI, so put it on PATH (`npm i -g @dadado/agent-kit-cli`) or in the project (`npm i -D @dadado/agent-kit-cli`): without it the hook checks nothing, and install says so in its last lines. Re-running `install` is idempotent: unedited generated files refresh, files you hand-edited are preserved, and the hook entry is never duplicated. If an existing `.claude/settings.json` cannot be parsed as JSON, install prints the hook entry for you to paste in by hand instead of guessing at the file.
 
 #### Cloud agent sessions: commit identity
 

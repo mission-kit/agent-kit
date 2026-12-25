@@ -10,8 +10,6 @@ import {
 import {
   CLAUDE_SETTINGS_REL,
   formatClaudeSettingsDrift,
-  formatMergeAllowFailClosed,
-  formatMergeAllowNoCli,
   formatPermissionsChanged,
   planClaudeSettingsDrift,
   type WriteSessionStartHookResult,
@@ -19,7 +17,6 @@ import {
 } from "../generator/claude-session-start-hook.js";
 import { CLAUDE_SETTINGS_LEDGER_REL } from "../generator/claude-settings-ledger.js";
 import { formatHooksOffBlock } from "../lifecycle/hook-cli.js";
-import { cliCommand } from "../lifecycle/npx-run.js";
 import { isProtectedPath } from "../lifecycle/protected.js";
 import { logger } from "../utils/logger.js";
 import {
@@ -33,21 +30,15 @@ import { reportClaude } from "./claude-report.js";
 import type { Harness, HarnessContext, HarnessRefreshResult, HarnessWriteResult } from "./types.js";
 import { updateWithHarness } from "./update-flags.js";
 
-/** Each allow/deny row the settings merge changed, and why a merge row was held back (issue #172). */
-function printPermissionLines(settings: WriteSessionStartHookResult, applyCommand: string): void {
+/** Each allow/deny row the settings merge changed (issue #172). */
+function printPermissionLines(settings: WriteSessionStartHookResult): void {
   const changed = formatPermissionsChanged(settings.permissionChanges ?? [], {
     mergeAllowWithoutGuard: settings.mergeAllowWithoutGuard ?? [],
-    mergeAllowDropped: settings.mergeAllowDropped,
-    hookCliMissing: settings.hookCliMissing,
   });
   for (const line of changed) console.log(line);
-  for (const line of formatMergeAllowFailClosed(settings)) logger.warn(line);
-  for (const line of formatMergeAllowNoCli(settings, cliCommand(applyCommand))) {
-    logger.warn(line);
-  }
 }
 
-async function write({ rootDir, mergeAllowGate }: HarnessContext): Promise<HarnessWriteResult> {
+async function write({ rootDir, hookCliCheck }: HarnessContext): Promise<HarnessWriteResult> {
   const files: HarnessWriteResult["files"] = [];
   const skippedSymlink: string[] = [];
   for (const adapter of await generateClaudeCommandAdapters(rootDir)) {
@@ -63,11 +54,11 @@ async function write({ rootDir, mergeAllowGate }: HarnessContext): Promise<Harne
     if (adapter.status === "skipped-symlink") skippedSymlink.push(adapter.relativePath);
   }
 
-  const settings = await writeClaudeSessionStartHook(rootDir, { mergeAllowGate });
+  const settings = await writeClaudeSessionStartHook(rootDir, { hookCliCheck });
   const failed = settings.status === "unavailable" || settings.status === "skipped-symlink";
   files.push({ path: settings.relativePath, status: failed ? "unavailable" : "applied" });
   if (settings.status === "skipped-symlink") skippedSymlink.push(settings.relativePath);
-  printPermissionLines(settings, await updateWithHarness(rootDir, "claude"));
+  printPermissionLines(settings);
   if (settings.ledgerPath) files.push({ path: settings.ledgerPath, status: "applied" });
 
   return {
@@ -82,7 +73,7 @@ async function write({ rootDir, mergeAllowGate }: HarnessContext): Promise<Harne
 async function refresh({
   rootDir,
   protectedGlobs = [],
-  mergeAllowGate,
+  hookCliCheck,
   selected,
 }: HarnessContext & { selected: boolean }): Promise<HarnessRefreshResult> {
   if (!selected) {
@@ -93,7 +84,7 @@ async function refresh({
   let closing: string[] | undefined;
   const settings = await writeClaudeSessionStartHook(rootDir, {
     authorized: true,
-    mergeAllowGate,
+    hookCliCheck,
   });
   if (settings.status === "skipped-symlink") {
     return {
@@ -107,7 +98,7 @@ async function refresh({
     console.log(`Claude settings ${settings.status}: ${settings.relativePath}`);
     if (settings.status !== "unchanged") written.push(settings.relativePath);
     if (settings.ledgerPath) written.push(settings.ledgerPath);
-    printPermissionLines(settings, await updateWithHarness(rootDir, "claude"));
+    printPermissionLines(settings);
     if (settings.hookCliMissing) closing = formatHooksOffBlock(settings.mergeAllowWithoutCli ?? []);
   }
 

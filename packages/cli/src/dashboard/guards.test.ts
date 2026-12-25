@@ -20,6 +20,7 @@ import {
   resolveDashboardStatic,
   validateConfigWriteBody,
 } from "../../../../dashboard/lib/guards.mjs";
+import { parseModelRoles } from "../plan-loop/model-roles.js";
 import { makeTempDirSync } from "../test-support/temp-dir.js";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");
@@ -1132,6 +1133,39 @@ describe("roles config writes (model roles)", () => {
     ]) {
       expect(validateConfigWriteBody({ roles }).ok, JSON.stringify(roles)).toBe(false);
     }
+  });
+});
+
+describe("roles.tiers mirrors the CLI parser", () => {
+  const ok = { light: { backend: "claude", model: "haiku" }, heavy: [{ backend: "grok" }] };
+  it.each([
+    [ok],
+    [{}],
+    [[]],
+    [{ huge: { backend: "claude" } }],
+    [{ light: [] }],
+    [{ light: { backend: "auto" } }],
+    [{ light: { backend: "claude", model: "a b" } }],
+    [{ light: { backend: "claude", cost: 1 } }],
+    [{ light: { backend: "local" } }],
+    [{ light: { backend: "local", model: "omarchy:x" } }],
+  ])("%j", (tiers) => {
+    const cli = parseModelRoles({ tiers });
+    const tab = validateConfigWriteBody({ roles: { tiers } });
+    expect(tab.ok).toBe(cli.ok);
+    if (tab.ok && cli.ok) {
+      expect(mergeConfigAllowlist({}, tab.patch).roles?.tiers).toEqual(cli.roles.tiers);
+    }
+  });
+
+  it("another role's save keeps the map, and the tab reads it back", () => {
+    const v = validateConfigWriteBody({ roles: { worker: { backend: "auto" } } });
+    if (!v.ok) throw new Error(v.error);
+    const merged = mergeConfigAllowlist({ roles: { tiers: { heavy: ok.heavy } } }, v.patch);
+    expect(allowlistConfig(merged).roles).toEqual({
+      tiers: { heavy: ok.heavy },
+      worker: { backend: "auto" },
+    });
   });
 });
 

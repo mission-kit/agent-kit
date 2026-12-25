@@ -52,6 +52,7 @@ export const ROLE_CAPABILITIES: Readonly<
 export const CONFIG_ROLE_WORKER_BACKENDS: readonly string[];
 export const CONFIG_ROLE_REVIEWER_BACKENDS: readonly string[];
 export const CONFIG_ROLE_REVIEWER_SCOPES: readonly string[];
+export const CONFIG_ROLE_TIERS: readonly string[];
 export const ROLE_MODEL_ID: RegExp;
 export function validateRolesPatch(
   roles: unknown,

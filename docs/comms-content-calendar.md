@@ -8,7 +8,7 @@ Living schedule for Mission Kit recap, release, and contributor-ask drafts. Seed
 
 1. Confirm the item exists in CHANGELOG or a GitHub Release (or is explicitly a contributor process ask, not a product claim).
 2. Pick template: recap / release / contributor-ask.
-3. Draft with `.cursor/scripts/comms-draft.mjs` (or the `mission-kit-comms` agent).
+3. Draft from the template.
 4. Operator Ask before any public post. Record the date posted only after HITL yes.
 
 ## Calendar

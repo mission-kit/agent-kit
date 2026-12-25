@@ -7,7 +7,6 @@
  * belongs to one harness only (`--claude-statusline`, `--remove-claude-commit-section`)
  * stays in the command that defines it.
  */
-import type { MergeAllowGate } from "../generator/claude-session-start-hook.js";
 
 /** Also the flag names: `--<id>` / `--no-<id>`. In registry order. */
 export const HARNESS_IDS = ["claude", "qwen"] as const;
@@ -53,8 +52,8 @@ export interface HarnessContext {
   rootDir: string;
   /** Protected globs of the installed manifest (`resolveProtectedGlobs`). */
   protectedGlobs?: readonly string[];
-  /** Asks before permission rows land that need a guard hook no CLI can run. */
-  mergeAllowGate?: MergeAllowGate;
+  /** True when the hooks find a CLI to run (`buildHookCliCheck`). */
+  hookCliCheck?: () => Promise<boolean>;
 }
 
 export interface HarnessWriteResult {
@@ -67,7 +66,7 @@ export interface HarnessWriteResult {
   skippedSymlink: string[];
   /** What the user has to do by hand, when a file could not be merged. */
   manualSteps?: string;
-  /** Merge allow rows in place while no CLI resolves for the guard hook. */
+  /** Merge allow rows of the user in place while no CLI resolves for the guard hook. */
   mergeAllowWithoutCli?: string[];
 }
 

@@ -1,6 +1,6 @@
 # Comms draft → HITL → publish pipeline
 
-Kit-native first: community skill `mission-kit-comms`, agent `.cursor/agents/mission-kit-comms.md`, Ask questions (numbered-list fallback), optional local draft script. **n8n is not wired** and is not a Core Pack or factory dependency.
+Kit-native first: drafts from the [templates](comms-templates/recap.md), then Ask questions (numbered-list fallback). **n8n is not wired** and is not a Core Pack or factory dependency.
 
 Nothing in this pipeline performs an HTTP post to X, Discord, Slack, Medium, Substack, or HN. Release posts are published by the operator from compose links (below); only the Discord Release webhook posts on its own.
 
@@ -8,12 +8,12 @@ Nothing in this pipeline performs an HTTP post to X, Discord, Slack, Medium, Sub
 
 ```text
 CHANGELOG / Release / calendar row
-  → draft (agent or comms-draft.mjs)
+  → draft
   → operator Ask: Post / Edit / Discard
   → only the human publishes on the network
 ```
 
-Fail closed: if Ask is skipped, do not publish. The script's `--publish` flag exits non-zero on purpose.
+Fail closed: if Ask is skipped, do not publish.
 
 ## Release posts (decided 2026-11-24: Ask, then compose links the operator clicks)
 
@@ -67,18 +67,6 @@ node .cursor/scripts/release-mirror.mjs --version X.Y.Z --thread <file> --connec
 
 Record: ADR `2026-11-21_community-presence-discord-and-release-mirror` (Accepted 2026-11-22, amended for the rename; amendment 2026-12-05 for compose links Accepted; amendments 2026-12-20 and 2026-12-20b for the Typefully connector Accepted). Channel dispositions: [comms-channel-map.md](comms-channel-map.md).
 
-## Draft script
-
-```bash
-node .cursor/scripts/comms-draft.mjs --kind recap --channel x
-node .cursor/scripts/comms-draft.mjs --kind release --channel medium --version 5.0.0
-node .cursor/scripts/comms-draft.mjs --kind contributor-ask --channel github
-```
-
-Writes under `.cursor/comms-drafts/` (gitignored). Idempotent: same kind+channel+UTC day reuses the file unless `--force-new`. `--publish` always refuses.
-
-Tests: `node --test .cursor/scripts/comms-draft.test.mjs`.
-
 ## Discord provisioning script
 
 ```bash
@@ -114,7 +102,7 @@ Do **not** create a committed `.env` file (`.env` and `.env.*` are gitignored). 
 | `MISSION_KIT_COMMS_SUBSTACK_SESSION` | Substack | no | yes, if used |
 | `MISSION_KIT_GROK_API_KEY` | xAI API for the [Grok community manager bot](grok-community-manager.md) (triage/drafting only) | yes, for that bot | no |
 
-The draft script must not print env values. Webhooks that post without a recorded HITL decision are forbidden. For the Discord Release webhook only, the recorded decision is the `/kit-prod` production confirmation of that version; no other webhook, bot or client posts without a per-post Ask, and release posts on other networks go through the Ask `release-post`.
+Scripts must not print env values. Webhooks that post without a recorded HITL decision are forbidden. For the Discord Release webhook only, the recorded decision is the `/kit-prod` production confirmation of that version; no other webhook, bot or client posts without a per-post Ask, and release posts on other networks go through the Ask `release-post`.
 
 ## Rate limits and idempotency
 

@@ -236,6 +236,20 @@ describe("ci.yml private-origin allowlist pin", () => {
   );
 
   it.skipIf(!ciPresent)(
+    "keeps listing-drift a report: private origin through sync-public, no secret, gates nothing",
+    () => {
+      const block = jobBlock("listing-drift");
+      expect(block).toContain("&& needs.sync-public.result == 'success'");
+      expect(block).toContain("startsWith(github.ref, 'refs/tags/v')");
+      expect(block).toMatch(/^ {4}continue-on-error: true$/m);
+      expect(block).toMatch(/^ {4}timeout-minutes: 10$/m);
+      expect(block).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}runs-on:/m);
+      expect(block).not.toMatch(/secrets\.|github\.token|GH_TOKEN/);
+      expect(body).not.toMatch(/needs:.*listing-drift/);
+    },
+  );
+
+  it.skipIf(!ciPresent)(
     "republishes the MCP registry entry on the public origin only, after the live server serves the tag",
     () => {
       // ADR 2026-12-19_remote-mcp-server-free-read-only point 8: the registry key is a secret

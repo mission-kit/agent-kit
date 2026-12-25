@@ -35,11 +35,12 @@ npx missionkit@latest install --pack clean-code,cybersec,context-management
 Packs hold **discipline** knowledge that isn't tied to any particular language or service. Two things stay out of packs on purpose:
 
 - **The core loop** (planning, handoff, the staging→production flow, clean commits) is always installed with the base kit - never bundled into a pack, even when a related agent lives in one. For example, the `project-management` pack adds PM-tool adapters, but the plan and handoff commands are part of the base install. The `devops` pack therefore **excludes** `git-autogit`, the L0 git slash commands, and `git-secrets-safety` (that rule is L0 + cybersec, not devops).
-- **Language- and service-specific tools** (n8n, SQL, Node, PHP, JSON helpers, and similar) are installed individually as skills, not as pack members. Add them on demand:
+- **Language- and service-specific tools** (n8n, SQL, Node, PHP, JSON helpers, interface review, and similar) are installed individually as skills, not as pack members. Add them on demand:
 
 ```bash
 npx missionkit@latest add sql-postgres
 npx missionkit@latest add n8n-workflows
+npx missionkit@latest add interface-review
 ```
 
 ## Agents that are not pack-installable (dogfood / demoted)
