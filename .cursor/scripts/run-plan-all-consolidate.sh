@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run-plan-all-consolidate.sh - safe apply path for /run-plan-all consolidations.
 #
-# ADR: .cursor/memory/decisions/2026-07-26_run-plan-all-queue-contract.md
+# ADR: .cursor/memory/decisions/2026-12-24_run-plan-all-contract.md
 # ADR: .cursor/memory/decisions/2026-07-26_backlog-crud-commands-contract.md
 # Hard constraints:
 #   - Default is --dry-run (no mutations)

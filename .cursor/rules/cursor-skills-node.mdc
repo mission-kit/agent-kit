@@ -13,4 +13,4 @@ alwaysApply: false
 - **Thin handlers.** Route handlers and controllers parse and respond; logic lives in services, I/O in adapters. This holds for Express, NestJS and Next.js route handlers.
 - **Next.js:** server components by default, client components marked on purpose, secrets only on the server.
 - **Security:** validate input, never `eval`, run a dependency audit in CI.
-- **Tests:** colocated or under `tests/`; unit tests make no network calls.
+- **Tests:** colocated or under `tests/`. Default to E2E on what ships: the built package or CLI, or real HTTP against the started server. An isolated test comes before the code and makes no network calls (see `cursor-skills-testing`).

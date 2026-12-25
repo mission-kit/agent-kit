@@ -13,4 +13,4 @@ alwaysApply: false
 - **Django:** logic in models and services rather than views, migrations committed, settings from the environment.
 - **Flask and FastAPI:** app factory, Pydantic or equivalent models at the boundary, dependencies injected.
 - **Data work:** notebooks are not the source of truth, seed randomness, keep datasets out of git.
-- **Tests:** pytest with fixtures; no network in unit tests.
+- **Tests:** pytest with fixtures. Default to E2E on what ships: the installed console script, or real HTTP against the started app. An isolated test comes before the code and makes no network calls (see `cursor-skills-testing`).

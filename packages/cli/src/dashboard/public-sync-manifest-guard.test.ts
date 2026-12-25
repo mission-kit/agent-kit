@@ -157,7 +157,7 @@ describe("public-sync dashboard allowlist guard", () => {
     ).toEqual([]);
   });
 
-  it("excludes factory-only kit-staging and kit-prod command files", () => {
+  it("excludes factory-only commands and the release-post drafting files", () => {
     if (!existsSync(manifestPath)) {
       return;
     }
@@ -171,6 +171,14 @@ describe("public-sync dashboard allowlist guard", () => {
     ]) {
       expect(isAllowlisted(rel, manifest), `${rel} must be public-sync excluded`).toBe(false);
       expect(manifest.excludes).toContain(rel);
+    }
+    for (const rel of [
+      ".cursor/skills/community/mission-kit-comms/SKILL.md",
+      ".cursor/agents/mission-kit-comms.md",
+      ".cursor/scripts/comms-draft.mjs",
+      ".cursor/scripts/comms-draft.test.mjs",
+    ]) {
+      expect(isAllowlisted(rel, manifest), `${rel} must be public-sync excluded`).toBe(false);
     }
     // Peer consumer L0 commands still sync.
     expect(isAllowlisted(".cursor/commands/git-staging.md", manifest)).toBe(true);

@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import path from "node:path";
 import { confirm, isCancel } from "@clack/prompts";
 import { defineCommand } from "citty";
@@ -23,6 +24,11 @@ import { cachedCliNpmLatest } from "../lifecycle/update-notice.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { loadAgentKitManifest } from "../manifest/index.js";
 import {
+  assessBranchProtection,
+  type BranchProtectionReport,
+  branchProtectionWarningLines,
+} from "../readiness/branch-protection.js";
+import {
   assessEnvironment,
   type EnvironmentReport,
   MIN_NODE_VERSION_LABEL,
@@ -35,12 +41,23 @@ import {
   forgeEmailWarningLines,
 } from "../readiness/forge-email.js";
 import {
+  assessGitEditor,
+  type GitEditorReport,
+  gitEditorAdvisoryLines,
+} from "../readiness/git-editor.js";
+import {
   assessInstallHealth,
   type InstallHealthGatherOptions,
   type InstallHealthReport,
   npmLatestCheckAllowed,
+  summarizeInstallHealth,
   writeInstallHealthSnapshot,
 } from "../readiness/install-health.js";
+import { runSessionLoadCheck } from "../readiness/session-load.js";
+import {
+  stagingMergeRouteLines,
+  stagingMergeWaitsForPerson,
+} from "../readiness/staging-merge-route.js";
 import { createReadinessReport } from "../scanner/readiness.js";
 import { executeSafeReadinessFixes, refreshRepositoryProfile } from "../scanner/safe-fixes.js";
 import { runScanner } from "../scanner/scan.js";
@@ -68,7 +85,7 @@ export interface DoctorResult {
   envFile: EnvFileReport;
   /**
    * Machine install health: global CLI vs npm latest, per-version node
-   * manager, stale home-level install, stale registry pin. Read-only; also
+   * manager, stale home-level install, stale registry pin, session load. Read-only; also
    * written to `.cursor/context/install-health.json` for Mission Control.
    */
   install: InstallHealthReport;
@@ -77,6 +94,12 @@ export interface DoctorResult {
    * the address). Present only when the check ran.
    */
   forgeEmail?: ForgeEmailReport;
+  /** Server-side protection of the default branch and `main` on GitHub. Present only when the check ran. */
+  branchProtection?: BranchProtectionReport;
+  /** A staging PR or MR waits for a person here: no server workflow and no written route. */
+  stagingMergeWaitsForPerson?: boolean;
+  /** Present only when git could open an editor in an agent shell started from here. */
+  gitEditor?: GitEditorReport;
   /** Present only when `--refresh-profile` ran: whether the on-disk profile changed. */
   profileRefreshed?: boolean;
   /**
@@ -143,6 +166,8 @@ export interface DoctorOptions {
    * reason and under the same opt-outs as `fetchNpmLatest`.
    */
   assessForgeEmail?: () => Promise<ForgeEmailReport>;
+  /** GitHub branch protection lookup. Absent = not checked, as for `assessForgeEmail`. */
+  assessBranchProtection?: () => Promise<BranchProtectionReport>;
   /** Test seams for the install checks (env, platform, home, fs readers). */
   installHealth?: Partial<
     Pick<
@@ -189,7 +214,7 @@ async function runInstallHealth(
   }
   const manifest = await loadAgentKitManifest(rootDir).catch(() => null);
   const bin = await resolveCliBin(env, procEnv, platform);
-  return assessInstallHealth({
+  const machine = await assessInstallHealth({
     cwd: rootDir,
     cliVersion: KIT_VERSION,
     npm: { checked, latest },
@@ -207,6 +232,8 @@ async function runInstallHealth(
     env: procEnv,
     platform,
   });
+  const sessionLoad = await runSessionLoadCheck(rootDir, seams.homeDir ?? homedir());
+  return summarizeInstallHealth([...machine.checks, sessionLoad]);
 }
 
 export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promise<DoctorResult> {
@@ -239,7 +266,16 @@ export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promi
   // self-heal (that's the future setup-global command), it just reports.
   const env = await assessEnvironment();
   const install = await runInstallHealth(rootDir, env, options);
-  const forgeEmail = await options.assessForgeEmail?.();
+  const [forgeEmail, branchProtection] = await Promise.all([
+    options.assessForgeEmail?.(),
+    options.assessBranchProtection?.(),
+  ]);
+  const mergeWaits = await stagingMergeWaitsForPerson(rootDir);
+  const gitEditor = await assessGitEditor(
+    rootDir,
+    options.installHealth?.env,
+    options.installHealth?.platform,
+  );
   const manifest = await loadAgentKitManifest(rootDir).catch(() => null);
   const harnesses = manifest
     ? await reportRecordedHarnesses(rootDir, manifest.harnesses)
@@ -260,6 +296,9 @@ export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promi
       envFile,
       install,
       forgeEmail,
+      branchProtection,
+      stagingMergeWaitsForPerson: mergeWaits,
+      gitEditor,
       deferredEssentials: await readDeferredEssentials(rootDir, execution.after),
     };
   }
@@ -284,6 +323,9 @@ export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promi
       envFile,
       install,
       forgeEmail,
+      branchProtection,
+      stagingMergeWaitsForPerson: mergeWaits,
+      gitEditor,
       profileRefreshed: refresh.changed,
       deferredEssentials: await readDeferredEssentials(rootDir, report),
     };
@@ -304,6 +346,9 @@ export async function runDoctor(cwd: string, options: DoctorOptions = {}): Promi
     envFile,
     install,
     forgeEmail,
+    branchProtection,
+    stagingMergeWaitsForPerson: mergeWaits,
+    gitEditor,
     deferredEssentials: await readDeferredEssentials(rootDir, report),
   };
 }
@@ -398,6 +443,9 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
   printInstallHealth(result.install);
 
   for (const line of forgeEmailWarningLines(result.forgeEmail)) console.log(line);
+  for (const line of branchProtectionWarningLines(result.branchProtection)) console.log(line);
+  for (const line of stagingMergeRouteLines(result.stagingMergeWaitsForPerson)) console.log(line);
+  for (const line of gitEditorAdvisoryLines(result.gitEditor)) console.log(line);
 
   // Check for ALLOW_MAIN_PUSH environment variable
   if (process.env.ALLOW_MAIN_PUSH === "1") {
@@ -524,6 +572,9 @@ export const doctorCommand = defineCommand({
         refreshProfile: args["refresh-profile"],
         fetchNpmLatest: npmAllowed ? () => fetchLatestCliNpmVersion() : undefined,
         assessForgeEmail: npmAllowed ? () => assessForgeEmail() : undefined,
+        assessBranchProtection: npmAllowed
+          ? () => assessBranchProtection(path.resolve(args.cwd))
+          : undefined,
       });
     const result = args.json ? await run() : await withCliProgress("doctor", run);
     // Silent and fail-open; adds a row only when this folder holds a kit manifest.

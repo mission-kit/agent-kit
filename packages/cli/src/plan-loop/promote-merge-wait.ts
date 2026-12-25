@@ -344,7 +344,7 @@ export function formatPromoteMergeWaitResult(pr: number, result: PromoteMergeWai
         `PR #${pr} merged${sha}${at}, but not as a merge commit (exit ${PROMOTE_ANCESTRY_BROKEN_EXIT_CODE}).`,
         `What broke: the PR head ${a.head} (the staging tip) is not a parent of main's merge commit ${a.mergeCommit}; it is ${a.aheadBy} commit(s) outside main's history (squash or rebase merge). origin/staging is no longer an ancestor of origin/main, so the staging fast-forward sync after the promote cannot run.`,
         "Next: main carries the release, so the tag and the post-prod verification still run. Skip only the staging fast-forward sync, do not back-merge in this prod session, and report this repair; the promote is not Done until the repair PR is merged.",
-        "Repair (its own staging PR, operator-merged): branch from origin/staging, run `git merge --no-ff origin/main` (empty diff), open a PR to staging and merge it with a merge commit, never squash or rebase. Then staging is an ancestor of main again. Merge the next promote PR with a merge commit; `agent-kit promote rules --base main` warns while the base still allows squash or rebase.",
+        "Repair (its own staging PR, operator-merged): branch from origin/staging, run `git merge --no-ff --no-edit origin/main` (empty diff), open a PR to staging and merge it with a merge commit, never squash or rebase. Then staging is an ancestor of main again. Merge the next promote PR with a merge commit; `agent-kit promote rules --base main` warns while the base still allows squash or rebase.",
       ].join("\n")}\n`;
     }
     const skipped =
@@ -378,7 +378,7 @@ export function formatPromoteMergeWaitResult(pr: number, result: PromoteMergeWai
     }
     lines.push(
       "Recovery (operator, not run by this command): if the workflow that produces the check lists `edited` in its `pull_request` types, edit the PR body (append one line) to send an `edited` event; otherwise push a new commit to the head branch. Never close and reopen the PR (this command reads closed as exit 1) and never hand-post a commit status for the check.",
-      "Then run `agent-kit promote wait` again. In /run-plan-all this row is deferred-operator: no second wait. Never merge the PR yourself and never run /git-prod.",
+      "Then run `agent-kit promote wait` again. In /run-plan-all this row is deferred-operator: no second wait. With one release per plan the queue also stops here, and the next plan starts only after this release is done. Never merge the PR yourself and never run /git-prod.",
     );
     return `${lines.join("\n")}\n`;
   }

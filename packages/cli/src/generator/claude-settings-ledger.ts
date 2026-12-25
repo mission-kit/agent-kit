@@ -1,5 +1,5 @@
 /**
- * Grow-only ledger of what the kit has ever written into `.claude/settings.json`
+ * Ledger of what the kit has written into `.claude/settings.json`
  * (deny rows, allow rows and hook entries), stored at `.cursor/agent-kit.claude-settings.json`.
  * `allowRowsWritten` and `statusLineWritten` came later under the same schemaVersion:
  * absent reads as empty. A ledger rewritten by an older CLI drops a newer field.
@@ -10,7 +10,8 @@
  * Dedicated file on purpose: the managed-hash ledger (lifecycle/overlay.ts) drops
  * sibling keys on save, so it cannot carry this data.
  *
- * Contract: `save` is a sorted union with the stored ledger (never removes);
+ * Contract: `save` is a sorted union with the stored ledger. Nothing is removed, except
+ * the allow rows the kit no longer writes, once they are out of the file (`forgetAllowRows`);
  * a malformed or unknown-schema file loads as `null` (no ledger) and is never
  * overwritten unless the caller passes `overwriteInvalid` (operator authorization).
  * All IO is contained under the project root; a symlink raises a typed error.
@@ -173,7 +174,8 @@ export async function loadClaudeSettingsLedger(
 }
 
 /**
- * Union `additions` into the stored ledger and write it (sorted, deduped).
+ * Union `additions` into the stored ledger, drop `forgetAllowRows`, and write it (sorted,
+ * deduped).
  * Returns the ledger as written. Throws `ClaudeSettingsLedgerInvalidError` when
  * a malformed file exists, unless `overwriteInvalid` is set.
  */
@@ -185,7 +187,11 @@ export async function saveClaudeSettingsLedger(
     hookEntriesWritten?: readonly ClaudeHookEntryRecord[];
     statusLineWritten?: readonly string[];
   },
-  opts: { overwriteInvalid?: boolean; ledgerRel?: string } = {},
+  opts: {
+    overwriteInvalid?: boolean;
+    ledgerRel?: string;
+    forgetAllowRows?: readonly string[];
+  } = {},
 ): Promise<ClaudeSettingsLedger> {
   const { abs, state } = await readState(root, opts.ledgerRel ?? CLAUDE_SETTINGS_LEDGER_REL);
   if (state.kind === "invalid" && !opts.overwriteInvalid) {
@@ -194,7 +200,9 @@ export async function saveClaudeSettingsLedger(
   const base = state.kind === "ok" ? state.ledger : emptyLedger();
   const merged = normalize(
     [...base.denyRowsWritten, ...(additions.denyRowsWritten ?? [])],
-    [...base.allowRowsWritten, ...(additions.allowRowsWritten ?? [])],
+    [...base.allowRowsWritten, ...(additions.allowRowsWritten ?? [])].filter(
+      (row) => !opts.forgetAllowRows?.includes(row),
+    ),
     [...base.hookEntriesWritten, ...(additions.hookEntriesWritten ?? [])],
     [...base.statusLineWritten, ...(additions.statusLineWritten ?? [])],
   );

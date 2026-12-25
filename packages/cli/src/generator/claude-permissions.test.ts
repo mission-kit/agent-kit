@@ -3,11 +3,9 @@ import { evaluateShellCommand, SHELL_DENY_RULES } from "../invariants/shell-guar
 import {
   HEADLESS_DENY_RULES,
   HEADLESS_ONLY_DENY_RULES,
-  INTERACTIVE_ALLOW_CONTROLS,
-  INTERACTIVE_ALLOW_RULES,
   INTERACTIVE_DENY_RULES,
   isMergeAllowRow,
-  permissionRowControl,
+  RETIRED_MERGE_ALLOW_RULES,
 } from "./claude-permissions.js";
 
 /**
@@ -219,66 +217,22 @@ describe("claude permission deny rules", () => {
   });
 });
 
-describe("INTERACTIVE_ALLOW_RULES (the /git-staging merge step)", () => {
-  const merges = ["gh pr merge", "gh pr merge 12 --merge", "glab mr merge", "glab mr merge 5"];
-  const others = [
-    "gh pr view 12",
-    "gh pr create --base staging",
-    "glab mr view 5",
-    "git push origin main",
-  ];
-
-  it("covers every merge form and nothing else", () => {
-    for (const cmd of merges) {
-      expect(
-        INTERACTIVE_ALLOW_RULES.some((r) => bashRuleMatches(r, cmd)),
-        cmd,
-      ).toBe(true);
-    }
-    for (const cmd of others) {
-      expect(
-        INTERACTIVE_ALLOW_RULES.some((r) => bashRuleMatches(r, cmd)),
-        cmd,
-      ).toBe(false);
-    }
-  });
-
-  it("is not shadowed by a deny row and never lands in the headless deny list", () => {
-    for (const cmd of merges) {
+describe("merge allow rows (no longer written)", () => {
+  it("a merge is not denied by a kit row, so Claude Code asks for it", () => {
+    for (const cmd of ["gh pr merge", "gh pr merge 12 --merge", "glab mr merge 5"]) {
       expect(
         INTERACTIVE_DENY_RULES.some((r) => bashRuleMatches(r, cmd)),
         cmd,
       ).toBe(false);
     }
-    for (const rule of INTERACTIVE_ALLOW_RULES) {
-      expect(HEADLESS_DENY_RULES, rule).not.toContain(rule);
-    }
-  });
-});
-
-describe("INTERACTIVE_ALLOW_CONTROLS (compensating control per allow row)", () => {
-  it("names a control for every allow row, and only for allow rows", () => {
-    expect(Object.keys(INTERACTIVE_ALLOW_CONTROLS).sort()).toEqual(
-      [...INTERACTIVE_ALLOW_RULES].sort(),
-    );
   });
 
-  it("each control points at a guard rule that exists in SHELL_DENY_RULES", () => {
-    const ids = new Set(SHELL_DENY_RULES.map((r) => r.id));
-    for (const [row, control] of Object.entries(INTERACTIVE_ALLOW_CONTROLS)) {
-      expect(ids.has(control.guardRule), row).toBe(true);
-      expect(control.guardRule).toBe("pr-merge-protected-base");
-      expect(permissionRowControl("allow", row)).toContain("`pr-merge-protected-base`");
-    }
-  });
-
-  it("describes deny rows as narrowing and unknown allow rows as having no kit control", () => {
-    expect(permissionRowControl("deny", INTERACTIVE_DENY_RULES[0] as string)).toMatch(/narrows/);
-    expect(permissionRowControl("allow", "Bash(npm test)")).toMatch(/no kit control/);
+  it("the guard keeps the rule that denies a merge into main, for every harness", () => {
+    expect(SHELL_DENY_RULES.map((r) => r.id)).toContain("pr-merge-protected-base");
   });
 
   it("isMergeAllowRow catches kit and hand-written merge allow rows", () => {
-    for (const row of INTERACTIVE_ALLOW_RULES) expect(isMergeAllowRow(row), row).toBe(true);
+    for (const row of RETIRED_MERGE_ALLOW_RULES) expect(isMergeAllowRow(row), row).toBe(true);
     expect(isMergeAllowRow("Bash(gh pr merge:*)")).toBe(true);
     expect(isMergeAllowRow("Bash(gh pr view *)")).toBe(false);
     expect(isMergeAllowRow("Bash(gh pr merged-list)")).toBe(false);

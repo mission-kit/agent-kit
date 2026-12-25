@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HEADLESS_DENY_RULES } from "../generator/claude-permissions.js";
+import { changedEnvKeys } from "../test-support/env-diff.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   claudeHeadlessArgs,
@@ -414,7 +415,9 @@ describe("runHeadlessDispatch on claude", () => {
     });
   });
 
-  it("keeps cursor-agent dispatch with no cwd/env and redacts an inherited ANTHROPIC token", async () => {
+  it("keeps cursor-agent dispatch with no cwd or env override and redacts an inherited ANTHROPIC token", async () => {
+    vi.stubEnv("GIT_EDITOR", undefined);
+    vi.stubEnv("GIT_SEQUENCE_EDITOR", undefined);
     vi.stubEnv("ANTHROPIC_BASE_URL", "");
     vi.stubEnv("ANTHROPIC_AUTH_TOKEN", TOKEN);
     vi.stubEnv("ANTHROPIC_API_KEY", "");
@@ -439,8 +442,12 @@ describe("runHeadlessDispatch on claude", () => {
     const echoed = write.mock.calls.map((c) => String(c[0])).join("");
     write.mockRestore();
     expect(result).toMatchObject({ exitCode: 2 });
-    // The child still inherits process.env untouched: no cwd, no env override.
-    expect(spawnFn.mock.calls[0]?.[2]).toEqual({ stdio: ["ignore", "pipe", "pipe"] });
+    // No cwd, no env override: the child inherits process.env plus the git editors only.
+    const { env: childEnv, ...spawnOpts } = (spawnFn.mock.calls[0]?.[2] ?? {}) as {
+      env?: NodeJS.ProcessEnv;
+    };
+    expect(spawnOpts).toEqual({ stdio: ["ignore", "pipe", "pipe"] });
+    expect(changedEnvKeys(childEnv)).toEqual(["GIT_EDITOR", "GIT_SEQUENCE_EDITOR"]);
     const logText = await readFile(logPath, "utf8");
     expect(logText).not.toContain(TOKEN);
     expect(logText).toBe(

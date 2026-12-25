@@ -7,7 +7,7 @@
   "description": "Plan, build, ship, and keep shipping. Agent Kit slash commands, rules and skills for long-term projects with your own coding agents: plans, handoff, durable memory and staging-to-prod gates. Follow the work in Mission Control.",
   "keywords": ["agents", "hitl", "handoff", "git-staging", "context", "multi-ide", "anti-slop"],
   "license": "Apache-2.0",
-  "version": "6.37.0",
+  "version": "6.38.1",
   "homepage": "https://github.com/mission-kit/agent-kit",
   "websiteURL": "https://agent.missionkit.io/",
   "privacyPolicyURL": "https://github.com/mission-kit/agent-kit/blob/main/PRIVACY.md",
@@ -18,5 +18,6 @@
   "skills": ".cursor/skills/core",
   "agents": ".cursor/agents",
   "commands": ".cursor/commands",
-  "hooks": ".cursor/hooks.json"
+  "hooks": ".cursor/hooks.json",
+  "mcpServers": ".cursor-plugin/mcp.json"
 }

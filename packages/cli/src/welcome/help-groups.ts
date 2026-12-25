@@ -9,6 +9,9 @@ import { KIT_VERSION } from "../lifecycle/version.js";
 import { shouldUseWelcomeColor } from "./screen.js";
 import { SPACE_MARKS, shouldUseVisualMotion, tipAt } from "./visual-kit.js";
 
+/** Name of the plan owner command (ADR 2026-12-19 cross-machine plan owner, decision 1). */
+export const OWNER_COMMAND = "owner";
+
 export type HelpGroupId =
   | "start"
   | "setup"
@@ -62,6 +65,8 @@ export const CLI_HELP_GROUPS: HelpGroup[] = [
       "launch",
       "queue",
       "claim",
+      "chat",
+      OWNER_COMMAND,
       "worktree",
       "promote",
       "countdown",
@@ -72,7 +77,14 @@ export const CLI_HELP_GROUPS: HelpGroup[] = [
   {
     id: "dashboard",
     title: "DASHBOARD",
-    commands: ["dashboard-broadcast", "monitors", "sessions", "outcome-ledger", "statusline"],
+    commands: [
+      "dashboard-broadcast",
+      "monitors",
+      "sessions",
+      "usage",
+      "outcome-ledger",
+      "statusline",
+    ],
   },
   {
     id: "integrity",

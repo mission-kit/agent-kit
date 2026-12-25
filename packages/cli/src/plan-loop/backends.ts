@@ -177,6 +177,7 @@ export interface RedactionEntry {
 
 export interface SpawnLoggedOptions {
   cwd?: string;
+  /** Child env (default: process.env); `headlessAgentEnv` is applied to either. */
   env?: NodeJS.ProcessEnv;
   spawnFn?: typeof spawn;
   /** Secret values replaced in the tee'd output (console echo and log file). */
@@ -445,6 +446,29 @@ export function mergeChildEnv(overrides?: NodeJS.ProcessEnv): NodeJS.ProcessEnv 
 }
 
 /**
+ * Env of every agent process the kit starts headless: `env` (default: this
+ * process's) with a git editor that opens nothing. Without it a git command
+ * that needs a message (`git rebase --continue` after a conflict) opens the
+ * operator's EDITOR where nobody can see it, and the run waits forever.
+ *
+ * `true` leaves the file git prepared as it is. An editor the operator chose
+ * for git wins:
+ * - GIT_EDITOR set: neither variable is touched. git already uses it for the
+ *   rebase todo list too, so a GIT_SEQUENCE_EDITOR here would override it.
+ * - only GIT_SEQUENCE_EDITOR set: it is kept, and GIT_EDITOR is filled in,
+ *   because it does not cover commit messages.
+ * An empty value counts as unset (git fails on it: "unable to start editor").
+ *
+ * Applied where the child is spawned (`spawnLogged`, cursor-acp, the external
+ * review launcher), not in `mergeChildEnv`: `agent-kit launch` shares that
+ * merge and has a person at the terminal.
+ */
+export function headlessAgentEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  if (env.GIT_EDITOR) return env;
+  return { ...env, GIT_EDITOR: "true", GIT_SEQUENCE_EDITOR: env.GIT_SEQUENCE_EDITOR || "true" };
+}
+
+/**
  * Session markers the claude CLI itself deletes before spawning a child
  * `claude` (2.1.261 child-env builder). Inherited verbatim they would make a
  * headless tick started from inside a Claude Code shell classify as a nested
@@ -655,7 +679,7 @@ export function spawnLogged(
       child = spawnFn(command, args, {
         stdio: [stdinPiped ? "pipe" : "ignore", "pipe", "pipe"],
         ...(options.cwd ? { cwd: options.cwd } : {}),
-        ...(options.env ? { env: options.env } : {}),
+        env: headlessAgentEnv(options.env),
       });
     } catch (err) {
       reject(redactedError(err));
@@ -1351,9 +1375,9 @@ export function resetClaudeVersionCache(): void {
  * - `--disallowedTools <rules...>` (last: the flag is variadic):
  *   HEADLESS_DENY_RULES from generator/claude-permissions.ts. Deny rules hold
  *   under `--dangerously-skip-permissions`. In a claude tick they and
- *   git-hooks/pre-push are the only guard for main pushes and /git-prod
- *   (the PreToolUse guard is interactive verified; headless pending smoke),
- *   so they are a best-effort glob backstop, not a refspec parser.
+ *   git-hooks/pre-push back up the PreToolUse guard, which fails open. That guard
+ *   was verified in `claude -p` on 2026-10-16, not with that flag. The rules are
+ *   a best-effort glob backstop, not a refspec parser.
  * No `--cwd` exists on the root command: the working directory is set on spawn.
  */
 export function claudeHeadlessArgs(opts: { model?: string } & ClaudeRunCaps = {}): string[] {

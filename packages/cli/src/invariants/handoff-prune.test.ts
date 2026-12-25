@@ -3,8 +3,11 @@ import {
   checkHandoffGrowth,
   HANDOFF_MAX_LINE_LENGTH,
   HANDOFF_MAX_LINES,
+  listOverLongLines,
   pruneHandoffText,
 } from "./handoff-prune.js";
+
+const TODAY = "2026-12-24";
 
 function synthHandoff(narrativeCount: number): string {
   const narrative = Array.from(
@@ -101,12 +104,74 @@ describe("pruneHandoffText", () => {
     expect(result.reason).toMatch(/no machine-field/i);
   });
 
-  it("refuses on a file with no recognized fixed-section heading", () => {
+  it("accepts a file without a fixed-section heading: bullets above the first heading only", () => {
+    const text = [
+      "# Handoff - synth",
+      "",
+      "- **Plan:** `x.plan.md`",
+      "- **Tick 2 (completed):** newest.",
+      "- **Tick 1 (completed):** oldest.",
+      "",
+      "## Pending",
+      "- [ ] `t3`: work",
+      "- **Note (done):** under a heading, stays.",
+      "",
+    ].join("\n");
+    const result = pruneHandoffText(text, 1, TODAY);
+    expect(result.archived).toEqual(["- **Tick 1 (completed):** oldest.\n"]);
+    expect(result.text).toBe(text.replace("- **Tick 1 (completed):** oldest.\n\n", ""));
+  });
+
+  it.each([
+    ["no closure in the title", "- **Tick 1:** it was completed."],
+    ["pending work", "- **Tick 1 (completed):** release posts owed."],
+    [
+      "an unanswered gate",
+      "- **Tick 1 (done):** gate `x-accept` (`Accept as written` / `Modify`).",
+    ],
+    ["a prohibition", "- **Tick 1 (done):** do not touch the runner."],
+    ["a future date", "- **Tick 1 (done):** the key expired-by date is 2027-01-31."],
+    ["an unfinished count", "- **Tick 1 (done):** 3/12."],
+    ["a nested open line", "- **Tick 1 (done):** merged #1.\n  - Rebase waits for #2."],
+    ["Portuguese open item", "- **Tick 1 (concluído):** falta publicar."],
+    ["Portuguese prohibition", "- **Tick 1 (concluído):** nunca reiniciar o runner."],
+  ])("keeps an entry with %s", (_name, entry) => {
+    const text = `# H\n\n- **Plan:** \`x.plan.md\`\n${entry}\n`;
+    const result = pruneHandoffText(text, 0, TODAY);
+    expect(result).toMatchObject({ ok: true, archived: [], text, keptOpenCount: 1 });
+  });
+
+  it("moves a recent closed entry with an over-long line, whole; state fields stay at any length", () => {
+    const long = "x".repeat(HANDOFF_MAX_LINE_LENGTH + 1);
+    const fields = [
+      ...["Ship runbook", "Ship auth", "Confirmed backlog", "Queue cursor"].map(
+        (f) => `- **${f}:** done ${long}`,
+      ),
+      "- **Backlog plans:**",
+      `  - \`a.plan.md\` (done) ${long}`,
+      "- **Queue outcomes anteriores:**",
+      `  b.plan.md: completed ${long}`,
+    ];
+    const entry = `- **Tick 1 (done, 5/5):** ${long}`;
+    const text = ["# H", "", "- **Plan:** `x.plan.md`", entry, ...fields, ""].join("\n");
+    const result = pruneHandoffText(text, 5, TODAY);
+    expect(result.archived).toEqual([entry]);
+    expect(result.text).toBe(["# H", "", "- **Plan:** `x.plan.md`", ...fields, ""].join("\n"));
+    expect(pruneHandoffText(result.text ?? "", 5, TODAY).archived).toEqual([]);
+    expect(listOverLongLines(result.text ?? "").map((l) => l.field)).toEqual([
+      "Ship runbook",
+      "Ship auth",
+      "Confirmed backlog",
+      "Queue cursor",
+      "Backlog plans",
+      "Queue outcomes anteriores",
+    ]);
+  });
+
+  it("keeps a heading and its bullets together when one of them may be open", () => {
     const text =
-      "# Handoff - synth\n\n- **Plan:** `x.plan.md`\n\n- **Tick 1:** narrative only, no fixed section below.\n";
-    const result = pruneHandoffText(text, 0);
-    expect(result.ok).toBe(false);
-    expect(result.reason).toMatch(/fixed-section/i);
+      "# H\n\n- **Plan:** `x.plan.md`\n\n## Tick 1 (done)\n- **A (done):** ok.\n- **B:** owed.\n\n## Work Status\n";
+    expect(pruneHandoffText(text, 0, TODAY).archived).toEqual([]);
   });
 
   it("refuses on an empty file", () => {

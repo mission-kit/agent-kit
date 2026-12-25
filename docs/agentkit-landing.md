@@ -106,7 +106,7 @@ node scripts/verify-landing.mjs --site missionkit   # local dist, headless Chrom
 pnpm landing:deploy:staging                    # staging/ only
 pnpm landing:verify:staging
 pnpm landing:promote                           # root, operator yes only
-pnpm landing:rollback [release]                # root only
+pnpm landing:rollback [release]                # root only, see "Rollback of the root"
 ```
 
 - **Sync** takes `MissionKit Home.dc.html` and what it loads: `support.js`, the referenced
@@ -401,8 +401,8 @@ pnpm landing:promote -- --site colony --yes-production   # operator yes only
   Staging adds a noindex `.htaccess` and a `Disallow: /` robots.txt. Production adds
   `robots.txt` (allow all, `Sitemap:`) and `sitemap.xml` (the site's page canonicals) from
   `subdomainProductionFiles`, beside the production `.htaccess`. Promote refuses without
-  `--yes-production`, archives what the live host serves first and writes an upload manifest
-  to `<lane>/releases/`. The `agent` site (`agent-staging/`, `agent/`) uses this same
+  `--yes-production`, captures what the live host serves first (a reference, see
+  "Rollback of the root") and writes an upload manifest to `<lane>/releases/`. The `agent` site (`agent-staging/`, `agent/`) uses this same
   per-file path. `landing:rollback` is root-only and refuses `--site agent|colony|oligarchy`;
   roll those back by re-promoting a known-good build.
 - **Page and component headers.** Every generated `.htaccess` (subdomains on staging and
@@ -423,7 +423,9 @@ pnpm landing:promote -- --site colony --yes-production   # operator yes only
 - **Untrusted export.** Sync refuses a zip with symlink entries, or more than 512 MB / 4000
   entries to extract (the Agent Kit landing's whole-zip sync runs the same name and symlink checks). Assets must
   be static media (png, jpg, webp, gif, svg, ico, mp4, webm, woff2, ttf, css, json; no
-  dotfiles); sync, build and the per-file upload all refuse anything else. Uploads go
+  dotfiles); sync, build and the per-file upload all refuse anything else. The per-file upload
+  also takes pages, scripts and, under the site's own `pagefind/` folder only, the four index
+  types of a Pagefind build (`.pagefind`, `.pf_meta`, `.pf_fragment`, `.pf_index`). Uploads go
   assets and runtime first, `.htaccess` next, the HTML last.
 - **`/install.sh` rule.** `https://colony.missionkit.io/install.sh` must keep answering a 302
   to `https://github.com/mission-kit/colony/releases/latest/download/install.sh`.
@@ -492,11 +494,11 @@ and each video gets a first-frame poster):
 
 ## Deployment
 
-- **Hosting:** Hostinger web hosting (`u262837109`), addon vhost root `/home/u262837109/domains/missionkit.io/public_html`
+- **Hosting:** Hostinger web hosting, addon vhost root `/home/<hosting-user>/domains/missionkit.io/public_html` (the account name is in hPanel)
 - **DNS:** `@` ALIAS to `missionkit.io.cdn.hstgr.net` (Hostinger CDN); `staging` CNAME to the same CDN target (added by `landing:deploy:staging` on first run, idempotent thereafter); the other subdomains are created in hPanel / the Hostinger MCP, never by these scripts
 - **SSL:** Hostinger HTTPS (HTTP/2 200 verified)
 - **Deploy method (production, root):** `scripts/promote-landing.mjs` (`pnpm landing:promote`, site `missionkit`) — zips the already-staging-validated `dist/` plus the generated production root files, uploads it, then triggers the Hostinger static-site deploy against `domain=missionkit.io`. Subdomain sites (`agent`, `colony`, `oligarchy`) upload per file into their directory instead. Same underlying REST call the interactive `hosting_deployStaticWebsite` MCP tool used for the original production deploy, reimplemented as a standalone script (see `scripts/lib/hostinger.mjs`) so it can run outside an MCP session
-- **Deploy method (staging):** `scripts/deploy-landing-staging.mjs` (`pnpm landing:deploy:staging`) — per-file upload into the site's staging subdomain directory (`staging/` for the root). Deliberately does **not** use the website-level deploy trigger: that endpoint's extraction target is the website root, and a subdomain is not a separate "website" in this API (it does not appear in the `/websites` listing, only under `/subdomains`), so routing staging through it risks overwriting production. Every upload path is asserted to start with `staging/`
+- **Deploy method (staging):** `scripts/deploy-landing-staging.mjs` (`pnpm landing:deploy:staging`) — per-file upload into the site's staging subdomain directory (`staging/` for the root). Deliberately does **not** use the website-level deploy trigger: that endpoint's extraction target is the website root, and a subdomain is not a separate "website" in this API (it does not appear in the `/websites` listing, only under `/subdomains`), so routing staging through it risks overwriting production. Every upload path is asserted to start with `staging/`. Only changed files are sent, see "Staging uploads only what changed"
 
 ### Staging pipeline (missionkit-staging-promote.plan.md)
 
@@ -504,12 +506,50 @@ and each video gets a first-frame poster):
 - **Never indexed.** Staging must not carry `noindex` inside `dist/`'s own bytes: `landing:promote` ships the *exact same* `dist/` bytes already validated on staging, and if those bytes carried a `noindex` meta tag, promoting would noindex production too. Instead, `landing:deploy:staging` writes two generated, staging-only files alongside the upload — `staging/.htaccess` (`Header set X-Robots-Tag "noindex, nofollow"`) and `staging/robots.txt` (`Disallow: /`) — neither is part of `dist/`, neither is ever promoted. This is a deliberate deviation from the plan's literal wording ("toggle in build-landing.mjs"), made to preserve the plan's own higher-priority rule that promote never rebuilds and ships identical bytes.
 - **Residual:** the subdomain directory lives under the same document root as production (`.../public_html/staging/`), so the staged build may also be reachable at `missionkit.io/staging/` in addition to `staging.missionkit.io/`. The `X-Robots-Tag` header covers indexing either way; this is noted, not solved, here.
 - **Acceptance:** `pnpm landing:verify:staging` (suite home, `scripts/verify-landing.mjs --url https://staging.missionkit.io/`) and `pnpm landing:verify:staging:agent` (Agent Kit landing; the assertions below are its set): headless Chrome (`--headless=new --dump-dom`, external DNS blocked via `--host-resolver-rules`, same self-containment technique as the original production acceptance gate) asserting `#dc-root`, zero unresolved bindings, a `<video>`, the `mc/dashboard.html` iframe, and no unexpected request host on load. `img.shields.io` is allowed (HOL guard badge). `update.googleapis.com` and `api.github.com` are ignored noise. This is a load-time check only. It never clicks anything, so it does not exercise (and does not need to allow) the demo modal's on-interaction `youtube-nocookie.com` request; see the on-interaction exception paragraph above.
-- **Promote/rollback safety:** `landing:promote` archives whatever is *currently live* at `missionkit.io` into `.cursor/context/landing-home/releases/<timestamp>/` (zip, gitignored; `landing-missionkit/releases/` before the 2026-11-12 split) **before** deploying — fetched over public HTTPS per file (not the Hostinger file-content API, which refuses binary files) so videos/images are captured too. `landing:rollback [release]` redeploys an archived release; with no argument, the immediately previous one. Neither script ever calls `landing:build`.
+- **Staging uploads only what changed.** The staging directory holds `landing-upload-manifest.json`, the sha256 of every file of the last complete deploy (`scripts/lib/landing-upload-manifest.mjs`). A file is skipped when the manifest names its hash **and** the staging host serves bytes with that hash at that moment (requested with a unique query string, so the CDN does not answer from its cache). `.htaccess` and `robots.txt` go up every time: `.htaccess` is never served, so it cannot be checked. A manifest that is absent, unreadable, of another site, of an unfinished deploy or contradicted by one served file means a full upload; the log names the reason. The manifest is marked unfinished before the first file changes and complete after the last one. `--full` forces a full upload. The manifest is not in `dist/` and is never promoted. This does not replace `landing:verify:staging`, which stays the proof.
+- **Before a root promote:** `landing:promote` captures what is live into `<lane>/releases/<timestamp>/` (also zipped, gitignored), with the file list from the Hostinger API and the bytes over HTTPS. The list is read page by page up to the API's `total_items`, without the directories of the other hosts. If it cannot be proven complete (no total, a page that does not match its own counts, a total that moves, an entry listed twice, a directory at the depth limit of 10, or an empty root), the promote stops before anything is deployed; run it again. A file that answers a redirect or an error is not stored; it is named in the log and in `<timestamp>.json`. The capture is a reference for comparing, **never a rollback source**: HTTPS does not serve `.htaccess`, and the API leaves some directories out of its listing (measured: `vendor/` is in no capture up to 2026-12-21, while the hosts serve it).
 - **HITL gate (Design-canvas / visual):** Phase 3 of the plan — operator opens `https://staging.missionkit.io`, compares against the Claude Design canvas, approves explicitly. Visual deploys do not promote on a passing `landing:verify:staging` alone.
 - **Release-field closeout:** tag CI `sync-landing` may promote after staging HTML field-check (version pill + public blurb). That path is not a Design-canvas compare. Staging hop stays required.
 - **Operator-owed first run:** the upload leg (`scripts/lib/hostinger.mjs`'s `uploadFile`) reconstructs an undocumented Hostinger upload sequence (POST pre-create, then a TUS-style `PATCH`) from the vendored `hostinger-api-mcp` package's source, since this sandbox's permission classifier refused every mutating call attempted (subdomain create, adding a vendored dependency) and that refusal was not retried per this repo's worker contract. All read-only calls (website lookup, subdomain listing, DNS zone, file listing) were exercised live against the real account and work as documented; run `pnpm landing:deploy:staging -- --dry-run` first, and have the first real run be operator-attended.
 
-### Rollback
+### Rollback of the root
+
+The only rollback source is a deploy zip: `missionkit-landing_<timestamp>.zip` in
+`.cursor/context/landing-home/releases/`. It holds the exact bytes a promote sent, `.htaccess`
+with the redirects included. A record beside it (`.json`) has its sha256 and whether the host
+accepted the deploy.
+
+```bash
+pnpm landing:rollback -- --list                 # deploy zips on this disk
+pnpm landing:rollback -- --dry-run              # which one would go up
+pnpm landing:rollback                           # the one deployed before the newest
+pnpm landing:rollback 2026-12-21T17             # or by name (operator yes only)
+pnpm landing:verify -- --url https://missionkit.io/
+```
+
+The script refuses a zip whose sha256 differs from its record, or that lacks `index.html` or
+`.htaccess`. It never redeploys a capture (`<timestamp>.zip`). When the newest zip is marked
+not deployed (the promote failed), the default is the newest deployed one. It never rebuilds.
+
+**After a promote by tag CI** the zip is not on your disk, and the default would choose from
+older local ones. The `sync-landing` job keeps it for 30 days as an artifact of its run. Take
+the run of the release to go back to, download, and name the zip:
+
+```bash
+gh run list --workflow ci.yml --branch v6.37.0 --json databaseId
+gh run download <run-id> --pattern 'missionkit-landing-deploy-*' --dir <empty folder>
+# move missionkit-landing_<timestamp>.zip and .json into .cursor/context/landing-home/releases/
+pnpm landing:rollback <timestamp> -- --dry-run
+```
+
+Keeping the artifact cannot fail the job: the release is already live by then, so a storage
+error is a warning. Check that the artifact exists after a release. Without a zip, check out
+the tag, build, and go through staging again.
+
+The subdomain sites have no `landing:rollback`: promote a known-good build again, which also
+writes their `.htaccess`.
+
+### Legacy page (reference only)
 
 The hand-authored production-shot HTML under `.cursor/context/landing-agentkit/` is
 rollback reference material only. It is **not** a self-contained single-file deploy
@@ -590,5 +630,5 @@ NOW: missionkit.io = suite home; agent.missionkit.io = Agent Kit landing
 `DESIGN-SYSTEM.md`, `INVENTORY.md`). These predate the Mission Kit 5 redesign.
 The retired `check:landing-body-equality` guard compared their trimmed body content; it is no longer an active delivery gate (call sites and `scripts/check-landing-body-equality.mjs` removed; use `pnpm landing:build:check`).
 The production-shot variant also depends on the five document-root assets listed in
-Rollback (root-relative `/dashboard/logo.svg` and `/assets/production/*.png`). These
+"Legacy page" above (root-relative `/dashboard/logo.svg` and `/assets/production/*.png`). These
 files are kept for rollback reference only.

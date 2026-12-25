@@ -1,6 +1,7 @@
 ---
 name: memory-extractor
 description: "Save the decisions and mistakes worth remembering into the repository memory, so the next session does not repeat them. Use after a milestone or before a handoff."
+model: inherit
 ---
 
 # Memory Extractor

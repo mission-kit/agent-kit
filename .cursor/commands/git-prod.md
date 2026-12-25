@@ -34,7 +34,7 @@ Factory landing wrap (not consumer L0): `/kit-prod` when that file exists. This 
    Exit 2 (missing hook file, grep failure) is red, not a pass. Never merge, push, or tag over a red scan. Same shape as the Evidence-checks gate in `/git-staging`; pattern list: `sh git-hooks/prepare-commit-msg --list`. ADR: `2026-09-11_agent-signature-guard-strip-hook-check-gate`.
 6. **One confirm, one ship:** `Proceed with production deploy` authorizes exactly one SemVer close, one annotated `v*` tag, and one promote. A red post-prod verification (step 11) is a STOP; it does not authorize another patch under the same yes. Eventually-consistent row: poll with bounded backoff. Next ship needs a new Ask.
    `/run-plan-all` only: when HANDOFF `- **Ship auth:**` is `per-plan-release`, skip step 4. That queue confirm is this plan's yes. Still one tag. A red post-prod verification stops the queue.
-7. Run merge to main (`git merge --no-ff` when promoting locally; real merge preferred on the staging→main PR path). Prepare local main (merge and signature scan green) before any push.
+7. Run merge to main (`git merge --no-ff -m "<message>"` locally; real merge preferred on the staging→main PR path). Prepare local main (merge and signature scan green) before any push.
 
    **Claude Code lane (or a recorded classifier denial of this push):** Do not run `ALLOW_MAIN_PUSH=1 git push origin main`. Ask with these exact labels:
 

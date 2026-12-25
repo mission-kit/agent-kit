@@ -157,7 +157,7 @@ case "${1:-}" in
     if [ "$rc" -eq 0 ]; then
       echo "BLOCKED: agent signature or session link in the commit message / PR body:" >&2
       printf '%s\n' "$matches" | sed 's/^/  line /' >&2
-      echo "Remove the line(s) before pushing to staging or main (git commit --amend, git rebase -i, or edit the PR body)." >&2
+      echo "Remove the line(s) before pushing to staging or main (commit messages: the rebase command in /git-staging step 5, which opens no editor; PR body: gh pr edit)." >&2
       echo "Patterns: sh git-hooks/prepare-commit-msg --list. Strip on every commit: install this hook (git-hooks/README.md)." >&2
       exit 1
     fi

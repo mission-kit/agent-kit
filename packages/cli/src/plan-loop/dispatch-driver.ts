@@ -27,8 +27,7 @@ import path from "node:path";
 import { writeKitEnv } from "../utils/kit-env.js";
 import { HANDOFF_REL } from "../utils/kit-paths.js";
 import type { AgentBackend, BackendId, BackendRunResult, VersionFn } from "./backends.js";
-import type { WhichFn } from "./detect.js";
-import { detectAgentBackend } from "./detect.js";
+import { type DetectOk, detectAgentBackend, type WhichFn } from "./detect.js";
 import {
   buildDispatchPrompt,
   dispatchUnavailableProbe,
@@ -49,7 +48,8 @@ import {
   driverStop,
 } from "./driver-events.js";
 import { classifyGateExit, landGateExit } from "./gate-exit.js";
-import { formatHitlSummary, hitlExitCode } from "./hitl-relay.js";
+import { emptyHitlRecord, formatHitlSummary, hitlExitCode } from "./hitl-relay.js";
+import { describeTierRoles, type ResolvedSubworker } from "./model-roles.js";
 import { readRunQueueState } from "./plan-state.js";
 import {
   acquireQueueLease,
@@ -60,6 +60,7 @@ import {
   type QueueLeaseHandle,
 } from "./queue-lease.js";
 import type { DriverRunOptions } from "./run-loop.js";
+import { describeFallback, resolveConfirmedPick, type TierRouter } from "./tier-routing.js";
 import {
   dispatchStopReason,
   formatBackendUnavailable,
@@ -183,6 +184,17 @@ export interface DispatchDriverOptions {
   /** Requested backend (`auto` or an id); resolved like `agent-kit run`. */
   backend: string;
   model?: string;
+  /**
+   * The worker role is `auto` with a `roles.tiers` map: the session has no
+   * to-do, so it runs on the `standard` tier. Replaces `backend`, `model`, `env`.
+   */
+  tier?: {
+    router: TierRouter;
+    subworker: (
+      backend: BackendId,
+    ) => Promise<{ resolved: ResolvedSubworker; env?: NodeJS.ProcessEnv }>;
+    sleep?: (ms: number) => Promise<void>;
+  };
   /** Extra child env (model roles: the claude subworker model); claude only. */
   env?: NodeJS.ProcessEnv;
   dryRun: boolean;
@@ -305,10 +317,23 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
     return exitCode;
   };
 
-  const detected = await detectAgentBackend(opts.backend, opts.whichFn);
-  if (!detected.ok) {
-    say(detected.message, "error");
-    return finish(1, detected.message);
+  let detected: DetectOk;
+  let model = opts.model;
+  let env = opts.env;
+  const preview = opts.tier ? await opts.tier.router.pick(null) : null;
+  if (preview) {
+    if (preview.kind === "stop") {
+      say(preview.message, "error");
+      return finish(1, preview.message);
+    }
+    detected = { ok: true, id: preview.backend, bin: preview.bin };
+  } else {
+    const found = await detectAgentBackend(opts.backend, opts.whichFn);
+    if (!found.ok) {
+      say(found.message, "error");
+      return finish(1, found.message);
+    }
+    detected = found;
   }
   const file = await readCommandFile(root, opts.slash);
   if (!file.ok) {
@@ -335,7 +360,7 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
     initial: initialQueue,
     pollMs: opts.queuePollMs,
   });
-  say(`Dispatch: ${opts.slash} via ${detected.id}`);
+  if (!opts.tier) say(`Dispatch: ${opts.slash} via ${detected.id}`);
   say(`Command file: ${path.relative(root, file.path)}`);
 
   if (opts.dryRun) {
@@ -390,10 +415,42 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
     (signal) => interrupted(`interrupted (${signal})`),
   );
   try {
+    const checkIn = gateCheckIn(root, () => lease.session, opts.lease);
+    if (opts.tier) {
+      const picked = await resolveConfirmedPick(opts.tier.router, async () => null, {
+        policy: opts.noHitl ? "off" : "driver",
+        readAnswer: reader.read,
+        write: writeErr,
+        checkIn,
+        say,
+        ...(opts.tier.sleep ? { sleep: opts.tier.sleep } : {}),
+        interrupted: async () => (reader.stopRequested() ? "stopped by request" : null),
+      });
+      if (picked.kind === "interrupted") return finish(0, picked.reason);
+      if (picked.kind !== "run") {
+        say(picked.message, "error");
+        if (picked.kind === "stop") return finish(1, picked.message);
+        return finish(picked.stop.exitCode, picked.stop.message, {
+          exitCode: picked.stop.exitCode,
+          hitl: { ...emptyHitlRecord(), stop: picked.stop },
+        });
+      }
+      const { pick } = picked;
+      detected = { ok: true, id: pick.backend, bin: pick.bin };
+      model = pick.model;
+      const sub = await opts.tier.subworker(pick.backend);
+      env = sub.env;
+      if (pick.warning) say(`roles: ${pick.warning}`, "warn");
+      const moved = describeFallback(pick, "session");
+      if (moved) say(moved, "warn");
+      if (sub.resolved.warning) say(`roles: ${sub.resolved.warning}`, "warn");
+      say(describeTierRoles(pick, sub.resolved));
+      say(`Dispatch: ${opts.slash} via ${detected.id}`);
+    }
     ticks = DISPATCH_DRIVER_TICK;
     // `local` only: after a failed start or session, ask whether the model
     // went away (`run_end.reason` `backend-unavailable: local`, no new field).
-    const probe = dispatchUnavailableProbe(detected.id, opts.model, opts.localBackend);
+    const probe = dispatchUnavailableProbe(detected.id, model, opts.localBackend);
     let result: BackendRunResult;
     try {
       result = await runHeadlessDispatch({
@@ -401,9 +458,9 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
         bin: detected.bin,
         workspace: root,
         prompt,
-        model: opts.model,
+        model,
         logPath,
-        ...(opts.env ? { env: opts.env } : {}),
+        ...(env ? { env } : {}),
         spawnFn: opts.spawnFn,
         versionFn: opts.versionFn,
         ...(opts.localBackend ? { localBackend: opts.localBackend } : {}),
@@ -413,7 +470,7 @@ export async function runDispatchDriver(opts: DispatchDriverOptions): Promise<nu
           policy: opts.noHitl ? "off" : "driver",
           readAnswer: reader.read,
           write: writeErr,
-          checkIn: gateCheckIn(root, () => lease.session, opts.lease),
+          checkIn,
         },
         onSpawn: (info) => lease.setAgent(info.pid),
         onProgress: (p) =>

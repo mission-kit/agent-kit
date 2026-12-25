@@ -24,6 +24,8 @@
 - [External plan review](external-plan-review.md) - opt-in Claude Code monitor after plan exhaustion
 - [Claude CLI kit-load](claude-cli-kit-load.md) - thin `CLAUDE.md` plus `/agent-kit` session bootstrap (not audits, not A7)
 - [pi kit surface](pi-kit-surface.md) - opt-in pi extension: kit commands, skills and session context in pi, numbered-list HITL, `agent-kit pi install`
+- [Shell guard](shell-guard.md) - what the guard denies in every harness, what it does not cover, and which layer covers the rest
+- [Server-side staging merge](server-side-staging-merge.md) - opt-in: GitHub merges labeled PRs into `staging` with a GitHub App; GitLab asks you
 - [Qwen Code surface](qwen-code-surface.md) - `install --qwen`: kit commands, session context and shell guard in `.qwen/`, local model example, usage statistics off
 
 ## Reference

@@ -18,7 +18,7 @@
  * - INTERACTIVE_DENY_RULES: merged into `.claude/settings.json`
  *   `permissions.deny`. Keeps attended /git-prod working: its authorized
  *   `ALLOW_MAIN_PUSH=1 git push origin main` and the Skill rows stay allowed.
- * - INTERACTIVE_ALLOW_RULES: merged into `permissions.allow` (same ledger rules).
+ * - RETIRED_MERGE_ALLOW_RULES: never written; removed where the ledger records them.
  */
 
 import { KIT_PATHS } from "../utils/kit-paths.js";
@@ -71,58 +71,19 @@ export const HEADLESS_DENY_RULES: readonly string[] = [
 export const INTERACTIVE_DENY_RULES: readonly string[] = [...SHARED_DENY_RULES];
 
 /**
- * Interactive allow rows: the /git-staging merge step. Narrow rules resolve before
- * the auto-mode classifier, so the kit routine, not the classifier, decides the
- * staging merge; auto mode already allows the push and the PR creation. The
- * PreToolUse guard still denies a merge whose base is main/master/prod or cannot be
- * resolved, and a merge it cannot read at a segment head (loop body, `then`, `xargs`,
- * `bash -c`), so the rows only cover a literal merge into an unprotected base
- * (shell-guard.ts `pr-merge-protected-base`), and /git-prod never merges
- * into main from the agent. Headless ticks need no row (`--dangerously-skip-permissions`).
- * ADR 2026-08-13_claude-cli-kit-load-bootstrap.md, Amend (2026-10-19).
+ * Merge allow rows that 6.x versions wrote into `permissions.allow`. The kit no longer
+ * writes them: the staging merge runs on the server or asks the user. `install` and
+ * `update --claude` remove the ones the ledger records as kit-written.
+ * ADR 2026-12-22_server-side-staging-merge.md, point 3.
  */
-export const INTERACTIVE_ALLOW_RULES: readonly string[] = [
+export const RETIRED_MERGE_ALLOW_RULES: readonly string[] = [
   "Bash(gh pr merge)",
   "Bash(gh pr merge *)",
   "Bash(glab mr merge)",
   "Bash(glab mr merge *)",
 ];
 
-export interface PermissionRowControl {
-  /** `SHELL_DENY_RULES` id (shell-guard.ts) that keeps the allow row safe. */
-  guardRule: string;
-  /** One line for the operator: what the control denies. */
-  summary: string;
-}
-
-const MERGE_ALLOW_CONTROL: PermissionRowControl = {
-  guardRule: "pr-merge-protected-base",
-  summary:
-    "the PreToolUse(Bash) hook `agent-kit guard shell` denies a merge into main/master/prod or into a base it cannot resolve",
-};
-
-/**
- * Compensating control per interactive allow row: `update --claude` prints it next to
- * each allow row it adds, so a widened permission never lands without its reason.
- * Every INTERACTIVE_ALLOW_RULES row has an entry (claude-permissions.test.ts).
- */
-export const INTERACTIVE_ALLOW_CONTROLS: Readonly<Record<string, PermissionRowControl>> = {
-  "Bash(gh pr merge)": MERGE_ALLOW_CONTROL,
-  "Bash(gh pr merge *)": MERGE_ALLOW_CONTROL,
-  "Bash(glab mr merge)": MERGE_ALLOW_CONTROL,
-  "Bash(glab mr merge *)": MERGE_ALLOW_CONTROL,
-};
-
 /** An allow row that lets a PR/MR merge skip the prompt (kit row or a hand-written variant). */
 export function isMergeAllowRow(row: string): boolean {
   return /^Bash\(\s*(?:gh\s+pr|glab\s+mr)\s+merge\b/.test(row);
-}
-
-/** Operator-facing note for one permission row: what keeps it safe, or that it only narrows. */
-export function permissionRowControl(kind: "allow" | "deny", row: string): string {
-  if (kind === "deny") return "narrows permissions (native deny backstop)";
-  const control =
-    INTERACTIVE_ALLOW_CONTROLS[row] ?? (isMergeAllowRow(row) ? MERGE_ALLOW_CONTROL : undefined);
-  if (!control) return "no kit control (not a kit row)";
-  return `compensating control: guard rule \`${control.guardRule}\` (${control.summary})`;
 }

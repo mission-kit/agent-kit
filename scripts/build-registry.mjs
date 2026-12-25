@@ -2,6 +2,8 @@
 /**
  * Build registry/registry.json (schemaVersion 2) from skills under
  * registry/skills/{core,community}/ and packs under registry/packs/.
+ * A skill `category` must be in the categories.md table; otherwise nothing is
+ * written and the exit code is 1.
  *
  * Usage: node scripts/build-registry.mjs
  */
@@ -11,6 +13,41 @@ import { fileURLToPath } from "node:url";
 import { generateL0Artifacts } from "./emit-l0-artifacts.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * The public repository owns its registry/ and still has these two values
+ * (mission-kit/agent-kit#153). They warn, so the builder keeps working there.
+ * Delete this list once #153 is fixed; a new entry loosens the check.
+ */
+const PENDING_CATEGORIES = { "json-data-config": "dados", "sql-postgres": "dados" };
+
+/** First column of the categories.md table. */
+async function readCategories() {
+  const raw = await readFile(path.join(root, "categories.md"), "utf8");
+  const rows = [...raw.matchAll(/^\|\s*([a-z][a-z0-9-]*)\s*\|/gm)].map((m) => m[1]);
+  if (rows.length === 0) {
+    console.error("categories.md has no category table, so skill categories cannot be checked.");
+    process.exit(1);
+  }
+  return new Set(rows);
+}
+
+async function checkCategories(skills) {
+  const categories = await readCategories();
+  const unlisted = skills.filter((s) => s.category && !categories.has(s.category));
+  const isPending = (s) => PENDING_CATEGORIES[s.id] === s.category;
+  for (const s of unlisted.filter(isPending)) {
+    console.warn(
+      `Warning: ${s.path}/SKILL.md: "${s.category}" is not in categories.md; use "data" (mission-kit/agent-kit#153)`,
+    );
+  }
+  const rejected = unlisted.filter((s) => !isPending(s));
+  if (rejected.length === 0) return;
+  console.error("Skill category not in the categories.md table:");
+  for (const s of rejected) console.error(`  ${s.path}/SKILL.md: "${s.category}"`);
+  console.error(`Use one of: ${[...categories].join(", ")}. Or add a row to categories.md.`);
+  process.exit(1);
+}
 
 async function readSkillMeta(skillDir) {
   const skillMd = path.join(skillDir, "SKILL.md");
@@ -95,6 +132,7 @@ async function readCuratedL2Artifacts(outPath) {
 
 const core = await listSkillTier("core");
 const community = await listSkillTier("community");
+await checkCategories([...core, ...community]);
 const { packs, artifacts } = await listPacks();
 const outPath = path.join(root, "registry", "registry.json");
 const l0Artifacts = generateL0Artifacts();

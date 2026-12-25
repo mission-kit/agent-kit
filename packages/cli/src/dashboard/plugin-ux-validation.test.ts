@@ -2492,6 +2492,36 @@ describe("plugin-ux-validation: SSE + overview model wiring", () => {
     );
   });
 
+  it("keeps the page navigable, readable and easy to hit", () => {
+    // Headings: one h1, and every panel and section title is a heading.
+    expect(dashboardHtml.match(/<h1\b/g)).toHaveLength(1);
+    expect(dashboardHtml).not.toMatch(/class="card-title">/);
+    for (const title of dashboardHtml.match(/<div class="section-title">\s*\S+/g) ?? []) {
+      expect(title).toMatch(/<span$/);
+    }
+    expect(dashboardHtml).not.toMatch(/class="health-group-title">/);
+    // No text under 10px.
+    const sizes = [...dashboardHtml.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(10);
+    // Small buttons keep a 24px target (WCAG 2.5.8).
+    for (const name of [
+      "header-brand",
+      "process-copy-btn",
+      "status-bar-btn",
+      "terminal-expand-btn",
+      "btn-restart",
+      "btn-config-copy",
+      "git-file-copy-btn",
+      "git-action-btn",
+      "error-stack-toggle",
+    ]) {
+      expect(dashboardHtml).toMatch(new RegExp(`\\n\\.${name} \\{\\n  min-height: 24px;`));
+    }
+    expect(dashboardHtml).not.toMatch(/transition:\s*all\b/);
+  });
+
   it("applies the dot semantics table: dots only signal good / important / attention", () => {
     // Section titles carry no identity dots; the label text is the identity.
     const sectionTitles = dashboardHtml.match(/<div class="section-title">[\s\S]*?<\/div>/g) ?? [];

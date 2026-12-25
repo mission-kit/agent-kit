@@ -1,6 +1,6 @@
 /**
  * Queue owner lease for `/run-plan-all`: one live owner per repository queue
- * (ADR 2026-07-26_run-plan-all-queue-contract, Amend 2026-11-16).
+ * (ADR 2026-12-24_run-plan-all-contract, section 6).
  *
  * The headless dispatcher (`agent-kit run-plan-all`, terminal or driver mode)
  * holds `.cursor/context/run-plan-all.lock` for its whole session. A second

@@ -6,6 +6,9 @@ import { L0_ARTIFACTS } from "../lifecycle/l0.js";
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");
 
+/** Excluded in scripts/public-sync.manifest, so absent from the public tree and from the page. */
+const FACTORY_ONLY_SKILLS = [".cursor/skills/community/mission-kit-comms/SKILL.md"];
+
 /** Collect every `SKILL.md` under `.cursor/skills/` (core / community / domain). */
 function listSkillMdFiles(skillsRoot: string): string[] {
   const out: string[] = [];
@@ -28,8 +31,10 @@ function listSkillMdFiles(skillsRoot: string): string[] {
 
 describe("capability-inventory skills counts", () => {
   it("pins SKILL.md on-disk count and required inventory rows", () => {
-    const skillMd = listSkillMdFiles(join(repoRoot, ".cursor/skills"));
-    expect(skillMd.length).toBe(19);
+    const skillMd = listSkillMdFiles(join(repoRoot, ".cursor/skills")).filter(
+      (file) => !FACTORY_ONLY_SKILLS.includes(file),
+    );
+    expect(skillMd.length).toBe(20);
     expect(skillMd).toContain(".cursor/skills/core/hitl-gates/SKILL.md");
     expect(skillMd).toContain(".cursor/skills/core/qa/SKILL.md");
     expect(skillMd).toContain(".cursor/skills/core/dashboard-broadcast/SKILL.md");
@@ -42,7 +47,7 @@ describe("capability-inventory skills counts", () => {
 
     const inventory = readFileSync(join(repoRoot, "docs/capability-inventory.md"), "utf8");
     expect(inventory).toContain(`## Skills (.cursor/skills/ - ${skillMd.length} SKILL.md)`);
-    expect(inventory).toMatch(/### Core skills with SKILL\.md \(10\)/);
+    expect(inventory).toMatch(/### Core skills with SKILL\.md \(12\)/);
     expect(inventory).toContain("`hitl-gates`");
     expect(inventory).toContain("`dashboard-broadcast`");
     expect(inventory).toContain("`agent-kit-onboard`");

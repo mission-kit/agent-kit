@@ -102,4 +102,4 @@ When using `/run-plan-all`, persist queue state as the same bullet fields (not a
   - plan-x.plan.md: completed (last to-do id, notes)
 - **Gaps:** [none | queue-level stop reason]
 
-*Growth contract: at or under 200 lines, no line over 2,000 chars (bytes/lines/longest-line only). Machine fields above always survive a prune. Over the limit: `agent-kit handoff --prune [--keep N]` (default 5) archives older narrative entries to `.cursor/context/archive/`; `agent-kit validate handoff` warns when either limit is crossed.*
+*Growth contract: at or under 200 lines, no line over 2,000 chars (bytes/lines/longest-line only). Machine fields above and entries that may still be open never move. Over the limit, `agent-kit handoff --prune [--keep N]` (default 5) archives closed entries, whole, to `.cursor/context/archive/`: say `completed` or `done` in an entry's title when nothing in it is open. `agent-kit validate handoff` warns when either limit is crossed.*

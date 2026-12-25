@@ -11,8 +11,10 @@ import {
   loadRolesContext,
   readDriverWorkerEnv,
   resolveWorkerRole,
+  workerUsesTiers,
 } from "../plan-loop/model-roles.js";
 import { runPlanLoop } from "../plan-loop/run-loop.js";
+import { activePlanText, TierRouter } from "../plan-loop/tier-routing.js";
 import { logger } from "../utils/logger.js";
 import { negatedFlag } from "./negated-flag.js";
 
@@ -128,6 +130,20 @@ export const runPlanCommand = defineCommand({
       roles: rolesCtx.roles,
       defaultBackend: "cursor-agent",
     });
+    // A tier map fills an unset worker role (ADR 2026-12-19 auto tier routing
+    // point 4); a model set by any layer keeps the old path.
+    if (rolesCtx.roles.tiers && worker.backendSource === "default" && !worker.model) {
+      worker.backend = "auto";
+    }
+    const routed = workerUsesTiers(worker, rolesCtx.roles);
+    const router = rolesCtx.roles.tiers ? new TierRouter(root, rolesCtx.roles.tiers) : undefined;
+    let onLimitId = String(args["on-limit"] ?? "").trim();
+    if (routed && onLimitId) {
+      worker.warnings.push(
+        `--on-limit ${onLimitId} ignored: roles.tiers resolves this run, and a tier's own list is its declared fallback`,
+      );
+      onLimitId = "";
+    }
     // Driver mode owns stdout (NDJSON only): roles notes go to stderr there.
     for (const warning of [...driver.warnings, ...worker.warnings]) {
       if (events) process.stderr.write(`roles: ${warning}\n`);
@@ -137,7 +153,16 @@ export const runPlanCommand = defineCommand({
     let backend: AgentBackend;
     try {
       const requested = worker.backend;
-      if (requested === "auto") {
+      if (routed && router) {
+        // The loop resolves again (and asks when it must) before each tick.
+        const pick = await router.pick(await activePlanText(root));
+        if (pick.kind === "stop") {
+          logger.error(pick.message);
+          process.exitCode = 1;
+          return;
+        }
+        backend = getBackend(pick.backend);
+      } else if (requested === "auto") {
         const detected = await detectAgentBackend("auto");
         if (!detected.ok) {
           logger.error(detected.message);
@@ -155,8 +180,7 @@ export const runPlanCommand = defineCommand({
     }
 
     let onLimit: AgentBackend | undefined;
-    const onLimitId = String(args["on-limit"] ?? "").trim();
-    if (backend.id === "local") {
+    if (backend.id === "local" && !routed) {
       // ADR 2026-11-28 local backend point 2: explicit-only, no fallback, and
       // `--on-limit` never moves a local run to another (paid) engine.
       const problem = localRunProblem(worker.model, onLimitId);
@@ -186,6 +210,7 @@ export const runPlanCommand = defineCommand({
         backendSource: worker.backendSource,
         ...(worker.modelSource ? { modelSource: worker.modelSource } : {}),
         reviewer: rolesCtx.reviewer,
+        ...(router ? { tier: { router, routed } } : {}),
       },
       dryRun: Boolean(args["dry-run"]),
       backend,

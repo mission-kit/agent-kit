@@ -2,6 +2,7 @@ import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { RETIRED_MERGE_ALLOW_RULES } from "../generator/claude-permissions.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import { installCommand } from "./install.js";
 
@@ -183,5 +184,47 @@ describe("install --claude-statusline", { timeout: 60_000 }, () => {
       command: "agent-kit statusline",
       refreshInterval: 5,
     });
+  });
+});
+
+describe("install --claude and the retired merge allow rows", { timeout: 60_000 }, () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+  });
+
+  it("removes a recorded row once, says the effect, and keeps it when a person adds it back", async () => {
+    const root = await consumer();
+    const PATH = process.env.PATH ?? "";
+    await runInstall(root, PATH, true);
+    const settingsPath = path.join(root, ".claude", "settings.json");
+    const ledgerPath = path.join(root, ".cursor", "agent-kit.claude-settings.json");
+    const readJson = async (file: string) => JSON.parse(await readFile(file, "utf8"));
+    const allowRows = async () => (await readJson(settingsPath)).permissions.allow ?? [];
+    const setAllow = async (allow: readonly string[]) => {
+      const settings = await readJson(settingsPath);
+      settings.permissions.allow = allow;
+      await writeFile(settingsPath, JSON.stringify(settings, null, 2), "utf8");
+    };
+
+    // What an earlier version left: the rows in the file and in the ledger.
+    await setAllow(RETIRED_MERGE_ALLOW_RULES);
+    const ledger = await readJson(ledgerPath);
+    ledger.allowRowsWritten = [...RETIRED_MERGE_ALLOW_RULES];
+    await writeFile(ledgerPath, JSON.stringify(ledger, null, 2), "utf8");
+
+    const out = await runInstall(root, PATH, true);
+    expect(await allowRows()).toEqual([]);
+    for (const row of RETIRED_MERGE_ALLOW_RULES) expect(out).toContain(`- allow ${row} -- `);
+    expect(out).toContain("until a person merges it");
+    expect((await readJson(ledgerPath)).allowRowsWritten).toEqual([]);
+
+    const mine = [RETIRED_MERGE_ALLOW_RULES[1] as string];
+    await setAllow(mine);
+    for (let run = 0; run < 2; run++) {
+      expect(await runInstall(root, PATH, true)).not.toContain("- allow ");
+      expect(await allowRows()).toEqual(mine);
+    }
   });
 });

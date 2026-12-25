@@ -9,7 +9,7 @@
     "subfolder": "mcp"
   },
   "websiteUrl": "https://missionkit.io",
-  "version": "6.37.0",
+  "version": "6.38.1",
   "remotes": [
     {
       "type": "streamable-http",

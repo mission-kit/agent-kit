@@ -27,6 +27,7 @@ const RECORDED_INIT = path.join(FIXTURES, "cursor-acp-initialize-2026.10.01.json
 function fakeSpawn(seen?: string[][]): SpawnFn {
   return ((_cmd: string, args: string[], opts: Parameters<SpawnFn>[2]) => {
     seen?.push(args);
+    childEnv = opts?.env;
     return spawn(process.execPath, [FAKE_ACP, ...args], opts);
   }) as unknown as SpawnFn;
 }
@@ -38,6 +39,9 @@ function scripted(answers: RawAnswer[]): HitlRunOptions["readAnswer"] {
     return next;
   };
 }
+
+/** Env of the last `fakeSpawn` child. */
+let childEnv: NodeJS.ProcessEnv | undefined;
 
 async function run(mode: string, hitl: HitlRunOptions, extraEnv: NodeJS.ProcessEnv = {}) {
   const dir = await makeTempDir("agent-kit-acp-");
@@ -168,6 +172,13 @@ describe("cursor-acp backend with the fake ACP agent", () => {
     expect(log).toContain('"method":"initialize"');
     expect(log).toContain('"sessionUpdate":"agent_message_chunk"');
     expect(written.join("")).toContain("→ HITL_REPLY: demo | operator reply 2 | Beta");
+  });
+
+  it("gives the agent a git editor that opens nothing, unless the operator set one", async () => {
+    await run("permission", { policy: "off" }, { GIT_EDITOR: undefined });
+    expect(childEnv?.GIT_EDITOR).toBe("true");
+    await run("permission", { policy: "off" }, { GIT_EDITOR: "my-editor" });
+    expect(childEnv?.GIT_EDITOR).toBe("my-editor");
   });
 
   it("answers tool permission requests allow-once", async () => {

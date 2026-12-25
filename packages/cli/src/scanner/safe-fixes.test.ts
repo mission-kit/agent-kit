@@ -170,6 +170,8 @@ describe("executeSafeReadinessFixes", () => {
       ".cursor/context/gate-exit.json",
       ".cursor/context/review-ledger.json",
       ".cursor/context/cost-ledger.ndjson",
+      ".cursor/context/worker-todos.ndjson",
+      ".cursor/context/session-hours.json",
       ".cursor/context/plan-index.json",
       ".cursor/context/run-plan-all.lock",
       ".cursor/context/claims/",

@@ -6,6 +6,20 @@ Thanks for helping. Three kinds of contributions land well here: a skill, a docs
 
 The public repo is `agent-kit`. Open PRs against **`main`**. There is no long-lived `staging` branch on the public repo; that branch topology belongs to the private factory, and you do not need it.
 
+What happens next depends on the files you change:
+
+- **Only `registry/`** (skills, personas, packs): the public repo owns this folder. An accepted PR is merged there.
+- **Everything else** (CLI, Mission Control, docs, templates): each release replaces these files on public `main` with the factory's copy, so a merge there would be lost. A maintainer reads your PR on GitHub and, if it is accepted, applies the change in the factory. It reaches public `main` with a release. Your PR is then closed, not merged; that does not mean it was refused.
+
+To make this work well:
+
+- Keep registry changes and other changes in separate PRs.
+- Commit with the name and email you want on the change, signed off with `git commit -s`. Rebase on `main` instead of merging it into your branch.
+- Say in the PR which name to use if the changelog mentions you.
+- Do not include lockfile, workflow (`.github/`) or git hook changes. Describe what you need, and a maintainer writes it.
+
+On your first PR, a maintainer has to start the checks.
+
 ## Setup
 
 ```bash
@@ -115,11 +129,11 @@ See [contribute-upstream.md](contribute-upstream.md). Registry contributions now
 ## Contributor funnel (issues to PR to upstream)
 
 1. **Question:** [GitHub Discussions Q&A](https://github.com/orgs/mission-kit/discussions/categories/q-a). **Bug or feature request:** GitHub issue forms. Routing: [SUPPORT.md](../.github/SUPPORT.md).
-2. **Code or skill PR:** this guide; public repo targets `main`, factory targets `staging`.
+2. **Code or skill PR:** this guide; public repo targets `main`, factory targets `staging`. How a public PR reaches a release: [Where your PR goes](#where-your-pr-goes).
 3. **Consumer-project drift:** [`agent-kit contribute`](contribute-upstream.md) (CLI never pushes).
 4. **Vulnerability:** [SECURITY.md](../SECURITY.md) private channel only.
 
-Maintainer replies that are promotional still need HITL (skill `mission-kit-comms`). Cursor Marketplace publisher submit is not this funnel.
+Maintainer replies that are promotional still need HITL. Cursor Marketplace publisher submit is not this funnel.
 
 ## Telling people about Mission Kit
 

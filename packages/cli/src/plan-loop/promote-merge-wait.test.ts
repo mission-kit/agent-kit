@@ -252,7 +252,7 @@ describe("promote ancestry check (squash or rebase promote)", () => {
       `PR head ${head} (the staging tip) is not a parent of main's merge commit`,
     );
     expect(text).toContain("squash or rebase merge");
-    expect(text).toContain("git merge --no-ff origin/main");
+    expect(text).toContain("git merge --no-ff --no-edit origin/main");
     expect(text).toContain("empty diff");
     expect(text).toContain("merge it with a merge commit, never squash or rebase");
     expect(text).toContain("do not back-merge in this prod session");

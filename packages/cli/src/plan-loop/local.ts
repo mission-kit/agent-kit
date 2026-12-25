@@ -60,6 +60,7 @@ import {
   type LocalModelsReport,
   parseOmarchyStatus,
 } from "./local-models.js";
+import { claimLocalRun } from "./local-runs.js";
 import { ROLE_MODEL_ID } from "./model-roles.js";
 
 /** pi provider name of the kit's temporary provider extension (non-Omarchy sources). */
@@ -167,6 +168,8 @@ export interface LocalBackendDeps {
   whichFn?: WhichFn;
   /** Parent of the kit's temporary directory (default: os.tmpdir()). */
   tmpRoot?: string;
+  /** Directory of the host's local-run markers (default: `localRunsDir()`). */
+  runsDir?: string;
   startTimeoutMs?: number;
   heartbeatMs?: number;
   pollMs?: number;
@@ -637,6 +640,8 @@ export function createLocalBackend(deps: LocalBackendDeps = {}): AgentBackend {
         log(describeProgress(p));
         opts.onProgress?.(p);
       };
+      // A caller with its own tmpRoot (tests) leaves no marker on the host.
+      if (deps.runsDir || !deps.tmpRoot) claimLocalRun(deps.runsDir);
       const setup = await prepareLocalProvider(found.model, parsed, deps, progress);
       try {
         const env = localChildEnv(opts.env, setup.agentDir);

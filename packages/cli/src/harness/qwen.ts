@@ -59,7 +59,7 @@ async function write({ rootDir }: HarnessContext): Promise<HarnessWriteResult> {
 
 async function refresh({
   rootDir,
-  mergeAllowGate,
+  hookCliCheck,
   selected,
 }: HarnessContext & { selected: boolean }): Promise<HarnessRefreshResult> {
   if (!selected) {
@@ -101,7 +101,7 @@ async function refresh({
       `Qwen Code commands: ${changed.length} written, ${pointers.length - changed.length - customized} unchanged${customized > 0 ? `, ${customized} preserved (customized)` : ""} (${QWEN_COMMANDS_DIR_REL}/)`,
     );
   }
-  const cliMissing = mergeAllowGate ? !(await mergeAllowGate.cliResolvable()) : false;
+  const cliMissing = hookCliCheck ? !(await hookCliCheck()) : false;
   const closing = cliMissing
     ? [
         `Qwen Code hooks are off: no \`missionkit\` or \`agent-kit\` CLI for them to run, so there is no session context and no shell guard. Install one: npm i -g ${pinnedCliSpec()}`,

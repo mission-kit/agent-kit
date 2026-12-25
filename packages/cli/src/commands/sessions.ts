@@ -9,6 +9,7 @@ import {
   shellQuote,
 } from "../../../../dashboard/lib/chat-sessions.mjs";
 import { collectLiveRoster, renderLiveRoster } from "../plan-loop/live-roster.js";
+import { renderOwnersBlock } from "../plan-loop/plan-owner.js";
 
 const VENDOR_LABEL: Record<string, string> = {
   claude: "Claude Code",
@@ -84,7 +85,7 @@ export const sessionsCommand = defineCommand({
     live: {
       type: "boolean",
       description:
-        "Read-only roster of live agents in this workspace: queue lease, agent processes (pid, age, cwd), worktrees in use, recent transcripts, audit sessions",
+        "Read-only roster of live agents in this workspace: queue lease, agent processes (pid, age, cwd), worktrees in use, recent transcripts, audit sessions; plus the plans another machine holds (reads the git remote, 5 s at most)",
       default: false,
     },
     cwd: {
@@ -97,9 +98,15 @@ export const sessionsCommand = defineCommand({
     const workspace = path.resolve(cwd, typeof args.cwd === "string" && args.cwd ? args.cwd : ".");
     if (args.live) {
       const { listDetachedAuditSessions } = await import("../hooks/session-start.js");
-      const roster = await collectLiveRoster(workspace, { listAudit: listDetachedAuditSessions });
+      const { readOwnersBlock } = await import("./owner.js");
+      const [roster, owners] = await Promise.all([
+        collectLiveRoster(workspace, { listAudit: listDetachedAuditSessions }),
+        readOwnersBlock(workspace),
+      ]);
       process.stdout.write(
-        args.json ? `${JSON.stringify(roster, null, 2)}\n` : `${renderLiveRoster(roster)}\n`,
+        args.json
+          ? `${JSON.stringify({ ...roster, owners }, null, 2)}\n`
+          : `${renderLiveRoster(roster)}\n\n${renderOwnersBlock(owners)}\n`,
       );
       return;
     }

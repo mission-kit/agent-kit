@@ -62,13 +62,13 @@ Contributors work from forks and submit PRs directly to the public `main` branch
 
 **Dependency confusion:** PRs cannot modify `package.json` dependencies without maintainer review detecting suspicious packages or version downgrades.
 
-**Workflow injection:** Contributors cannot modify `.github/workflows/` or add new workflows since these paths are not in the public sync allowlist. CI workflows remain controlled by the private repository.
+**Workflow injection:** `.github/**` is in the public sync allowlist, so each sync replaces the workflows with the private copy. A PR can still propose a workflow change: do not merge it or apply it from the patch.
 
-**Secret exfiltration attempts:** The public repository contains no secrets. CI jobs on external PRs run in a restricted context with limited access to repository secrets.
+**Secret exfiltration attempts:** GitHub does not pass repository secrets to a `pull_request` run from a fork, and the workflow token is read-only by default. The public repository does hold Actions secrets for tag jobs, so do not add a `pull_request_target` workflow that checks out PR code.
 
 ### Sync preservation
 
-The allowlist sync from private to public preserves maintainer-controlled paths and overwrites contributor changes to protected areas during each sync operation. External PRs can only persistently modify files within the public-writable subset (primarily registry skills and documentation).
+The allowlist sync from private to public preserves maintainer-controlled paths and overwrites contributor changes to protected areas during each sync operation. Only `registry/**` and `.github/dependabot.yml` survive a sync; documentation does not. An accepted PR to any other path goes through the factory: [External contributions](repository-boundaries.md#external-contributions).
 
 ### Maintainer responsibilities
 

@@ -39,6 +39,7 @@ Optional fields in the frontmatter of each `todos` item (see `autogit/plan-routi
 |-------|------|-----|
 | `read_scope` | list of globs/paths | What the worker can read beyond HANDOFF/plan |
 | `worker_contract` | string | Return format (e.g.: `summary + tests + staging-ready (lint)`). Prefer naming lint evidence when the to-do touches formatted/linted files |
+| `tier` | `light` / `standard` / `heavy` | With a `roles.tiers` map: the tier an `auto` worker and `subworker: auto` use for this to-do; omit = from `max_ticks`, `read_scope` and `worker_type` |
 | `max_ticks` | number | Ticks on this to-do before forced HANDOFF |
 | `worker_type` | string | Preferred Task `subagent_type` (orchestrated strategy); omit = routing table in `/run-plan` |
 | `inline_first` | boolean | Opt-in signal for orchestrated `/run-plan` in-session implement. **Not force-inline.** Ignored unless every lightweight check passes (see `/run-plan` and authoring note below) |

@@ -1,6 +1,6 @@
 ---
 name: test-suites
-description: Maintains daily test suites, dependencies, template-report and E2E tests. Use to update test suites, checklists, reports and prerequisites.
+description: Maintains E2E suites, prerequisites and test reports. Use to update suites, journeys and reports.
 model: inherit
 readonly: false
 rules:
@@ -9,7 +9,9 @@ rules:
 
 # Test suites and scenarios
 
-- Main test suite — execution order.
-- Test suites per agent/module; dependencies — prerequisite validation.
-- Report template at the end.
-- E2E tests: document journeys and flows in project docs.
+Test shape: rule `cursor-skills-testing`.
+
+- Suites drive the real product. No unit tests for code that already exists.
+- Validate prerequisites first, in a written execution order.
+- Document each critical journey with its command.
+- Report per suite: command, executed, failed, skipped, artifact path. Not run or zero tests is not a pass.

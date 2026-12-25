@@ -15,7 +15,7 @@ import {
 } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import { shouldUseVisualMotion, TtySpinner, withCliProgress } from "../welcome/visual-kit.js";
-import type { AgentBackend, BackendId } from "./backends.js";
+import { type AgentBackend, type BackendId, getBackend } from "./backends.js";
 import { type DetectResult, detectAgentBackend, INSTALL_HINTS } from "./detect.js";
 import {
   createDriverAnswerReader,
@@ -48,6 +48,7 @@ import {
   describeIdenticalReviewModel,
   describeResolvedRoles,
   describeSameFamilyReviewModel,
+  describeTierRoles,
   type ModelRoles,
   type ResolvedReviewer,
   type RoleSource,
@@ -75,6 +76,7 @@ import {
   type QueueLeaseHandle,
   type QueueLeaseProc,
 } from "./queue-lease.js";
+import { resultNonce } from "./result-nonce.js";
 import {
   REVIEW_BACKENDS,
   type RunReviewJobInput,
@@ -90,6 +92,13 @@ import {
   resolveTickSentinel,
   type TickSentinel,
 } from "./sentinel.js";
+import {
+  describeFallback,
+  LEAVE_LOCAL_ASK_ID,
+  resolveConfirmedPick,
+  type TierPick,
+  type TierRouter,
+} from "./tier-routing.js";
 import { sumUsage } from "./token-usage.js";
 import { detectUsageLimit, formatBackendUnavailable, type UsageLimitHit } from "./usage-limit.js";
 
@@ -180,6 +189,20 @@ export interface RunRolesOptions {
    * review job after each completed tick; absent = no per-tick review.
    */
   reviewer?: ResolvedReviewer;
+  /**
+   * Present when `roles.tiers` exists (ADR 2026-12-19 auto tier routing): fills
+   * `subworker: auto` and, with `routed`, picks the worker of every tick.
+   */
+  tier?: TierLoopOptions;
+}
+
+export interface TierLoopOptions {
+  router: TierRouter;
+  /** The worker role is `auto` with no model of its own: each tick re-resolves its tier. */
+  routed: boolean;
+  /** Test seams: backend per id, and the wait between local probes. */
+  backendFor?: (id: BackendId) => AgentBackend;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /** Test seams for the post-tick review (defaults: PATH detection and the real review job). */
@@ -493,7 +516,10 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
     if (cursorWins) say(cursorWins, "warn");
     say(`Pending to-dos: ${pendingAtStart} | max ticks: ${opts.maxTicks}`);
     // The layer that chose it (flag, driver, plan, config, default): model roles point 7.
-    say(`Backend: ${opts.backend.id}${opts.roles ? ` (${opts.roles.backendSource})` : ""}`);
+    const tierLoop = opts.roles?.tier;
+    const routed = tierLoop?.routed ? tierLoop : null;
+    if (routed) say(`Backend: ${opts.backend.id} (roles.tiers; each tick resolves its own tier)`);
+    else say(`Backend: ${opts.backend.id}${opts.roles ? ` (${opts.roles.backendSource})` : ""}`);
     if (persona) {
       say(`CLI persona: ${persona.displayName ?? persona.id}`);
     }
@@ -504,7 +530,8 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
       return finishRun(0, "dry-run", pendingAtStart);
     }
 
-    const binary = await opts.backend.resolve();
+    // A routed run resolves (and checks) its backend per tick, below.
+    const binary = routed ? opts.backend.id : await opts.backend.resolve();
     if (!binary) {
       // `local` runs pi: name the binary and say there is no fallback (ADR 2026-11-28 point 2).
       const missing =
@@ -555,12 +582,31 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
 
     let stopReason: string | undefined;
     let planExhausted = false;
+    // 0: a budget, plan or operator end. 1: a failed tick. A usage limit and a model
+    // that went away keep 0 after a tick: they are named stops (docs/driver-events-protocol.md).
     let exitCode = 0;
     let endReason = "";
     // `--on-limit`: the backend may change between fresh ticks, once, when a
     // tick stops on a vendor usage limit (same plan, same tick prompt).
     let backend = opts.backend;
     let limitSwitched = false;
+    // Tier routing: what this tick runs on, and the last `fallback:` line printed.
+    let tierPick: (TierPick & { kind: "run" }) | null = null;
+    let fallbackShown: string | null = null;
+    /**
+     * A routed tick lost its backend: hold it as unavailable for this run and
+     * say whether the to-do's list still has a candidate (or a question to ask).
+     */
+    const moveAlongList = async (
+      reason: "usage-limit" | "backend-unavailable",
+    ): Promise<{ next: boolean; why: string }> => {
+      if (!routed) return { next: false, why: "" };
+      routed.router.markLost(backend.id, reason);
+      const pick = await routed.router.pick(await readPlan(planPath).catch(() => null));
+      return pick.kind === "stop"
+        ? { next: false, why: ` (${pick.message})` }
+        : { next: true, why: "" };
+    };
     // Each distinct roles warning prints once per run.
     const rolesWarned = new Set<string>();
     // The model the last tick ran on: the implementer stamp for the reviewer.
@@ -695,6 +741,57 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         break;
       }
 
+      if (routed) {
+        const resolved = await resolveConfirmedPick(
+          routed.router,
+          () => readPlan(planPath).catch(() => null),
+          {
+            policy: opts.noHitl ? "off" : driver ? "driver" : "prompt",
+            ...(driver ? { readAnswer: driver.reader.read, write: driver.writeErr } : {}),
+            checkIn,
+            say,
+            ...(routed.sleep ? { sleep: routed.sleep } : {}),
+            interrupted: async () =>
+              driver?.reader.stopRequested()
+                ? STOPPED_BY_REQUEST_REASON
+                : (await fileExists(stopFile))
+                  ? "stop file found"
+                  : null,
+          },
+        );
+        if (resolved.kind === "interrupted") {
+          say(`Stopped while waiting for the local model (${resolved.reason}).`);
+          await rm(stopFile, { force: true }).catch(() => {});
+          endReason = resolved.reason;
+          break;
+        }
+        if (resolved.kind !== "run") {
+          const msg = `${resolved.message} - stopping. The plan is unchanged.`;
+          if (banners) banners.stop(msg);
+          say(msg, "warn");
+          if (resolved.kind === "unconfirmed") {
+            exitCode = resolved.stop.exitCode;
+            endReason = `backend-unavailable: local (pending question ${LEAVE_LOCAL_ASK_ID})`;
+            landStop = resolved.stop;
+          } else {
+            exitCode = 1;
+            endReason = resolved.message;
+            landFailed = true;
+          }
+          break;
+        }
+        const picked = resolved.pick;
+        tierPick = picked;
+        backend =
+          picked.backend === opts.backend.id && !routed.backendFor
+            ? opts.backend
+            : (routed.backendFor ?? getBackend)(picked.backend);
+        if (picked.warning) say(`roles: ${picked.warning}`, "warn");
+        const line = describeFallback(picked);
+        if (line && line !== fallbackShown) say(line, "warn");
+        fallbackShown = line;
+      }
+
       // The plan and HANDOFF as they were before the agent started.
       const beforeFingerprint = await fingerprint();
       const tickPrompt = await promptNow();
@@ -743,16 +840,22 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         // `--on-limit` fallback: a model that did not come from a flag
         // belongs to the configured backend, so it is not sent to the other one.
         const switched = backend !== opts.backend;
-        const tickModel =
-          switched && opts.roles && opts.roles.modelSource !== "flag" ? undefined : opts.model;
+        const tickModel = tierPick
+          ? tierPick.model
+          : switched && opts.roles && opts.roles.modelSource !== "flag"
+            ? undefined
+            : opts.model;
         implementerModel = tickModel;
         let tickEnv: NodeJS.ProcessEnv | undefined;
         if (opts.roles) {
-          const planOverrides = readPlanRoleOverrides(await readPlan(planPath).catch(() => ""));
+          const planText = await readPlan(planPath).catch(() => "");
+          const planOverrides = readPlanRoleOverrides(planText);
+          const tierSub = await tierLoop?.router.subworkerFor(backend.id, planText);
           const sub = resolveSubworkerModel({
             backend: backend.id,
             roles: opts.roles.roles,
             plan: planOverrides,
+            ...(tierSub ? { tier: tierSub } : {}),
           });
           if (sub.warning && !rolesWarned.has(sub.warning)) {
             rolesWarned.add(sub.warning);
@@ -761,18 +864,25 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
           if (sub.model && backend.id === "claude") {
             tickEnv = { [CLAUDE_SUBAGENT_MODEL_ENV]: sub.model };
           }
-          say(
-            describeResolvedRoles({
-              backendId: backend.id,
-              backendSource: switched ? "flag" : opts.roles.backendSource,
-              ...(tickModel ? { model: tickModel } : {}),
-              ...(tickModel && opts.roles.modelSource
-                ? { modelSource: opts.roles.modelSource }
-                : {}),
-              subworker: sub,
-            }),
-          );
+          if (tierPick) {
+            // Countdown reads this line into its cost ledger; it trusts only a
+            // line that carries its nonce, which it strips before echoing.
+            say(`${resultNonce() ?? ""}${describeTierRoles(tierPick, sub)}`);
+          } else {
+            say(
+              describeResolvedRoles({
+                backendId: backend.id,
+                backendSource: switched ? "flag" : opts.roles.backendSource,
+                ...(tickModel ? { model: tickModel } : {}),
+                ...(tickModel && opts.roles.modelSource
+                  ? { modelSource: opts.roles.modelSource }
+                  : {}),
+                subworker: sub,
+              }),
+            );
+          }
         }
+        tierLoop?.router.tickStarted();
         const runOpts: Parameters<AgentBackend["run"]>[0] = {
           workspace: opts.root,
           prompt: tickPrompt,
@@ -828,8 +938,13 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         say(String(err), "error");
         agentExit = 1;
         endTick(null, null);
-        // A model that went away (today `local`) is named, never switched.
+        // A model that went away (today `local`) is named, never switched
+        // (only a declared tier list goes on, after its question).
         const gone = await backendUnavailable(backend, implementerModel);
+        if (gone && (await moveAlongList("backend-unavailable")).next) {
+          say(`${backend.id} model unavailable (${gone}). See log: ${relLog}`, "warn");
+          continue;
+        }
         if (gone) {
           const msg = formatBackendUnavailable(backend.id, gone, relLog);
           if (banners) banners.stop(msg);
@@ -890,7 +1005,16 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
           limitSwitched = true;
           continue;
         }
-        const why = fallback ? ` (--on-limit ${fallback.id} not found on PATH)` : "";
+        const moved = await moveAlongList("usage-limit");
+        if (moved.next) {
+          if (banners) banners.tickEnd("usage limit");
+          say(
+            `${backend.id} stopped on a usage limit (${hit.detail}); the to-do runs again on the next candidate of its tier. See log: ${relLog}`,
+            "warn",
+          );
+          continue;
+        }
+        const why = moved.why || (fallback ? ` (--on-limit ${fallback.id} not found on PATH)` : "");
         const msg = `${backend.id} stopped on a usage limit (${hit.detail})${why} - stopping. The plan is unchanged: run again after the reset, or with --backend <other>. See log: ${relLog}`;
         if (banners) {
           banners.tickEnd("usage limit");
@@ -910,6 +1034,12 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         const failed =
           agentExit !== 0 || (await resolveTickResultStatus(lastResult, logPath))?.isError === true;
         const gone = failed ? await backendUnavailable(backend, implementerModel) : null;
+        if (gone && (await moveAlongList("backend-unavailable")).next) {
+          if (banners) banners.tickEnd("model unavailable");
+          say(`${backend.id} model unavailable (${gone}). See log: ${relLog}`, "warn");
+          endTick(await pending(), null);
+          continue;
+        }
         if (gone) {
           const msg = formatBackendUnavailable(backend.id, gone, relLog);
           if (banners) {
@@ -933,6 +1063,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         if (banners) banners.stop(msg);
         else say(msg);
         endTick(await pending(), null);
+        exitCode = 1;
         endReason = "too many MCP tools";
         landFailed = true;
         break;
@@ -954,6 +1085,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
           say(msg);
         }
         endTick(await pending(), null);
+        exitCode = 1;
         endReason = `tick failed (${status.subtype ?? "is_error"})`;
         landFailed = true;
         break;
@@ -968,6 +1100,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
           say(msg);
         }
         endTick(await pending(), null);
+        exitCode = 1;
         endReason = `${backend.id} exited with code ${agentExit}`;
         landFailed = true;
         break;
@@ -1035,6 +1168,7 @@ export async function runPlanLoop(opts: RunPlanLoopOptions): Promise<number> {
         const msg = `Tick without sentinel and no progress (${before} -> ${after}) - stopping for safety.`;
         if (banners) banners.stop(msg);
         else say(msg);
+        exitCode = 1;
         endReason = "tick without sentinel and no progress";
         landFailed = true;
         break;

@@ -21,7 +21,8 @@ const TMP_ENV_KEYS = ["TMPDIR", "TMP", "TEMP"] as const;
 
 /**
  * Caches of tools the suite runs, not test dirs (tsx: `<tmpdir>/tsx-<uid>`,
- * `<tmpdir>/tsx-cache-<uid>` from tsx 4.23.16).
+ * `<tmpdir>/tsx-cache-<uid>` from tsx 4.23.16). A new entry widens the guard: it
+ * needs an operator Ask recorded in the PR body (AGENTS.md).
  */
 const TOOL_CACHE_ENTRIES = [/^tsx-(?:cache-)?\d+$/];
 

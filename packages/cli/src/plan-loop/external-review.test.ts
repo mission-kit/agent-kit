@@ -81,8 +81,9 @@ describe("armExternalPlanReview", () => {
     );
   });
 
-  it("marks the child headless over an inherited MISSIONKIT_HEADLESS", async () => {
+  it("marks the child headless over an inherited MISSIONKIT_HEADLESS, with a git editor that opens nothing", async () => {
     vi.stubEnv("MISSIONKIT_HEADLESS", "0");
+    vi.stubEnv("GIT_EDITOR", undefined);
     const spawnFn = mockSpawn();
     await armExternalPlanReview("/repo", {
       existsFn: async () => true,
@@ -92,6 +93,7 @@ describe("armExternalPlanReview", () => {
     vi.unstubAllEnvs();
     const options = spawnFn.mock.calls[0]?.[2] as unknown as { env: NodeJS.ProcessEnv };
     expect(readKitEnv("HEADLESS", options.env)).toBe("1");
+    expect(options.env.GIT_EDITOR).toBe("true");
   });
 
   it("falls back to scripts/ when canonical missing", async () => {

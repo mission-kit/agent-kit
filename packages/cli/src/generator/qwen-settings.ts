@@ -137,7 +137,6 @@ export function mergeQwenSettings(
 ): QwenSettingsMerge {
   const additions: ClaudeLedgerAdditions = {
     denyRowsWritten: [],
-    allowRowsWritten: [],
     hookEntriesWritten: [],
   };
   const pending: ClaudeHookEntryRecord[] = [];
