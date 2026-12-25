@@ -23,6 +23,7 @@ const ID_OVERRIDES: Record<string, string> = {
   [`${KIT.skillsCore}/hitl-gates/SKILL.md`]: "hitl-gates",
   [`${KIT.skillsCore}/hitl-gates/procedures.md`]: "hitl-gates-procedures",
   [`${KIT.skillsCore}/qa/SKILL.md`]: "qa-skill",
+  [`${KIT.skillsCore}/forge-roadmap-sync/SKILL.md`]: "forge-roadmap-sync",
   [KIT.hooksConfig]: "hooks.json",
   [KIT.configExample]: "config-example",
   [`${KIT.scripts}/plan-external-review.sh`]: "plan-external-review-launcher",

@@ -4,28 +4,30 @@ import {
   extractHandoffNamedPlans,
   HANDOFF_REL,
   namedPlanCandidatePaths,
+  type PlanFrontmatterTodo,
   parsePlanFrontmatter,
 } from "../plan-index/plan-index.js";
 import { fileExists } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 
-/**
- * Count pending/in_progress to-dos in plan frontmatter.
- * Skips the continuous dogfood id (matches scripts/plan-loop.sh awk).
- */
+/** Continuous dogfood to-do: never counted as plan work (matches scripts/plan-loop.sh awk). */
+export const CONTINUOUS_TODO_ID = "dogfood-poc";
+
+/** Pending or in_progress, {@link CONTINUOUS_TODO_ID} excluded. */
+export function isOpenPlanTodo(todo: PlanFrontmatterTodo): boolean {
+  return (
+    (todo.status === "pending" || todo.status === "in_progress") && todo.id !== CONTINUOUS_TODO_ID
+  );
+}
+
+/** Count pending/in_progress to-dos in plan frontmatter (dogfood-poc skipped). */
 export function countPendingTodos(raw: string): number {
-  return parsePlanFrontmatter(raw).todos.filter(
-    (t) => (t.status === "pending" || t.status === "in_progress") && t.id !== "dogfood-poc",
-  ).length;
+  return parsePlanFrontmatter(raw).todos.filter(isOpenPlanTodo).length;
 }
 
 /** Id of the first pending or in_progress to-do in frontmatter order (dogfood-poc skipped), or null. */
 export function nextOpenTodoId(raw: string): string | null {
-  return (
-    parsePlanFrontmatter(raw).todos.find(
-      (t) => (t.status === "pending" || t.status === "in_progress") && t.id !== "dogfood-poc",
-    )?.id ?? null
-  );
+  return parsePlanFrontmatter(raw).todos.find(isOpenPlanTodo)?.id ?? null;
 }
 
 /** Active plan = first *.plan.md at plansDir maxdepth 1 (sorted by name). */

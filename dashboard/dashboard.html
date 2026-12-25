@@ -179,6 +179,18 @@ a:focus-visible,
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--border-active); }
 
+.mc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ===== Header ===== */
 .header {
   height: var(--header-height);
@@ -192,6 +204,7 @@ a:focus-visible,
   z-index: 10;
 }
 .header-brand {
+  min-height: 24px;
   font-size: var(--mc-chrome-label-size);
   font-weight: var(--mc-chrome-label-weight);
   letter-spacing: 0;
@@ -785,6 +798,7 @@ body.mc-fullscreen .mc-footer {
   margin-top: 8px;
 }
 .progress-fill {
+  display: block;
   height: 100%;
   border-radius: 3px;
   transition: width 0.5s ease;
@@ -921,7 +935,7 @@ body.mc-fullscreen .mc-footer {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   background: var(--bg-card-hover);
   color: var(--text-secondary);
@@ -1791,6 +1805,7 @@ body.mc-fullscreen .mc-footer {
   white-space: nowrap;
 }
 .process-copy-btn {
+  min-height: 24px;
   font-size: 10px;
   padding: 2px 8px;
   border-radius: 4px;
@@ -1799,7 +1814,7 @@ body.mc-fullscreen .mc-footer {
   color: var(--text-muted);
   cursor: pointer;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .process-copy-btn:hover {
   background: var(--bg-card-hover);
@@ -1890,6 +1905,7 @@ body.mc-fullscreen .mc-footer {
 
 /* ===== Compact action buttons (shared) ===== */
 .status-bar-btn {
+  min-height: 24px;
   background: var(--bg-card);
   border: 1px solid var(--border);
   color: var(--text-secondary);
@@ -1898,7 +1914,7 @@ body.mc-fullscreen .mc-footer {
   cursor: pointer;
   font-size: var(--mc-chrome-meta-size);
   font-family: inherit;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .status-bar-btn:hover {
   background: var(--bg-card-hover);
@@ -2015,9 +2031,9 @@ body.mc-fullscreen .mc-footer {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 7.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
   line-height: 1;
   user-select: none;
 }
@@ -2335,6 +2351,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   word-break: break-all;
 }
 .terminal-expand-btn {
+  min-height: 24px;
   font-size: 10px;
   color: var(--blue);
   cursor: pointer;
@@ -2343,7 +2360,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   font-family: inherit;
   padding: 2px 6px;
   border-radius: 3px;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .terminal-expand-btn:hover {
   background: var(--blue-bg);
@@ -2391,6 +2408,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
 
 /* ===== Restart Button (Phase 2) ===== */
 .btn-restart {
+  min-height: 24px;
   background: var(--red-bg);
   border: 1px solid rgba(239,68,68,0.3);
   color: var(--red);
@@ -2399,7 +2417,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   cursor: pointer;
   font-size: 10px;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .btn-restart:hover {
   background: var(--red);
@@ -2441,6 +2459,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   color: var(--text-muted);
 }
 .btn-config-copy {
+  min-height: 24px;
   align-self: flex-start;
   margin-top: 10px;
   background: none;
@@ -2451,7 +2470,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   cursor: pointer;
   font-size: 11px;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .btn-config-copy:hover {
   color: var(--text-primary);
@@ -2577,6 +2596,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   flex-shrink: 0;
 }
 .git-file-copy-btn {
+  min-height: 24px;
   font-size: 10px;
   padding: 2px 8px;
   border-radius: 4px;
@@ -2585,7 +2605,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   color: var(--text-muted);
   cursor: pointer;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .git-file-copy-btn:hover {
   background: var(--bg-card-hover);
@@ -2593,6 +2613,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   color: var(--text-primary);
 }
 .git-action-btn {
+  min-height: 24px;
   font-size: 11px;
   padding: 3px 12px;
   border-radius: 4px;
@@ -2601,7 +2622,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .git-action-btn:hover {
   background: var(--bg-card-hover);
@@ -2732,7 +2753,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   cursor: pointer;
   font-size: var(--mc-chrome-label-size);
   font-family: inherit;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.15s;
 }
 .empty-state-btn:hover {
   background: var(--blue-bg);
@@ -2790,7 +2811,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   font-size: 13px;
   font-family: inherit;
   margin-top: 12px;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .error-retry-btn:hover {
   background: var(--blue-bg);
@@ -2798,6 +2819,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   color: var(--blue);
 }
 .error-stack-toggle {
+  min-height: 24px;
   font-size: 11px;
   color: var(--text-muted);
   cursor: pointer;
@@ -2807,7 +2829,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
   margin-top: 8px;
   padding: 4px 8px;
   border-radius: 4px;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 .error-stack-toggle:hover {
   background: var(--bg-card);
@@ -3524,7 +3546,6 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
 }
 .now-step-previous .now-step-label,
 .now-step-next .now-step-label {
-  font-size: 9px;
   opacity: 0.9;
 }
 .now-step-previous .now-todo-id,
@@ -3874,6 +3895,7 @@ html[data-monitor-density="comfortable"] .live-activity-feed .monitor-row .monit
 <body>
 <!-- Header: identity + one transport/freshness signal + refresh -->
 <div class="header">
+  <h1 class="mc-sr-only">Mission Control</h1>
   <button type="button" class="header-brand" id="headerBrand" onclick="return goHome()" aria-label="Home, Overview" title="Home, Overview">
     <img class="logo" id="headerLogo" src="/logo-bare-metal.svg" width="28" height="28" alt="" aria-hidden="true"> Mission Control
     <span class="header-workspace" id="headerWorkspace" hidden></span>
@@ -6403,6 +6425,10 @@ function renderRolesFieldset(cfg) {
             <label for="config-role-reviewer-advisor">Reviewer advisor model</label>
             <input type="text" id="config-role-reviewer-advisor" name="roleReviewerAdvisor" list="config-role-model-suggestions" value="${escapeAttr(rev.advisorModel || '')}" maxlength="128" placeholder="not set" data-focus-key="config-role-reviewer-advisor" />
           </div>
+          <div class="config-row">
+            <label for="config-role-tiers">Tier map (read only; edit roles.tiers in config.json)</label>
+            <input type="text" id="config-role-tiers" name="roleTiers" readonly value="${escapeAttr(roles.tiers ? JSON.stringify(roles.tiers) : '')}" placeholder="not set" data-focus-key="config-role-tiers" />
+          </div>
           <button type="button" class="btn-config-copy" data-focus-key="config-copy-roles" onclick="return copyConfigSnippet('roles')">Copy config.json snippet</button>
         </fieldset>`;
 }
@@ -6411,7 +6437,10 @@ function collectRolesPayload() {
   const val = (id) => (document.getElementById(id)?.value || '').trim();
   const orNull = (v) => (v ? v : null);
   const enabled = val('config-role-reviewer-enabled');
+  const tiers = val('config-role-tiers');
   return {
+    // Sent back as read, so the copied snippet and a save keep the map.
+    ...(tiers ? { tiers: JSON.parse(tiers) } : {}),
     worker: {
       backend: orNull(val('config-role-worker-backend')),
       model: orNull(val('config-role-worker-model')),
@@ -6470,7 +6499,7 @@ function renderConfigSection(d) {
   return `
     <div class="content-section" id="section-config">
       <div class="section-title">
-        Config
+        <span role="heading" aria-level="2">Config</span>
         <span class="section-subtitle">Session prefs in ${escapeHtml(kitPath('config'))}</span>
       </div>
       <form class="config-form" id="mission-config-form" onsubmit="return saveMissionConfig(event)">
@@ -6814,7 +6843,7 @@ function renderUpdateNoticeGroup(notice, renderCard) {
   if (!notice || typeof notice !== 'object' || !notice.label) return '';
   return `
       <section class="health-group" aria-label="Updates">
-        <div class="health-group-title">Updates (check-only, at most daily)</div>
+        <div class="health-group-title" role="heading" aria-level="3">Updates (check-only, at most daily)</div>
         <div class="health-grid" role="list">
           ${renderCard({ id: 'update-notice', label: notice.label, ok: false, severity: 'warning', detail: notice.detail, fix: notice.fix })}
         </div>
@@ -6829,7 +6858,7 @@ function renderInstallHealthGroup(install, renderCard) {
     : 'Install (agent-kit doctor)';
   return `
       <section class="health-group" aria-label="Install">
-        <div class="health-group-title">${escapeHtml(title)}</div>
+        <div class="health-group-title" role="heading" aria-level="3">${escapeHtml(title)}</div>
         <div class="health-grid" role="list">
           ${items.map(renderCard).join('')}
         </div>
@@ -7064,7 +7093,7 @@ function renderChatsSection(d) {
   return `
     <div class="content-section" id="section-chats">
       <div class="section-title">
-        Chats
+        <span role="heading" aria-level="2">Chats</span>
         <span class="section-subtitle">${escapeHtml(subtitle)}</span>
       </div>
       ${body}
@@ -7307,7 +7336,7 @@ function renderColonySection(d, state, nowMs) {
   const title = (subtitle, body) => `
     <div class="content-section" id="section-colony">
       <div class="section-title">
-        Colony
+        <span role="heading" aria-level="2">Colony</span>
         <span class="section-subtitle">${escapeHtml(subtitle)}</span>
       </div>
       ${body}
@@ -7658,6 +7687,32 @@ function restorePanelScrollOffsets(panelScrolls) {
   }
 }
 
+/** Config fields the visitor changed and did not save yet; a live update must not drop them. */
+function captureConfigEdits() {
+  const fields = document.getElementById('mission-config-form')?.elements;
+  if (!fields?.length) return [];
+  return [...fields]
+    .filter((el) => {
+      if (!el.id) return false;
+      if (el.tagName === 'SELECT') {
+        const initial = [...el.options].find((o) => o.defaultSelected) || el.options[0];
+        return !!initial && el.value !== initial.value;
+      }
+      if (el.type === 'checkbox') return el.checked !== el.defaultChecked;
+      return el.tagName === 'INPUT' && el.value !== el.defaultValue;
+    })
+    .map((el) => ({ id: el.id, checked: el.checked, value: el.value }));
+}
+
+function restoreConfigEdits(edits) {
+  for (const edit of edits || []) {
+    const el = document.getElementById(edit.id);
+    if (!el) continue;
+    if (el.type === 'checkbox') el.checked = edit.checked;
+    else el.value = edit.value;
+  }
+}
+
 function captureUiState() {
   const contentEl = document.getElementById('content');
   const active = document.activeElement;
@@ -7675,11 +7730,13 @@ function captureUiState() {
     focusKey,
     panelScrolls: capturePanelScrollOffsets(),
     openRecentPlanActionsKey,
+    configEdits: captureConfigEdits(),
   };
 }
 
 function restoreUiState(state) {
   if (!state) return;
+  restoreConfigEdits(state.configEdits);
   const contentEl = document.getElementById('content');
   if (contentEl) {
     if (pendingAnchorScroll && Date.now() < pendingAnchorScroll.until) {
@@ -7931,7 +7988,7 @@ function renderRecentPlanCards(d) {
     return `
       <div class="card" id="recent-plans-panel">
         <div class="card-header now-panel-header">
-          <span class="card-title">${spaceIconSvg('checklist')}Checklist</span>
+          <span class="card-title" role="heading" aria-level="2">${spaceIconSvg('checklist')}Checklist</span>
           <span class="section-subtitle" style="margin-left:auto">0</span>
           ${addAllBtn}
         </div>
@@ -8019,7 +8076,7 @@ function renderRecentPlanCards(d) {
   return `
     <div class="card" id="recent-plans-panel">
       <div class="card-header now-panel-header">
-        <span class="card-title">${spaceIconSvg('checklist')}Checklist</span>
+        <span class="card-title" role="heading" aria-level="2">${spaceIconSvg('checklist')}Checklist</span>
         <span class="section-subtitle" style="margin-left:auto">${recent.length} of ${sorted.length}</span>
         ${addAllBtn}
       </div>
@@ -8803,7 +8860,7 @@ function renderAttentionPanel(d, attentionChanged) {
   return `
     <div class="card${attentionChanged ? ' card-flash' : ''}" id="attention-panel">
       <div class="card-header now-panel-header">
-        <span class="card-title">${spaceIconSvg('field-report')}Flight Log</span>
+        <span class="card-title" role="heading" aria-level="2">${spaceIconSvg('field-report')}Flight Log</span>
         ${renderBusyOutsideChip(d.missionControl?.now)}
         <span class="section-subtitle" style="margin-left:auto">${escapeHtml(countLabel)}</span>
       </div>
@@ -9078,7 +9135,7 @@ function renderNowExecutionPanel(d, nowChanged) {
     return `
       <div class="card${nowChanged ? ' card-flash' : ''}" id="now-execution-panel">
         <div class="card-header now-panel-header">
-          <span class="card-title">${spaceIconSvg('current-mission')}Current mission</span>
+          <span class="card-title" role="heading" aria-level="2">${spaceIconSvg('current-mission')}Current mission</span>
           <span class="${statusClass}" aria-label="Status: ${escapeAttr(meta.label)}">
             <span class="now-status-mark" aria-hidden="true">${meta.mark}</span>
             ${escapeHtml(meta.label)}
@@ -9110,7 +9167,7 @@ function renderNowExecutionPanel(d, nowChanged) {
   return `
     <div class="card${nowChanged ? ' card-flash' : ''}" id="now-execution-panel">
       <div class="card-header now-panel-header">
-        <span class="card-title">${spaceIconSvg('current-mission')}Current mission</span>
+        <span class="card-title" role="heading" aria-level="2">${spaceIconSvg('current-mission')}Current mission</span>
         <span class="${statusClass}" aria-label="Status: ${escapeAttr(meta.label)}">
           <span class="now-status-mark" aria-hidden="true">${meta.mark}</span>
           ${escapeHtml(meta.label)}
@@ -9327,7 +9384,7 @@ function renderUnsafe() {
 
         <div class="section-hero" id="hero-activity">
           <div class="live-activity-header">
-            <span class="card-title">${spaceIconSvg('monitor')}Crew Monitor</span>
+            <span class="card-title" role="heading" aria-level="2">${spaceIconSvg('monitor')}Crew Monitor</span>
             <span class="section-subtitle" style="margin-left:auto">${feedEvents.length} shown</span>
             <button type="button" class="git-action-btn monitor-density-btn" data-monitor-density-toggle data-focus-key="monitor-density-toggle" aria-pressed="${currentMonitorDensity() === 'comfortable' ? 'true' : 'false'}" title="Toggle Crew Monitor row density (compact single-line rows vs comfortable two-line rows)" onclick="toggleMonitorDensity()">${currentMonitorDensity() === 'comfortable' ? 'Comfortable' : 'Compact'}</button>
           </div>
@@ -9407,7 +9464,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-plans">
       <div class="section-title">
-        Plans
+        <span role="heading" aria-level="2">Plans</span>
         <span class="section-subtitle">${d.plans.length} total</span>
       </div>
       ${renderPlansAccordion(d)}
@@ -9422,7 +9479,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-agents">
       <div class="section-title">
-        Agents
+        <span role="heading" aria-level="2">Agents</span>
         <span class="section-subtitle">${agents.length} agents · ${agentEditableCount} editable</span>
         <button type="button" class="git-action-btn primary agent-create-btn" data-focus-key="cta-agent-create" onclick="${copyForPasteHandler(agentCreatePrompt, 'create prompt', 'chatInput')}" title="${escapeAttr(copyActionTitle('create prompt', 'chatInput'))}">Copy create prompt</button>
       </div>
@@ -9479,7 +9536,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-commands">
       <div class="section-title">
-        Commands
+        <span role="heading" aria-level="2">Commands</span>
         <span class="section-subtitle">${d.commands.length} slash commands · ${commandEditableCount} editable</span>
         <button type="button" class="git-action-btn primary command-create-btn" data-focus-key="cta-command-create" onclick="${copyForPasteHandler(commandCreatePrompt, 'create prompt', 'chatInput')}" title="${escapeAttr(copyActionTitle('create prompt', 'chatInput'))}">Copy create prompt</button>
       </div>
@@ -9671,7 +9728,7 @@ function renderUnsafe() {
     healthBody = `${firstRunCta}${vitalsStrip}
       ${grouped.map(g => `
       <section class="health-group" aria-label="${escapeAttr(g.label)}">
-        <div class="health-group-title">${escapeHtml(g.label)}</div>
+        <div class="health-group-title" role="heading" aria-level="3">${escapeHtml(g.label)}</div>
         <div class="health-grid" role="list">
           ${g.items.map(renderCheckCard).join('')}
         </div>
@@ -9681,7 +9738,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-health">
       <div class="section-title">
-        Health
+        <span role="heading" aria-level="2">Health</span>
         <span class="section-subtitle">${escapeHtml(subtitle)}</span>
       </div>
       <div class="healthcenter">
@@ -9707,7 +9764,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-git">
       <div class="section-title">
-        Git e CI/CD
+        <span role="heading" aria-level="2">Git e CI/CD</span>
         <span class="section-subtitle">${escapeHtml(d.git?.branch || '\u2014')}${d.git?.branch ? (d.git?.dirty ? ` · ${d.git.dirtyCount} changed` : ' · clean') : ''} · ${devopsRunCount} pipeline run${devopsRunCount !== 1 ? 's' : ''}</span>
       </div>
       ${!d.git?.branch
@@ -9760,7 +9817,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-memory">
       <div class="section-title">
-        Memory
+        <span role="heading" aria-level="2">Memory</span>
         <span class="section-subtitle">${d.memory.errors || 0} errors \u00b7 ${d.memory.decisions || 0} decisions</span>
       </div>
       <div class="memory-kpi-grid" aria-label="Error-o-meter: memory error statistics">
@@ -9836,7 +9893,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-terminals">
       <div class="section-title">
-        Terminals
+        <span role="heading" aria-level="2">Terminals</span>
         <span class="section-subtitle">${d.terminals.length} active</span>
       </div>
       ${d.terminals.length === 0
@@ -9896,7 +9953,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-processes">
       <div class="section-title">
-        Processes
+        <span role="heading" aria-level="2">Processes</span>
         <span class="section-subtitle">${processes.length} running</span>
       </div>
       <div class="processes-note">
@@ -9943,7 +10000,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-skills">
       <div class="section-title">
-        Skills
+        <span role="heading" aria-level="2">Skills</span>
         <span class="section-subtitle">${skills.length} skills · ${skillEditableCount} editable</span>
         <button type="button" class="git-action-btn primary skill-create-btn" data-focus-key="cta-skill-create" onclick="${copyForPasteHandler(skillCreatePrompt, 'create prompt', 'chatInput')}" title="${escapeAttr(copyActionTitle('create prompt', 'chatInput'))}">Copy create prompt</button>
       </div>
@@ -10031,7 +10088,7 @@ function renderUnsafe() {
   parts.push(`
     <div class="content-section" id="section-activity">
       <div class="section-title">
-        Activity
+        <span role="heading" aria-level="2">Activity</span>
         <span class="section-subtitle">${escapeHtml(activityCountLabel)} · Last refreshed ${escapeHtml(relativeTime(d.generatedAt))}</span>
       </div>
       ${renderActivityFilterChips()}

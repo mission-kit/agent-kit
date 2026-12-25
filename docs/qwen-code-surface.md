@@ -36,7 +36,7 @@ Commit all three.
 
 ## Shell guard
 
-The guard checks the shell commands Qwen Code runs (`run_shell_command` and `monitor`) with the rules used for the other coding agents: for example, it denies a push to `main` and a forced push there. It fails open: without your approval of the hooks, without a CLI, or on an error it checks nothing. For that reason the kit adds no permission row that relies on it. Keep Qwen Code's own approval prompts on.
+The guard checks the shell commands Qwen Code runs (`run_shell_command` and `monitor`) with the rules used for the other coding agents: for example, it denies a push to `main` and a forced push to any branch ([full list](shell-guard.md)). It fails open: without your approval of the hooks, without a CLI, or on an error it checks nothing. For that reason the kit adds no permission row that relies on it. Keep Qwen Code's own approval prompts on.
 
 ## `doctor`
 

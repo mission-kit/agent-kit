@@ -1,11 +1,12 @@
 /**
  * Pure decision helpers for the `/run-plan-all` orchestrator contract.
  * Used by regression tests (and future CLI) so dogfood failure modes stay locked.
- * See `.cursor/memory/decisions/2026-07-26_run-plan-all-pure-orchestration.md`
- * and `.cursor/memory/decisions/2026-09-25_run-plan-all-three-hitl-points.md`.
+ * See `.cursor/memory/decisions/2026-12-24_run-plan-all-contract.md`.
  */
 
 import { extractFieldBlock } from "../plan-index/plan-index.js";
+import { isShipNotDoneStatus } from "./run-plan-all-ship-lane.js";
+import { checkTodoReturn, type TodoReturnInput } from "./todo-return-check.js";
 
 export const PLAN_WORKER_OUTCOMES = ["completed", "blocked", "partial"] as const;
 export type PlanWorkerOutcome = (typeof PLAN_WORKER_OUTCOMES)[number];
@@ -33,7 +34,7 @@ export { NOVEL_SHIP_FAILURE_ASK_LABELS as NOVEL_FAILURE_ASK_LABELS } from "./run
 /**
  * Queue-end Ask when the queue ends with `deferred-operator` rows. Fires once,
  * after Final HANDOFF, so an unanswered gate loses nothing (ADR
- * 2026-09-28_run-plan-all-defer-operator-gates, Amend 2026-10-26).
+ * 2026-12-24_run-plan-all-contract, section 5).
  */
 export const QUEUE_END_GATES_ASK_LABELS = [
   "Resolve gates now",
@@ -60,6 +61,8 @@ export type CursorAdvanceInput = {
   queue: string[];
   cursor: number;
   summary: unknown;
+  /** True when every to-do of the plan file is completed or cancelled (never the worker's claim). */
+  planExhausted: boolean;
   /** Operator explicitly authorized advance after a malformed-summary Ask. */
   userAuthorizedAdvanceOnMalformed?: boolean;
 };
@@ -124,7 +127,7 @@ export type QueueDriftDecision = {
 };
 
 export type ContextCheckpointInput = {
-  /** True only at a plan boundary (after ship lane / before the next plan Task). */
+  /** True only at a plan boundary (after ship lane / before the next plan's first Task). */
   atPlanBoundary: boolean;
   /** Orchestrator self-estimate of window use in [0, 1]. Claude has no preCompact. */
   estimatedWindowUse: number;
@@ -146,7 +149,7 @@ export function isQueueConfirmGranted(state: QueueConfirmState): boolean {
 
 /**
  * Execute-queue dispatch is blocked until the queue confirm Ask is answered.
- * PO synthesis Task(explore) is out of scope here; this gates plan Tasks only.
+ * PO synthesis Task(explore) is out of scope here; this gates to-do Tasks only.
  */
 export function canDispatchQueuedPlan(state: QueueConfirmState): boolean {
   return isQueueConfirmGranted(state);
@@ -205,8 +208,11 @@ export function parsePlanWorkerSummary(input: unknown): PlanWorkerSummary | null
 }
 
 /**
- * Advance `Queue cursor` only on a valid summary (or explicit user authorization
- * after a malformed-summary Ask). Does not invent an outcome.
+ * Advance `Queue cursor` only on a valid summary of a plan with no open to-do
+ * left (or explicit user authorization after a malformed-summary Ask). A
+ * `partial` return keeps the cursor: the same plan gets its next worker. The
+ * operator-gate deferral advances through {@link decideBlockedPlanDisposition}.
+ * Does not invent an outcome.
  */
 export function decideCursorAdvance(input: CursorAdvanceInput): CursorAdvanceDecision {
   const { queue, cursor } = input;
@@ -219,6 +225,9 @@ export function decideCursorAdvance(input: CursorAdvanceInput): CursorAdvanceDec
 
   const summary = parsePlanWorkerSummary(input.summary);
   if (summary) {
+    if (!input.planExhausted || summary.outcome === "blocked") {
+      return { advance: false, reason: "plan_not_completed", outcome: summary.outcome };
+    }
     const nextCursor = cursor + 1;
     if (nextCursor >= queue.length) {
       return {
@@ -248,8 +257,11 @@ export function decideCursorAdvance(input: CursorAdvanceInput): CursorAdvanceDec
   return { advance: false, reason: "malformed_summary_requires_ask" };
 }
 
-/** What stopped a plan worker. Only `operator_gate` defers; the rest still stop. */
-export type BlockerClass = "operator_gate" | "dependency" | "other";
+/**
+ * What stopped a worker. `none` is a return with no failure and no gate: the
+ * plan continues. Only `operator_gate` defers; the rest still stop.
+ */
+export type BlockerClass = "none" | "operator_gate" | "dependency" | "other";
 
 export type BlockedPlanDispositionInput = {
   queue: string[];
@@ -257,6 +269,11 @@ export type BlockedPlanDispositionInput = {
   /** Worker summary for `queue[cursor]`. Not required when resuming a stored block. */
   summary?: unknown;
   blockerClass: BlockerClass;
+  /**
+   * Plan file before and after the worker. Required with a summary: without it
+   * the queue stops instead of trusting the worker's claim.
+   */
+  todoReturn?: TodoReturnInput;
   /** Operator gate label (e.g. "GitHub Sponsors checkout"). Falls back to summary failures. */
   gate?: string;
   /** PO dependency map: plan basename → basenames it blocks (`A blocks B`). */
@@ -267,7 +284,13 @@ export type BlockedPlanDispositionInput = {
   storedQueueStatus?: string;
 };
 
-export type BlockedPlanDispositionAction = "advance" | "defer_advance" | "defer_dependent" | "stop";
+export type BlockedPlanDispositionAction =
+  | "advance"
+  /** Same plan, same cursor: dispatch a clean worker for `nextTodoId`. */
+  | "dispatch_todo"
+  | "defer_advance"
+  | "defer_dependent"
+  | "stop";
 
 export type BlockedPlanDisposition = {
   action: BlockedPlanDispositionAction;
@@ -275,17 +298,26 @@ export type BlockedPlanDisposition = {
     | "empty_queue"
     | "cursor_out_of_range"
     | "malformed_summary_requires_ask"
+    | "plan_check_missing"
+    | "todo_return_rejected"
+    | "dispatch_limit_requires_ask"
+    | "todo_not_completed_requires_ask"
+    | "todo_completed"
+    | "todo_still_open"
     | "completed"
     | "operator_gate_deferred"
     | "resume_converts_operator_gate"
     | "dependent_of_deferred_plan"
     | "true_dependency"
+    | "previous_ship_not_done"
     | "non_operator_blocker";
   plan?: string;
   /** Queue outcome token for `plan` (e.g. `deferred-operator (gate: ...)`). */
   outcome?: string;
   nextCursor?: number;
-  /** Queue status to write back: `running`, `blocked`, or the queue-end status. */
+  /** To-do of the next worker, on `dispatch_todo`. */
+  nextTodoId?: string;
+  /** Queue status to write back: `running`, `blocked`, `blocked (ship not done: ...)`, or the queue-end status. */
   queueStatus: string;
   /** Deferred plans after this decision: basename → gate. */
   deferred: Record<string, string>;
@@ -426,11 +458,14 @@ function blockingDeferredPlan(
 }
 
 /**
- * Decide what the queue does with the plan at `cursor` when its worker stops
- * (ADR 2026-09-28_run-plan-all-defer-operator-gates). An operator-only gate
- * defers the plan and advances; a dependent of a deferred plan defers with
- * gate = the blocking plan; a true dependency or any other blocker stops.
- * Never performs or skips the operator step itself.
+ * Decide what the queue does with the plan at `cursor` when a worker returns
+ * (ADR 2026-12-24_run-plan-all-contract, section 5; one worker per to-do: section 2). A return with
+ * no failure and no gate keeps the plan going, up to the to-do's dispatch
+ * limit; a return that changed another to-do is rejected whatever it claims,
+ * and a to-do that ends cancelled or blocked stops for the operator. An
+ * operator-only gate defers the plan and advances; a dependent of a
+ * deferred plan defers with gate = the blocking plan; a true dependency or any
+ * other blocker stops. Never performs or skips the operator step itself.
  */
 export function decideBlockedPlanDisposition(
   input: BlockedPlanDispositionInput,
@@ -454,6 +489,13 @@ export function decideBlockedPlanDisposition(
     return stop("cursor_out_of_range");
   }
   const plan = queue[cursor] as string;
+  // A held release never converts into a deferred plan: no plan starts until it is Done.
+  if (isShipNotDoneStatus(input.storedQueueStatus)) {
+    return {
+      ...stop("previous_ship_not_done", plan),
+      queueStatus: input.storedQueueStatus as string,
+    };
+  }
 
   const advanceWith = (
     action: BlockedPlanDispositionAction,
@@ -487,7 +529,41 @@ export function decideBlockedPlanDisposition(
   const resuming = input.storedQueueStatus?.trim().split(/\s+/)[0] === "blocked";
   const summary = parsePlanWorkerSummary(input.summary);
   if (!summary && !resuming) return stop("malformed_summary_requires_ask", plan);
-  if (summary?.outcome === "completed") return advanceWith("advance", "completed", "completed");
+  if (summary) {
+    if (!input.todoReturn) return stop("plan_check_missing", plan);
+    const verdict = checkTodoReturn(input.todoReturn);
+    if (verdict.action === "reject") return stop("todo_return_rejected", plan);
+    // Cancelled or blocked instead of completed. Only a blocked to-do can wait on an
+    // operator gate; a cancelled one always goes to the operator.
+    if (
+      verdict.action === "hold" &&
+      (verdict.reason === "todo_cancelled" || input.blockerClass !== "operator_gate")
+    ) {
+      return stop("todo_not_completed_requires_ask", plan);
+    }
+    const clean = input.blockerClass === "none" && !summary.failures?.length;
+    // The plan file decides, not the claim: `completed` with open to-dos is a `partial`.
+    if (
+      verdict.action === "plan_completed" &&
+      summary.outcome !== "blocked" &&
+      (clean || summary.outcome === "completed")
+    ) {
+      return advanceWith("advance", "completed", "completed");
+    }
+    if (clean && summary.outcome !== "blocked") {
+      if (verdict.action === "limit_reached") return stop("dispatch_limit_requires_ask", plan);
+      return {
+        action: "dispatch_todo",
+        reason: verdict.action === "retry_todo" ? "todo_still_open" : "todo_completed",
+        plan,
+        outcome: "partial",
+        nextTodoId: verdict.nextTodoId as string,
+        queueStatus: "running",
+        deferred,
+        gates: [],
+      };
+    }
+  }
 
   if (input.blockerClass === "dependency") return stop("true_dependency", plan);
   if (input.blockerClass !== "operator_gate") return stop("non_operator_blocker", plan);

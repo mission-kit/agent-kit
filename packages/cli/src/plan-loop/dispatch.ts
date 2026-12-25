@@ -31,7 +31,7 @@ import {
 import { type CliPinOptions, pinAgentKitCli } from "./cli-pin.js";
 import { codexBackend } from "./codex.js";
 import { cursorAcpBackend } from "./cursor-acp.js";
-import { RESERVED_GATE_IDS } from "./hitl-relay.js";
+import { findGateSentinel, RESERVED_GATE_IDS } from "./hitl-relay.js";
 import { localBackend } from "./local.js";
 import type { StreamSink } from "./stream-render.js";
 import { classifyDispatchEnd, type DispatchStop } from "./usage-limit.js";
@@ -126,12 +126,6 @@ export function buildDispatchPrompt(commandBody: string, note?: string): string 
 }
 
 /**
- * A note may not carry a gate sentinel line (indentation or a `>` quote does
- * not hide it): it would forge a gate or a reply.
- */
-const NOTE_SENTINEL_RE = /^[ \t>]*(HITL_GATE|HITL_REPLY):/m;
-
-/**
  * `--note` value: inline text, or `@<file>` read relative to `root`. Rejects
  * an empty note and a note with a `HITL_GATE:` / `HITL_REPLY:` line
  * (a note is operator context, never a gate answer).
@@ -152,11 +146,11 @@ export async function resolveOperatorNote(
     }
   }
   if (!text.trim()) return { ok: false, message: "--note is empty" };
-  const sentinel = NOTE_SENTINEL_RE.exec(text);
+  const sentinel = findGateSentinel(text);
   if (sentinel) {
     return {
       ok: false,
-      message: `--note may not contain a ${sentinel[1]}: line (a note is operator context, never a gate or a reply)`,
+      message: `--note may not contain a ${sentinel}: line (a note is operator context, never a gate or a reply)`,
     };
   }
   return { ok: true, note: text };
@@ -405,7 +399,7 @@ async function dispatchSession(opts: HeadlessDispatchOptions): Promise<BackendRu
   const args = opts.readOnly
     ? cursorAgentReviewArgs(argvInput)
     : cursorAgentDispatchArgs(argvInput);
-  // cursor-agent inherits process.env untouched (no cwd, no env override), but
+  // cursor-agent inherits process.env (no cwd, no env override), but
   // any ANTHROPIC_* value present there is redacted from the console echo,
   // the run-*.log and every error exactly as on the claude backend.
   return spawnLogged(opts.bin, args, opts.logPath, {

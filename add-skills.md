@@ -19,7 +19,7 @@ agent-kit/scripts/new-skill.sh excel-reports data
 agent-kit/scripts/new-skill.sh slack-bot integrations
 ```
 
-**Valid categories:** `integrations`, `data`, `docs`, `devops`, `quality`, `creation` (see [categories.md](categories.md)).
+**Valid categories:** the table in [categories.md](categories.md).
 
 The generator creates `.cursor/skills/<skill-slug>/SKILL.md` with:
 

@@ -31,7 +31,7 @@ Never hand-roll an unbounded `gh pr view` loop. On a CLI without `promote wait`,
 After a merge, `promote wait` checks read-only that the PR head (the staging tip) is an ancestor of the merge commit (`gh api repos/<owner>/<repo>/compare/<merge>...<head>`, `ahead_by` 0). A squash or rebase merge writes new commits, so `origin/staging` is no longer an ancestor of `origin/main` and the step 10 fast-forward sync (`autogit/gitupdate.md`) cannot run.
 
 - Exit 4 names both SHAs. `--json` keeps `outcome: "merged"` and adds `ancestry.status`: `squash_or_rebase` (exit 4), `ok` (exit 0), or `unknown` when the read fails (exit 0; step 10's `git merge-base --is-ancestor` stays the gate).
-- Repair, outside the prod session and never auto-run: branch from `origin/staging`, `git merge --no-ff origin/main` (empty diff), open a PR to staging and have it merged with a merge commit, not a squash or rebase (a squash drops the parent again). Then rerun the step 10 check.
+- Repair, outside the prod session and never auto-run: branch from `origin/staging`, `git merge --no-ff --no-edit origin/main` (empty diff), open a PR to staging and have it merged with a merge commit, not a squash or rebase (a squash drops the parent again). Then rerun the step 10 check.
 
 ### Required checks (exit 5)
 
@@ -42,6 +42,7 @@ While the PR is open and `BLOCKED`, `promote wait` compares the base's required 
 - A failed required check is named as failed on the exit 3 report; it does not end the wait early. A re-run is the operator's action.
 - If the rules or checks cannot be read, nothing is compared and the wait keeps its exits 0, 1, 3, 4, with one note line.
 - Recovery, run by the operator, never by `promote wait`: if the workflow that produces the check lists `edited` in its `pull_request` types, edit the PR body (append one line) to send an `edited` event. Otherwise push a new commit to the head branch. Never close and reopen the PR (exit 1), and never hand-post a commit status for the check. Then run `promote wait` again.
+- In `/run-plan-all` the row is `deferred-operator`, with no second wait. With Ship auth `per-plan-release` the queue stops there: write the `Queue status` and print the message of `decidePromoteCheckMissing` (`blocked (ship not done: <plan>, PR #<N>)`). The next run finishes that release before any other plan starts. With `plans-only` the queue goes on.
 
 ## GitLab origin
 

@@ -39,6 +39,7 @@ import {
   type BackendRunOptions,
   type BackendRunResult,
   claudeRedactions,
+  headlessAgentEnv,
   mergeChildEnv,
   RedactingStreamBuffer,
   redactSecrets,
@@ -136,7 +137,7 @@ interface Pending {
 
 export async function runCursorAcp(opts: BackendRunOptions): Promise<BackendRunResult> {
   const say = opts.log ?? ((text: string) => console.log(text));
-  const env = mergeChildEnv(opts.env);
+  const env = headlessAgentEnv(mergeChildEnv(opts.env));
   const redact = claudeRedactions(env);
   const hitl = resolveHitlRunOptions(opts.hitl, { kind: "none", backend: "cursor-acp" });
   const render = opts.render ?? createStreamRenderer();

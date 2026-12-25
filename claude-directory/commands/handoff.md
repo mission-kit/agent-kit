@@ -34,6 +34,8 @@ Update the handoff document to preserve current state and allow continuation in 
    - Keep `- **Backlog plans:**` / `- **Parked plans:**` / queue fields as bullets when present
    - **HANDOFF write lock:** wrap each HANDOFF edit (read, edit, write) in `agent-kit claim .cursor/HANDOFF.md --wait 60 --session <tag>` and `agent-kit claim --release .cursor/HANDOFF.md --session <tag>` (tag: `<plan>:<to-do>` in a tick or worker, else the command name), in the checkout that holds HANDOFF (`--cwd <path>` from a worktree; `--pid <agent pid>` outside Claude Code). `Claim held:` after the wait names the writer: no write, stop and report that line. A `claim` usage message (older CLI) means skip. `agent-kit handoff` takes the same lock itself.
 
+   - **Plan owner (several machines):** after the write, run `agent-kit owner release <plan> --if-enabled` for the plan this session worked (outside Claude Code add `--session <plan>`), so another session or machine can take it. A blocked plan too: the reason stays here in HANDOFF. `disabled`, `Nothing held` or an `owner` usage message (older CLI): go on.
+
 3. **Handoff preference (first time / when offering a choice):** if the user has no saved preference in `.cursor/context/config.json`, or you are offering automatic vs manual handoff, use the **Ask questions** tool (not typed yes/no).
    Options: `Automatic handoff` / `Manual handoff`
    **Fallback (path 1):** if Ask questions is missing, say so once, print the same two labels as a numbered list, accept number or label, and treat a typed answer as Other. Do not invent a fake tool call.
@@ -43,9 +45,12 @@ Update the handoff document to preserve current state and allow continuation in 
    - If the phase produced commitable changes (including versioned HANDOFF, `plan-monitor-*.md`, or `_index.md` Audits rows), suggest `/git-staging`. That command follows `autogit/gitupdate.md` inventory → theme-bucket → ship. Do not treat HANDOFF/memory as skippable dirt.
    - If there was an error or a tradeoff decision, suggest a memory-loop WRITE (`.cursor/memory/`).
    - Never suggest committing directly to `main`; production only via `/git-prod` after staging. `/git-prod` still requires a clean tree except hard excludes; staging must leave it that way.
+   - **Forge sync:** only when `## Forge roadmap sync` in `.cursor/project-context.md` says `On.`; no gate here, so read and report: [forge-roadmap-sync](https://github.com/mission-kit/agent-kit/blob/main/.cursor/skills/core/forge-roadmap-sync/SKILL.md).
 
 5. **Respond to the user:**
    > "Handoff updated! Continue: `/continue-plan`. With code ready: `/git-staging`. Production: `/git-prod`."
+
+   When the next work is another plan, add the fresh-session line of hard rule 1.
 
 ## CLI alternative
 

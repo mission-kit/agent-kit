@@ -2,7 +2,8 @@
  * Git-workflow / protected-branch deny-list (CLI SoT; thin beforeShellExecution adapter).
  *
  * Scope is deliberately git-only (ADR `2026-07-29_cli-invariants-thin-hook-adapters`): the
- * guard protects human working-tree hunks and protected branches. It is NOT a general
+ * guard protects human working-tree hunks, protected branches and commits already pushed (forced
+ * and hook-skipping pushes, ADR `2026-12-24_shell-guard-forced-push`). It is NOT a general
  * destructive-command guard — `rm -rf /`, `chmod -R 777 /`, `dd …` return `allow`. Do not
  * describe it as one; widening the scope is a separate, deliberate plan.
  */
@@ -69,18 +70,104 @@ function splitSegments(command: string): string[] {
   return command.split(SEGMENT_SPLIT).map(normalizeShellCommand).filter(Boolean);
 }
 
+/** Start of a heredoc whose quoted delimiter makes the body literal text. */
+const LITERAL_HEREDOC_RE = /<<-?[ \t]{0,8}(['"])(\w+)\1/;
+/** The command hands a script to a shell, so quotes do not make its text literal. */
+const RUNS_SCRIPT_RE = /(?:^|[\s;|&(/])(?:(?:ba|z|da)?sh|eval)(?:\s|$)/;
+/** A longer nested substitution is read on its own and left out of the text around it. */
+const NESTED_TEXT_MAX = 200;
+
+/** Drop heredoc bodies the shell does not expand, unless a shell reads them as a script. */
+function dropLiteralHeredocs(command: string): string {
+  if (!command.includes("<<")) return command;
+  const out: string[] = [];
+  let until: string | null = null;
+  for (const line of command.split("\n")) {
+    if (until !== null) {
+      if (line.trim() === until) until = null;
+      continue;
+    }
+    out.push(line);
+    const start = LITERAL_HEREDOC_RE.exec(line);
+    if (start && !RUNS_SCRIPT_RE.test(line.slice(0, start.index))) until = start[2] as string;
+  }
+  return out.join("\n");
+}
+
+/**
+ * Text of each `$(…)`, `<(…)`, `>(…)` and backtick substitution, nested ones included. Text the
+ * shell does not expand is skipped: an escaped `\$(`, single quotes, a literal heredoc. An
+ * unclosed one is read to the end, and `$((…))` is read too: both only add segments. One pass, so
+ * that a very long command cannot run into the hook timeout, where the guard fails open.
+ */
+function commandSubstitutions(command: string): string[] {
+  const text = dropLiteralHeredocs(command);
+  if (!/[`(]/.test(text)) return [];
+  const scan = (literalQuotes: boolean): string[] | null => {
+    const found: string[] = [];
+    const frames = [{ open: "", parts: [] as string[], inDouble: false, depth: 0 }];
+    const close = () => {
+      const frame = frames.pop();
+      const inner = frame?.parts.join("") ?? "";
+      found.push(inner);
+      const kept = inner.length > NESTED_TEXT_MAX ? "" : inner;
+      frames.at(-1)?.parts.push(frame?.open ?? "", kept, frame?.open === "`" ? "`" : ")");
+    };
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i] as string;
+      const frame = frames[frames.length - 1] as (typeof frames)[number];
+      if (c === "\\") {
+        frame.parts.push(c, text[++i] ?? "");
+        continue;
+      }
+      if (c === "'" && literalQuotes && !frame.inDouble) {
+        const end = text.indexOf("'", i + 1);
+        if (end < 0) return null; // an apostrophe, not a quote
+        frame.parts.push(text.slice(i, end + 1));
+        i = end;
+        continue;
+      }
+      if (c === "`") {
+        if (frame.open === "`") close();
+        else frames.push({ open: "`", parts: [], inDouble: false, depth: 0 });
+        continue;
+      }
+      const isProcess = !frame.inDouble && (c === "<" || c === ">");
+      if (text[i + 1] === "(" && (c === "$" || isProcess)) {
+        frames.push({ open: `${c}(`, parts: [], inDouble: false, depth: 0 });
+        i++;
+        continue;
+      }
+      if (c === '"') frame.inDouble = !frame.inDouble;
+      else if (c === "(" && !frame.inDouble) frame.depth++;
+      else if (c === ")" && !frame.inDouble && frame.open.endsWith("(")) {
+        if (frame.depth === 0) {
+          close();
+          continue;
+        }
+        frame.depth--;
+      }
+      frame.parts.push(c);
+    }
+    while (frames.length > 1) close();
+    return found;
+  };
+  return (RUNS_SCRIPT_RE.test(text) ? null : scan(true)) ?? scan(false) ?? [];
+}
+
 /**
  * Fail-closed segment view: the union of segments with line continuations joined (catches
  * `git push origin \<NL>main`) and of the raw split on every newline (catches anything a
  * join could hide, such as `# note \<NL>git push origin main`). Rules deny when any segment
  * matches, so a join can only add denials, never remove one. Combinators (`&&`, `||`, `;`,
  * `|`, and a bare background `&` not adjacent to `<`/`>`) split in both views. Keeps leading
- * `ENV=val` on each segment.
+ * `ENV=val` on each segment. The commands of a substitution come after, as their own segments.
  */
 export function shellSegments(command: string): string[] {
   const joined = splitSegments(joinNonTerminatingNewlines(command));
   const raw = splitSegments(command);
-  return [...new Set([...joined, ...raw])];
+  const inner = commandSubstitutions(joinNonTerminatingNewlines(command)).flatMap(splitSegments);
+  return [...new Set([...joined, ...raw, ...inner])];
 }
 
 /**
@@ -100,6 +187,38 @@ const WRAPPER_ARG_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["nohup", new Set<string>()],
   ["time", new Set(["-f", "-o", "--format", "--output"])],
 ]);
+
+/**
+ * Wrappers read only when `git` follows, so that a PR merge behind one stays denied as unresolved
+ * instead of reaching the base check. `args`: flags with a separate argument; `operands`: words
+ * before the command (the duration of `timeout`).
+ */
+const GIT_ONLY_WRAPPERS: ReadonlyMap<string, { args: ReadonlySet<string>; operands: number }> =
+  new Map([
+    ["timeout", { args: new Set(["-k", "-s", "--kill-after", "--signal"]), operands: 1 }],
+    ["gtimeout", { args: new Set(["-k", "-s", "--kill-after", "--signal"]), operands: 1 }],
+    ["nice", { args: new Set(["-n", "--adjustment"]), operands: 0 }],
+    ["ionice", { args: new Set(["-c", "-n", "--class", "--classdata"]), operands: 0 }],
+    [
+      "stdbuf",
+      { args: new Set(["-i", "-o", "-e", "--input", "--output", "--error"]), operands: 0 },
+    ],
+    ["setsid", { args: new Set<string>(), operands: 0 }],
+    ["eval", { args: new Set<string>(), operands: 0 }],
+    [
+      "xargs",
+      {
+        args: new Set(["-a", "-d", "-E", "-I", "-J", "-L", "-n", "-P", "-R", "-s"]),
+        operands: 0,
+      },
+    ],
+  ]);
+
+const GIT_WORD_RE = /^(?:[\w./-]+\/)?git$/;
+
+/** A substitution that prints the checked-out branch. */
+const CURRENT_BRANCH_SUBST_RE =
+  /(?:\$\(|`)\s*git\s+(?:branch\s+--show-current|rev-parse\s+--abbrev-ref\s+(?:HEAD|@)|symbolic-ref\s+(?:-q\s+)?--short\s+(?:-q\s+)?HEAD)\s*(?:\)|`)/g;
 
 /** git global options before the subcommand; value = takes a separate argument. */
 const GIT_GLOBAL_OPTS: ReadonlyMap<string, boolean> = new Map([
@@ -134,8 +253,8 @@ const SHELL_ARG_FLAGS: ReadonlySet<string> = new Set(["-o", "+o", "-O", "+O"]);
  * Index of the script token after `bash|sh|zsh|dash` flags, or -1 when no `-c` flag (alone or
  * bundled as `-lc`) is present: `bash script.sh` runs a file and stays its own head.
  */
-function shellCScriptIndex(tokens: readonly string[]): number {
-  let i = 1;
+function shellCScriptIndex(tokens: readonly string[], shellAt: number): number {
+  let i = shellAt + 1;
   let hasC = false;
   while (i < tokens.length && /^[-+]/.test(tokens[i] as string)) {
     const f = tokens[i] as string;
@@ -150,6 +269,49 @@ function shellCScriptIndex(tokens: readonly string[]): number {
 }
 
 /**
+ * Tokens after the shell syntax and wrappers in front of a command. `gitOnly` adds
+ * `GIT_ONLY_WRAPPERS` and wrappers written with a path (`/usr/bin/env`).
+ */
+function stripWrappers(all: readonly string[], gitOnly: boolean): string[] {
+  const tokens = [...all];
+  let at = 0;
+  for (;;) {
+    const t = tokens[at];
+    if (t === undefined) break;
+    if (/^[({]/.test(t)) {
+      const rest = t.replace(/^[({]+/, "");
+      if (rest) tokens[at] = rest;
+      else at++;
+      continue;
+    }
+    if (/^\w+=/.test(t) || SHELL_RESERVED_HEADS.has(t)) {
+      at++;
+      continue;
+    }
+    if (SHELL_C_RE.test(t)) {
+      const script = shellCScriptIndex(tokens, at);
+      if (script < 0) break;
+      at = script;
+      const first = (tokens[at] ?? "").replace(/^\$?['"]/, "");
+      if (first) tokens[at] = first;
+      else at++;
+      continue;
+    }
+    const name = gitOnly ? t.replace(/^(?:[\w.-]*\/)+/, "") : t;
+    const spec = gitOnly ? GIT_ONLY_WRAPPERS.get(name) : undefined;
+    const argFlags = spec?.args ?? WRAPPER_ARG_FLAGS.get(name);
+    if (!argFlags) break;
+    at++;
+    while (at < tokens.length && tokens[at]?.startsWith("-")) {
+      at += argFlags.has(tokens[at] as string) ? 2 : 1;
+    }
+    at += spec?.operands ?? 0;
+    if (name === "eval" && tokens[at]) tokens[at] = (tokens[at] as string).replace(/^['"]/, "");
+  }
+  return tokens.slice(at);
+}
+
+/**
  * Canonical invocation head for one segment: strips a leading `(` / `{`, env assignments,
  * shell reserved words (`do`, `then`, `else`, `elif`, `if`, `while`, `until`, `!`), a
  * `bash|sh|zsh|dash -c` wrapper and the opening quote of its script, the wrappers `sudo`,
@@ -157,41 +319,18 @@ function shellCScriptIndex(tokens: readonly string[]): number {
  * (`-C <p>`, `-c <k=v>`, `--git-dir`, `--work-tree`, `--no-pager`, `-P`, `--namespace`,
  * `--literal-pathspecs`), so `sudo git -C . push origin main` and
  * `do bash -c 'git push origin main'` read as `git push origin main`. A trailing `)`, `}` or
- * quote on the last token is dropped. `xargs` is not a wrapper: its head is denied by
- * `pr-merge-protected-base` instead (a missing selector would read as the current branch PR).
+ * quote on the last token is dropped. `timeout`, `nice`, `xargs` and the other
+ * `GIT_ONLY_WRAPPERS` are stripped only in front of `git`: a PR merge behind one keeps its head
+ * and is denied by `pr-merge-protected-base` (after `xargs`, a missing selector would read as the
+ * current branch PR). In a `git push`, a substitution that prints the current branch reads `HEAD`.
  */
 export function canonicalGitHead(segment: string): string {
-  let tokens = normalizeShellCommand(segment).split(" ").filter(Boolean);
-  for (;;) {
-    const t = tokens[0];
-    if (t === undefined) break;
-    if (/^[({]/.test(t)) {
-      const rest = t.replace(/^[({]+/, "");
-      tokens = rest ? [rest, ...tokens.slice(1)] : tokens.slice(1);
-      continue;
-    }
-    if (/^\w+=/.test(t) || SHELL_RESERVED_HEADS.has(t)) {
-      tokens = tokens.slice(1);
-      continue;
-    }
-    if (SHELL_C_RE.test(t)) {
-      const i = shellCScriptIndex(tokens);
-      if (i < 0) break;
-      const script = (tokens[i] ?? "").replace(/^\$?['"]/, "");
-      tokens = script ? [script, ...tokens.slice(i + 1)] : tokens.slice(i + 1);
-      continue;
-    }
-    const argFlags = WRAPPER_ARG_FLAGS.get(t);
-    if (argFlags) {
-      let i = 1;
-      while (i < tokens.length && tokens[i]?.startsWith("-")) {
-        i += argFlags.has(tokens[i] as string) ? 2 : 1;
-      }
-      tokens = tokens.slice(i);
-      continue;
-    }
-    break;
-  }
+  const text = segment.includes("push")
+    ? segment.replace(CURRENT_BRANCH_SUBST_RE, "HEAD")
+    : segment;
+  let tokens = stripWrappers(normalizeShellCommand(text).split(" ").filter(Boolean), false);
+  const behind = stripWrappers(tokens, true);
+  if (GIT_WORD_RE.test(behind[0] ?? "")) tokens = behind;
   // A group or a `-c` script can open in an earlier segment: `(cd x && git push origin main)`
   // ends in `main)`, `bash -c 'cd x; git push origin main'` in `main'`.
   if (tokens.length > 0) {
@@ -646,6 +785,10 @@ function isBareOrHeadPushToCurrent(head: string): boolean {
   const withoutFlags = after
     .replace(/(?:^|\s)(?:--force|-f|-u|--set-upstream|--tags|--all|--prune)(?=\s|$)/g, " ")
     .replace(/(?:^|\s)--\w[\w-]*(?:=\S+)?/g, " ")
+    // A redirection or another short flag is not a branch name.
+    .replace(/(?:^|\s)(?:\d*|&)[<>]+(?:&\S+|\s*\S+)/g, " ")
+    .replace(/(?:^|\s)-o\s+\S+/g, " ")
+    .replace(/(?:^|\s)-[A-Za-z]+\S*/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (!withoutFlags) return true; // bare git push / git push --force
@@ -657,6 +800,150 @@ function isBareOrHeadPushToCurrent(head: string): boolean {
     return true;
   }
   return false;
+}
+
+const GIT_PUSH_HEAD_RE = /^(?:[\w./-]+\/)?git\s+push\b/;
+/** `git push` long flags whose value is the next token (`-o` is read in the short bundle). */
+const PUSH_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--push-option",
+  "--repo",
+  "--receive-pack",
+  "--exec",
+  "--recurse-submodules",
+]);
+/** Branches other people build on: the protected ones plus the integration names. */
+const SHARED_BRANCH_RE = /^(?:heads\/)?(?:main|master|prod|staging|develop|homologacao)$/;
+
+/**
+ * Arguments of a canonical head, quotes and backslashes removed, redirections dropped. A quoted
+ * value with spaces stays one argument and keeps its first word only, so text inside it is not
+ * read as a flag, and `--force" "arg0` (the end of a `bash -c "…"` script) still is one. A last
+ * quote may be unclosed, because `canonicalGitHead` drops the trailing one.
+ */
+function headArguments(rest: string): string[] {
+  const out: string[] = [];
+  const raw = rest.match(/(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|\S)+/g) ?? [];
+  for (let i = 0; i < raw.length; i++) {
+    const t = raw[i] as string;
+    if (/^(?:\d*|&)[<>]/.test(t)) {
+      if (/^(?:\d*|&)[<>]+$/.test(t)) i++;
+      continue;
+    }
+    out.push(t.replace(/['"\\]/g, "").split(/\s/)[0] ?? "");
+  }
+  return out;
+}
+
+/** True for a long flag or an abbreviation of it, from `shortest` on (git accepts prefixes). */
+function isLongFlag(token: string, full: string, shortest: string): boolean {
+  return token.startsWith(shortest) && full.startsWith(token);
+}
+
+interface PushArguments {
+  /** `--force`, `-f` (alone or bundled), `--mirror` or a `+` refspec. */
+  force: boolean;
+  lease: boolean;
+  noVerify: boolean;
+  /** `--all`, `--branches`, `--mirror`, the matching refspec `:` or a glob. */
+  everyBranch: boolean;
+  /** `--tags` or `--follow-tags`: pushes tags the refspecs do not name. */
+  tags: boolean;
+  refspecs: string[];
+}
+
+/** Parse one canonical head as a `git push`; null for any other command. */
+function parsePushHead(head: string): PushArguments | null {
+  if (!GIT_PUSH_HEAD_RE.test(head)) return null;
+  const args = headArguments(head.replace(GIT_PUSH_HEAD_RE, ""));
+  const push = { force: false, lease: false, noVerify: false, everyBranch: false, tags: false };
+  const positional: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i] as string;
+    if (t.startsWith("--")) {
+      const name = t.replace(/=.*$/, "");
+      const mirror = isLongFlag(name, "--mirror", "--m");
+      if (mirror || isLongFlag(name, "--force", "--for")) push.force = true;
+      if (isLongFlag(name, "--force-with-lease", "--force-w")) push.lease = true;
+      if (isLongFlag(name, "--no-verify", "--no-veri")) push.noVerify = true;
+      if (mirror || isLongFlag(name, "--all", "--al") || isLongFlag(name, "--branches", "--b")) {
+        push.everyBranch = true;
+      }
+      if (name === "--tags" || name === "--follow-tags") push.tags = true;
+      if (PUSH_VALUE_FLAGS.has(t)) i++;
+    } else if (t.startsWith("-")) {
+      // In a bundle, what follows `o` is the push option; when `o` is last, the next token is.
+      const option = t.indexOf("o");
+      if ((option < 0 ? t : t.slice(0, option)).includes("f")) push.force = true;
+      if (option === t.length - 1) i++;
+    } else if (t) {
+      positional.push(t);
+    }
+  }
+  const refspecs = positional.slice(1);
+  if (positional.some((t) => t.startsWith("+"))) push.force = true;
+  if (refspecs.some((r) => /^\+?:$/.test(r) || r.endsWith("*"))) push.everyBranch = true;
+  return { ...push, refspecs };
+}
+
+/** Destination of each refspec; the current branch when none is named, or for `HEAD` / `@`. */
+function pushDestinations(push: PushArguments, currentBranch?: string | null): string[] {
+  const named = push.refspecs.length > 0 ? push.refspecs : ["HEAD"];
+  return named.map((refspec) => {
+    const dest = normalizePushRefspecToken(refspec.slice(refspec.lastIndexOf(":") + 1));
+    return dest === "HEAD" || dest === "@" ? (currentBranch ?? "").trim() : dest;
+  });
+}
+
+/**
+ * The documented tag form of `git-hooks/pre-push`: `ALLOW_TAG_FORCE=1` (inline or in the
+ * environment) on a push whose only destination is a `v*` tag.
+ */
+function segmentAllowsTagForce(segment: string, push: PushArguments): boolean {
+  const leading = segment.match(/^(?:\w+=\S+\s+)*/)?.[0] ?? "";
+  if (process.env.ALLOW_TAG_FORCE !== "1" && !/(?:^|\s)ALLOW_TAG_FORCE=1\s/.test(leading)) {
+    return false;
+  }
+  const [dest, ...others] = pushDestinations(push);
+  if (push.everyBranch || push.tags || others.length > 0) return false;
+  return /^(?:refs\/tags\/v|v\d)/.test(dest ?? "");
+}
+
+/**
+ * Forced push of one segment (ADR `2026-12-24_shell-guard-forced-push`): `force` on any branch,
+ * or a lease push that reaches a shared branch. `ALLOW_FORCE_PUSH=1` counts from the hook's own
+ * environment only (a prefix on the command does not), and never for main/master/prod.
+ */
+function segmentForcesPush(segment: string, currentBranch?: string | null): boolean {
+  const push = parsePushHead(canonicalGitHead(segment));
+  if (!push || (!push.force && !push.lease)) return false;
+  const destinations = pushDestinations(push, currentBranch);
+  if (process.env.ALLOW_FORCE_PUSH === "1") return destinations.some(isProtectedBranch);
+  if (push.force) return !segmentAllowsTagForce(segment, push);
+  return push.everyBranch || destinations.some((d) => SHARED_BRANCH_RE.test(d));
+}
+
+/** The lease form for a working branch; the PR route when the denied push names a shared one. */
+function forcePushAllowedHint(command: string, opts?: ShellGuardOptions): string {
+  const shared = shellSegments(command).some((segment) => {
+    if (!segmentForcesPush(segment, opts?.currentBranch)) return false;
+    const push = parsePushHead(canonicalGitHead(segment));
+    if (!push) return false;
+    return pushDestinations(push, opts?.currentBranch).some((d) => SHARED_BRANCH_RE.test(d));
+  });
+  return shared
+    ? "commit on a working branch and open a PR into the shared branch; if its history must be rewritten, the operator runs the push"
+    : "on a working branch, `git push --force-with-lease --force-if-includes <remote> <branch>`, which stops when the remote has commits you have not seen; if the harness refuses that form too, the operator runs the push";
+}
+
+/** `gh pr merge --admin`: merges without the required checks or reviews. */
+function segmentMergesAsAdmin(segment: string): boolean {
+  if (segmentHasAllowMainPushEnv(segment)) return false;
+  const head = canonicalGitHead(segment);
+  if (parsePrMergeHead(head)?.forge !== "github") return false;
+  const args = headArguments(head.replace(PR_MERGE_HEAD_RE, ""));
+  return args.some(
+    (t, i) => /^--admin(?:=(?!false$).*)?$/.test(t) && !PR_MERGE_VALUE_FLAGS.has(args[i - 1] ?? ""),
+  );
 }
 
 /** Ordered deny rules: first match wins. Exported for vitest parity with hooks. */
@@ -746,6 +1033,8 @@ export const SHELL_DENY_RULES: Array<{
         if (segmentAllowsMainPush(segment)) return false;
         const head = canonicalGitHead(segment);
         if (!/^(?:[\w./-]+\/)?git\s+push\b/.test(head)) return false;
+        // `xargs` adds arguments the guard cannot see, so the destination is unknown.
+        if (/(?:^|\s)(?:[\w./-]+\/)?xargs\s/.test(segment)) return true;
         if (pushHeadHasProtectedDest(head)) {
           return true;
         }
@@ -759,6 +1048,22 @@ export const SHELL_DENY_RULES: Array<{
       "push a working branch (`git push -u origin <branch>`) and open a PR into staging (/git-staging); main moves only through /git-prod",
   },
   {
+    id: "git-push-force",
+    description:
+      "a forced push (--force, -f, +refspec, --mirror), or --force-with-lease to a shared branch, can erase commits on the remote",
+    test: (cmd, opts) =>
+      shellSegments(cmd).some((segment) => segmentForcesPush(segment, opts?.currentBranch)),
+    allowed: forcePushAllowedHint,
+  },
+  {
+    id: "git-push-no-verify",
+    description:
+      "git push --no-verify skips the pre-push checks, including the protection of published tags",
+    test: (cmd) => shellInvocationHeads(cmd).some((head) => parsePushHead(head)?.noVerify === true),
+    allowed: () =>
+      "push without the flag and fix what the hook reports; if the hook must be skipped, the operator runs the push",
+  },
+  {
     // Claude settings allow `gh pr merge` / `glab mr merge` so the /git-staging merge
     // skips the auto-mode classifier; this rule keeps that allowance to non-protected bases.
     // A forge API merge (`gh api … pulls/<n>/merge`, a GraphQL merge mutation) has no base
@@ -769,10 +1074,11 @@ export const SHELL_DENY_RULES: Array<{
     // are read by `canonicalGitHead` and go through the base check.
     id: "pr-merge-protected-base",
     description:
-      "merging a PR/MR into main/master/prod bypasses /git-prod; an unresolved base (gh/glab could not read the PR/MR: not logged in, wrong selector, or no such PR) is denied too, and so is any gh api / glab api merge call (REST merge endpoint or GraphQL merge mutation) and any gh pr merge / glab mr merge the guard cannot resolve to a literal target (one run by xargs, or a loop over `$n`: run a literal `gh pr merge <n>` at the head of its own segment; text that only mentions the command is denied too)",
+      "merging a PR/MR into main/master/prod bypasses /git-prod; an unresolved base (gh/glab could not read the PR/MR: not logged in, wrong selector, or no such PR) is denied too, and so is any gh api / glab api merge call (REST merge endpoint or GraphQL merge mutation), gh pr merge --admin whatever the base, and any gh pr merge / glab mr merge the guard cannot resolve to a literal target (one run by xargs, or a loop over `$n`: run a literal `gh pr merge <n>` at the head of its own segment; text that only mentions the command is denied too)",
     test: (cmd, opts) => {
       if (forgeApiMergeCall(cmd)) return true;
       if (unresolvedPrMergeCall(cmd)) return true;
+      if (shellSegments(cmd).some(segmentMergesAsAdmin)) return true;
       const bases = opts?.prMergeBases;
       if (!bases) return false;
       return shellSegments(cmd).some((segment) => {
@@ -811,6 +1117,9 @@ function prMergeAllowedHint(command: string, opts?: ShellGuardOptions): string {
   const staging = "merge only into staging (/git-staging); main moves through /git-prod";
   if (forgeApiMergeCall(command)) {
     return `a literal ${ghForm} or ${glabForm} at the head of its own segment; ${staging}`;
+  }
+  if (shellSegments(command).some(segmentMergesAsAdmin)) {
+    return `the same merge without \`--admin\`, once the required checks and reviews pass; ${staging}`;
   }
   const bases = opts?.prMergeBases ?? {};
   const unresolved = shellSegments(command).filter((segment) => {

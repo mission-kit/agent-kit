@@ -67,7 +67,7 @@ If there's no PM tool: skip. Plans + HANDOFF + Git are sufficient for the struct
 | **Manual** | `/continue-plan` | You drive: 1 phase ≈ 1 chat; Ask before the unit; suggests `/git-staging`; handoff if context full; new chat for the next phase |
 | **Continuous** | `/run-plan` | It drives: runs the plan to the end; picks the strategy itself (orchestrated workers when Task exists, in-session loop otherwise, `agent-kit run-plan` / `scripts/plan-loop.sh` for headless); plan status each tick; automatic `/git-staging` if diff exists; **never** `/git-prod` |
 | **Hotfix** | `/hotfix` | Narrow urgent change: confirm → mini plan (≤4 to-dos / ≤2 phases) → activate → same `/run-plan` tick contract continuously; **never** `/git-prod`; refuse while `/run-plan-all` queue is `running` |
-| **Multi-plan queue** | `/run-plan-all` | PO synthesis → confirm queue → **pure orchestrator: dispatch one Task subagent per plan** (each runs the `/run-plan` tick contract), record the returned summary; one release per completed plan when Ship auth is `per-plan-release` (`Run plans only` does not promote); a red public sync stops the queue; context pause preserves queue for resume |
+| **Multi-plan queue** | `/run-plan-all` | PO synthesis → confirm queue → **pure orchestrator: dispatch one Task subagent per to-do** (each runs one tick of the `/run-plan` contract and exits; one plan at a time), check the plan file, record the returned summary; one release per completed plan when Ship auth is `per-plan-release` (`Run plans only` does not promote); a red public sync stops the queue; context pause preserves queue for resume |
 
 `/run-plan-loop` and `/run-plan-orchestrated` are deprecated aliases of `/run-plan` (forced strategy).
 
@@ -87,7 +87,7 @@ Each `todos` item in frontmatter can include **budget** fields (besides `id`, `c
 |-------|------|-----------|
 | `read_scope` | list of globs/paths | Worker reading scope; outside this, only HANDOFF + plan + strictly necessary |
 | `worker_contract` | string | Return format (prefer: `summary + tests + staging-ready (lint)`; see `/run-plan`). **Findings contracts** (see below) also authorize plan-file writes by the worker |
-| `max_ticks` | integer ≥ 1 | Ticks in this to-do before forced HANDOFF + new conversation |
+| `max_ticks` | integer ≥ 1 | Ticks in this to-do before forced HANDOFF + new conversation. In `/run-plan-all`: workers this to-do may use before the `novel-failure` Ask (default 2) |
 | `worker_type` | string | Preferred Task `subagent_type` for the orchestrated strategy (e.g. `docs-repo`, `cleancode-refactor`). Omit = orchestrator picks from the routing table in `/run-plan` |
 | `inline_first` | boolean | Opt-in signal for orchestrated `/run-plan` in-session implement. **Not force-inline.** When `true` **and** every lightweight check passes (docs-only `read_scope`, allowed `worker_type`, no findings contract), implement in-session instead of Task. If any check fails, the flag is **ignored** and the tick is Task. See `/run-plan` and authoring rules below |
 | `force_task` | boolean | When `true`, always dispatch Task even if the to-do would qualify for inline-first |

@@ -157,6 +157,7 @@ describe("agent-kit sessions", () => {
         "handoff",
         "lease",
         "notes",
+        "owners",
         "root",
         "rows",
         "transcripts",
@@ -167,8 +168,10 @@ describe("agent-kit sessions", () => {
     expect(parsed.version).toBe(1);
     expect(parsed.lease).toEqual({ kind: "free" });
     expect(Array.isArray(parsed.rows)).toBe(true);
+    expect(parsed.owners).toMatchObject({ status: "disabled", reason: "planOwner not configured" });
     const text = await runCommand({ live: true, cwd: workspace });
     expect(text).toContain(`Live agents in ${workspace}`);
     expect(text).toContain("Queue lease: free.");
+    expect(text).toContain("owners: disabled (planOwner not configured)");
   });
 });

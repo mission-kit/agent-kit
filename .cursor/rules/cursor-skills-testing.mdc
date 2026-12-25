@@ -1,16 +1,30 @@
 ---
-description: Kit guidance for tests (unit, integration, E2E): deterministic, named by behavior, mocks only at boundaries.
+description: Kit guidance for tests. E2E on the real product that leaves an artifact by default; isolated tests come before the code and only for named failure classes.
 globs: "**/*.test.*,**/*.spec.*,**/tests/**/*,**/__tests__/**/*,**/e2e/**/*,**/cypress/**/*"
 alwaysApply: false
 ---
 
-# Tests (unit, integration, E2E)
+# Tests (E2E first, isolated by exception)
 
-- **Shape:** many fast unit tests, fewer integration tests, a handful of E2E tests for the critical journeys.
+## What to test, and when
+
+- **Default: E2E on the real product.** Drive what ships: the built binary in a temporary repository, real HTTP against a started server, a real browser for a UI. An imported function is not the product.
+- **End in an artifact** a reviewer can diff or replay: golden output, trace, run transcript, screenshots. Record the command that produces it. A green exit code alone is not an artifact.
+- **No unit tests after the code.** A test written to cover finished code repeats the implementation and passes by construction.
+- **Isolated tests only where E2E cannot reach the failure:** security and tenant boundaries, money math, concurrency (leases, claims, idempotency), parsers of messy real-world input, incident regressions. List the failures, write the test, watch it fail, then write the code.
+- **A bug fix starts with a test that fails first,** E2E when E2E can reach the bug.
+- **Existing tests stay.** This governs new tests; it does not ask for a rewrite.
+- **Unclear how to verify a change? Ask** before shipping it. A check counts only when it ran for this change and its output exists; a reviewer reruns it or reads the artifact.
+
+## How to write them
+
 - **One reason to fail.** Name a test by the behavior (`does X when Y`) and keep it arrange, act, assert.
-- **Deterministic.** Control the clock, randomness and network. Fix a flaky test or quarantine it with an issue; never retry it into green.
+- **Deterministic.** Control the clock, randomness and external services. Fix a flaky test or quarantine it with an issue; never retry it into green.
 - **Mock at the boundary** (network, time, filesystem) and prefer fakes. Never mock the unit under test.
 - **Fixtures stay small and local.** No mutable state shared between tests.
-- **A bug fix starts with a regression test** that fails first.
-- **Coverage is a signal, not a target.** Check that the branches you changed are exercised.
 - **E2E:** select by role or test id, isolate the data, run it in the staging pipeline.
+- **Coverage is a signal, not a target.** Check that the branches you changed are exercised.
+
+## Gates
+
+- **Never loosen a gate to turn it green.** Raising a threshold, widening an allowlist or silencing a whole rule needs the user's answer, recorded in the PR. A scoped ignore (one line, one file, one rule) carries its reason inline.

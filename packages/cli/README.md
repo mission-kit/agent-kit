@@ -76,6 +76,7 @@ On an interactive TTY, long-running commands (`init`, `install`, `doctor`, `upda
 | `agent-kit setup-global` | Self-heal a root-owned npm global prefix (relocate to `~/.npm-global`, fix `PATH`, reinstall) |
 | `agent-kit update` | Re-apply L0/packs/skills from the registry |
 | `agent-kit installs` | List the kit installs recorded on this machine (`scan [--root <dir>]...` to find them, `prune` to drop gone ones) |
+| `agent-kit usage` | Token counts, peak context and list-price equivalent of this folder's Claude Code sessions and workers, and per plan and to-do for recorded workers (`--since`, `--until`, `--json`); read from local transcripts, nothing leaves the machine |
 | `agent-kit dashboard` | Start Mission Control for this workspace (browser panel) |
 | `agent-kit mission-control` | ASCII Mission Control TUI (`--once` for one frame) |
 | `agent-kit add <id>` | Install a skill or a domain pack |

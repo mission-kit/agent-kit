@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   canonicalGitHead,
   evaluateShellCommand,
@@ -156,7 +156,6 @@ describe("evaluateShellCommand", () => {
   it("does not over-block staging or mainline-like branches after quote/backslash strip", () => {
     const allowForms = [
       "'staging'",
-      '"+staging"',
       "'mainline'",
       '"feature/main-fix"',
       '"refs/heads/staging"',
@@ -167,6 +166,8 @@ describe("evaluateShellCommand", () => {
     for (const dest of allowForms) {
       expect(evaluateShellCommand(`git push origin ${dest}`).permission).toBe("allow");
     }
+    // Allowed until ADR 2026-12-24_shell-guard-forced-push: `+` forces the push.
+    expect(evaluateShellCommand('git push origin "+staging"').rule).toBe("git-push-force");
   });
 
   it("denies bare push / force HEAD when current branch is protected", () => {
@@ -174,6 +175,21 @@ describe("evaluateShellCommand", () => {
     expect(
       evaluateShellCommand("git push --force origin HEAD", { currentBranch: "main" }).rule,
     ).toBe("git-push-main");
+  });
+
+  it.each([
+    "git push origin 2>&1",
+    "git push origin 2>&1 | tail -3",
+    "git push origin > out.txt",
+    "git push origin >/dev/null",
+    "git push -q origin",
+    "git push -qu origin",
+    "git push -o ci.skip origin",
+  ])("denies a push without a branch when a redirection or a short flag follows: %s", (cmd) => {
+    expect(evaluateShellCommand(cmd, { currentBranch: "main" }).rule).toBe("git-push-main");
+    expect(evaluateShellCommand(cmd, { currentBranch: "feat/x" }).permission).toBe("allow");
+    const named = cmd.replace("origin", "origin feat/x");
+    expect(evaluateShellCommand(named, { currentBranch: "main" }).permission).toBe("allow");
   });
 
   it("allows bare push when current branch is staging", () => {
@@ -546,6 +562,8 @@ describe("evaluateShellCommand", () => {
       "git-clean-fd",
       "public-repo-direct-write",
       "git-push-main",
+      "git-push-force",
+      "git-push-no-verify",
       "pr-merge-protected-base",
     ]);
     for (const rule of SHELL_DENY_RULES) {
@@ -556,11 +574,12 @@ describe("evaluateShellCommand", () => {
 });
 
 describe("SHELL_DENY_RULES scope (git-workflow + two named forge exceptions, deliberately)", () => {
-  it("is exactly the seven rules (five git-scoped + public-repo-write + PR merge base)", () => {
+  it("is exactly the nine rules (seven git-scoped + public-repo-write + PR merge base)", () => {
     // ADR 2026-07-29_cli-invariants-thin-hook-adapters, amended 2026-09-11 for
     // agent-signature-leak-guard phase2 (`gh pr create|merge` against the public
     // repo) and 2026-10-19 (`gh pr merge` / `glab mr merge` into a protected or
     // unresolved base): each widening beyond git-only is a deliberate, named exception.
+    // The two push rules of ADR 2026-12-24_shell-guard-forced-push stay git-scoped.
     expect(SHELL_DENY_RULES.map((r) => r.id)).toEqual([
       "git-checkout-path",
       "git-restore",
@@ -568,6 +587,8 @@ describe("SHELL_DENY_RULES scope (git-workflow + two named forge exceptions, del
       "git-clean-fd",
       "public-repo-direct-write",
       "git-push-main",
+      "git-push-force",
+      "git-push-no-verify",
       "pr-merge-protected-base",
     ]);
   });
@@ -579,6 +600,297 @@ describe("SHELL_DENY_RULES scope (git-workflow + two named forge exceptions, del
     for (const cmd of ["rm -rf /", "rm -rf ~", "chmod -R 777 /", "dd if=/dev/zero of=/dev/sda"]) {
       expect(evaluateShellCommand(cmd).permission).toBe("allow");
     }
+  });
+});
+
+describe("git-push-force and git-push-no-verify (ADR 2026-12-24_shell-guard-forced-push)", () => {
+  const clearSwitches = () => {
+    for (const name of ["ALLOW_FORCE_PUSH", "ALLOW_MAIN_PUSH", "ALLOW_TAG_FORCE"]) {
+      delete process.env[name];
+    }
+  };
+  beforeEach(clearSwitches);
+  afterEach(clearSwitches);
+
+  const onBranch = (cmd: string, currentBranch = "feat/x") =>
+    evaluateShellCommand(cmd, { currentBranch });
+
+  it("denies a forced push on a working branch, in every spelling", () => {
+    for (const cmd of [
+      "git push --force",
+      "git push --force origin feat/x",
+      "git push origin feat/x --force",
+      "git push -f",
+      "git push -f origin feat/x",
+      "git push -uf origin feat/x",
+      "git push -fu origin feat/x",
+      "git push -o ci.skip -f origin feat/x",
+      "git push -fo ci.skip origin feat/x",
+      'git push -o "a note" --force origin feat/x',
+      "git push origin +feat/x",
+      "git push origin +HEAD:feat/x",
+      "git push origin '+refs/heads/*:refs/heads/*'",
+      "git push --mirror",
+      "git push --mirr backup",
+      'git push "--force" origin feat/x',
+      "git push '-f' origin feat/x",
+      'git push --for"ce" origin feat/x',
+      "git push origin feat/x --force 2>&1 | tail -3",
+      "GIT_TRACE=1 git push --force origin feat/x",
+      "env FOO=1 git push --force origin feat/x",
+      "git add -A && git commit -m x && git push --force origin feat/x",
+      "git fetch; git push -f",
+      "git status\ngit push --force origin feat/x",
+      "git push origin feat/x \\\n  --force",
+      "git -C ../other push --force origin feat/x",
+      "cd ../other && git push -f origin feat/x",
+      "sudo git push --force origin feat/x",
+      "bash -c 'git push --force origin feat/x'",
+      'bash -c "git push origin feat/x --force" "arg0"',
+      "if true; then git push --force; fi",
+    ]) {
+      expect(onBranch(cmd).rule, cmd).toBe("git-push-force");
+    }
+  });
+
+  it("does not read the value of a flag, or another option, as force", () => {
+    for (const cmd of [
+      "git push origin feat/x",
+      "git push -u origin feat/x",
+      "git push -o -f origin feat/x",
+      "git push -of origin feat/x",
+      'git push -o "notes on --force" origin feat/x',
+      'git push origin feat/x -o "no --force here"',
+      "git push --push-option --force origin feat/x",
+      "git push --follow-tags origin feat/x",
+      "git push --no-force origin feat/x",
+      "git push origin feat/force",
+      "git push origin feat/x 2>&1",
+      "git fetch --force origin",
+      "git stash push -m x",
+    ]) {
+      expect(onBranch(cmd).permission, cmd).toBe("allow");
+    }
+  });
+
+  it("allows a lease push on a working branch, with or without --force-if-includes", () => {
+    for (const cmd of [
+      "git push --force-with-lease",
+      "git push --force-with-lease origin",
+      "git push --force-with-lease origin HEAD",
+      "git push --force-with-lease origin feat/x",
+      "git push --force-with-lease --force-if-includes origin feat/x",
+      "git push --force-with-lease=feat/x:abc123 origin feat/x",
+      "git push --force-with-lease origin staging:feat/x",
+      "git push --force-with-lease origin staging-fix",
+      "git -C ../other push --force-with-lease origin feat/x",
+    ]) {
+      expect(onBranch(cmd).permission, cmd).toBe("allow");
+    }
+  });
+
+  it("denies a lease push to a shared branch, named or current", () => {
+    for (const branch of ["staging", "develop", "homologacao"]) {
+      for (const cmd of [
+        `git push --force-with-lease origin ${branch}`,
+        `git push --force-with-lease --force-if-includes origin HEAD:${branch}`,
+        `git push --force-with-lease origin feat/x:refs/heads/${branch}`,
+        `git push --force-with-lease -o "a b" origin '${branch}'`,
+        `git push --force-w origin feat/x ${branch}`,
+      ]) {
+        expect(onBranch(cmd).rule, cmd).toBe("git-push-force");
+      }
+      for (const cmd of [
+        "git push --force-with-lease",
+        "git push --force-with-lease origin",
+        "git push --force-with-lease origin HEAD",
+        "git push --force-with-lease origin @",
+        "git push --force-with-lease origin 2>&1",
+        "git push --force-with-lease origin > /tmp/push.log",
+      ]) {
+        expect(onBranch(cmd, branch).rule, `${cmd} on ${branch}`).toBe("git-push-force");
+      }
+    }
+    for (const branch of ["main", "master", "prod"]) {
+      const named = `git push --force-with-lease origin ${branch}`;
+      expect(onBranch(named).rule, named).toBe("git-push-main");
+      expect(onBranch("git push --force-with-lease", branch).rule, branch).toBe("git-push-main");
+    }
+  });
+
+  it("denies a lease push of every branch, which includes the shared ones", () => {
+    for (const cmd of [
+      "git push --force-with-lease --all origin",
+      "git push --force-with-lease --branches origin",
+      "git push --force-with-lease origin :",
+      "git push --force-with-lease origin 'refs/heads/*'",
+    ]) {
+      expect(onBranch(cmd).rule, cmd).toBe("git-push-force");
+    }
+  });
+
+  it("a lease next to a force flag does not lift the denial", () => {
+    for (const cmd of [
+      "git push --force-with-lease --force origin feat/x",
+      "git push -f --force-with-lease origin feat/x",
+      "git push --force-with-lease origin +feat/x",
+    ]) {
+      expect(onBranch(cmd).rule, cmd).toBe("git-push-force");
+    }
+  });
+
+  it("ALLOW_FORCE_PUSH counts from the environment only, and never for main/master/prod", () => {
+    for (const cmd of [
+      "ALLOW_FORCE_PUSH=1 git push --force origin feat/x",
+      "env ALLOW_FORCE_PUSH=1 git push --force origin feat/x",
+      "export ALLOW_FORCE_PUSH=1 && git push --force origin feat/x",
+    ]) {
+      expect(onBranch(cmd).rule, cmd).toBe("git-push-force");
+    }
+    process.env.ALLOW_FORCE_PUSH = "0";
+    expect(onBranch("git push --force origin feat/x").rule).toBe("git-push-force");
+
+    process.env.ALLOW_FORCE_PUSH = "1";
+    expect(onBranch("git push --force origin feat/x").permission).toBe("allow");
+    expect(onBranch("git push origin +feat/x").permission).toBe("allow");
+    expect(onBranch("git push --force-with-lease origin staging").permission).toBe("allow");
+    for (const branch of ["main", "master", "prod"]) {
+      expect(onBranch(`git push --force origin ${branch}`).rule).toBe("git-push-main");
+      expect(onBranch("git push --force", branch).rule).toBe("git-push-main");
+      // `git-push-main` does not read the current branch behind `-o x`: the switch must not
+      // lift the denial there either.
+      expect(onBranch("git push -f -o x origin", branch).permission).toBe("deny");
+    }
+    process.env.ALLOW_MAIN_PUSH = "1";
+    expect(onBranch("git push --force origin main").rule).toBe("git-push-main");
+    expect(onBranch("git push --no-verify origin feat/x").rule).toBe("git-push-no-verify");
+  });
+
+  it("keeps the documented v* tag push, and nothing wider", () => {
+    for (const cmd of [
+      "ALLOW_TAG_FORCE=1 git push --force origin v7.0.1",
+      "ALLOW_TAG_FORCE=1 git push --force origin refs/tags/v7.0.1",
+      "ALLOW_TAG_FORCE=1 git push origin +v7.0.1",
+    ]) {
+      expect(onBranch(cmd).permission, cmd).toBe("allow");
+      expect(onBranch(cmd, "main").permission, cmd).toBe("allow");
+    }
+    for (const cmd of [
+      "git push --force origin v7.0.1",
+      "ALLOW_TAG_FORCE=1 git push --force origin feat/x",
+      "ALLOW_TAG_FORCE=1 git push --force origin v7.0.1 feat/x",
+      "ALLOW_TAG_FORCE=1 git push --force --tags origin v7.0.1",
+      "ALLOW_TAG_FORCE=1 git push --force",
+      "ALLOW_TAG_FORCE=1 git push --mirror origin",
+      "ALLOW_TAG_FORCE=1 git push --force origin very-new",
+      "ALLOW_TAG_FORCE=1 true && git push --force origin v7.0.1",
+    ]) {
+      expect(onBranch(cmd).rule, cmd).toBe("git-push-force");
+    }
+  });
+
+  it("does not deny text that only quotes a forced push", () => {
+    for (const cmd of [
+      'git commit -m "docs: explain git push --force"',
+      "git commit -m 'never git push -f, use git push --force-with-lease'",
+      'echo "git push --force origin feat/x"',
+      "echo git push --no-verify",
+      "rg 'git push --force' docs",
+      'gh pr create --title "guard" --body "denies git push --force and git push --no-verify"',
+    ]) {
+      expect(onBranch(cmd).permission, cmd).toBe("allow");
+    }
+  });
+
+  it("known limit: quoted text with a separator right before the command reads as a command", () => {
+    // The segment split ignores quotes and heredocs (ADR 2026-12-24, point 8).
+    for (const cmd of [
+      'git commit -m "docs: rebase; git push --force"',
+      "cat > notes.md <<'EOF'\ngit push --force origin feat/x\nEOF",
+    ]) {
+      expect(onBranch(cmd).rule, cmd).toBe("git-push-force");
+    }
+  });
+
+  it("denies a push that skips the hooks, on every branch, and allows the commit form", () => {
+    for (const cmd of [
+      "git push --no-verify",
+      "git push --no-verify origin feat/x",
+      "git push origin feat/x --no-verif",
+      'git push "--no-verify" origin staging',
+      "git -C ../other push --no-verify origin feat/x",
+      "git commit -m x && git push --no-verify",
+      "git push --force-with-lease --no-verify origin feat/x",
+      "ALLOW_TAG_FORCE=1 git push --force --no-verify origin v7.0.1",
+    ]) {
+      expect(onBranch(cmd).rule, cmd).toBe("git-push-no-verify");
+    }
+    for (const cmd of [
+      "git commit --no-verify -m x",
+      "git commit -n -m x",
+      "git commit --no-verify -m x && git push origin feat/x",
+      "git push --no-verbose origin feat/x",
+    ]) {
+      expect(onBranch(cmd).permission, cmd).toBe("allow");
+    }
+  });
+
+  it("the denial names the lease form on a working branch and the PR route on a shared one", () => {
+    const working = onBranch("git push --force origin feat/x").agent_message ?? "";
+    expect(working).toContain(
+      "`git push --force-with-lease --force-if-includes <remote> <branch>`",
+    );
+    expect(working).toContain("if the harness refuses that form too, the operator runs the push");
+    const shared = onBranch("git push --force-with-lease origin staging").agent_message ?? "";
+    expect(shared).toContain("open a PR");
+    expect(shared).toContain("the operator");
+    for (const message of [working, shared]) {
+      expect(message).not.toContain("ALLOW_FORCE_PUSH");
+      expect(message).not.toMatch(/claude code|cursor|qwen/i);
+    }
+  });
+});
+
+describe("pr-merge-protected-base: admin merge", () => {
+  const pr = (rest: string) => `gh pr ${"merge"} ${rest}`;
+  const bases = { [prMergeKey({ forge: "github", selector: "12", repo: null })]: "staging" };
+
+  beforeEach(() => {
+    delete process.env.ALLOW_MAIN_PUSH;
+  });
+  afterEach(() => {
+    delete process.env.ALLOW_MAIN_PUSH;
+  });
+
+  it("denies --admin whatever the base, also when no base was resolved by the caller", () => {
+    for (const cmd of [
+      pr("12 --squash --admin"),
+      pr("--admin 12"),
+      pr('12 "--admin"'),
+      pr("12 --admin=true"),
+      `git fetch && ${pr("12 --admin")}`,
+      `bash -c '${pr("12 --admin")}'`,
+    ]) {
+      const r = evaluateShellCommand(cmd, { prMergeBases: bases });
+      expect(r.rule, cmd).toBe("pr-merge-protected-base");
+      expect(r.agent_message, cmd).toContain("without `--admin`");
+      expect(evaluateShellCommand(cmd).rule, cmd).toBe("pr-merge-protected-base");
+    }
+  });
+
+  it("keeps the ordinary merge into staging and a body that mentions the flag", () => {
+    for (const cmd of [pr("12 --squash"), pr('12 --squash --body "no --admin here"')]) {
+      expect(evaluateShellCommand(cmd, { prMergeBases: bases }).permission, cmd).toBe("allow");
+    }
+  });
+
+  it("ALLOW_MAIN_PUSH=1 is the escape, inline or in the environment", () => {
+    const cmd = pr("12 --squash --admin");
+    expect(
+      evaluateShellCommand(`ALLOW_MAIN_PUSH=1 ${cmd}`, { prMergeBases: bases }).permission,
+    ).toBe("allow");
+    process.env.ALLOW_MAIN_PUSH = "1";
+    expect(evaluateShellCommand(cmd, { prMergeBases: bases }).permission).toBe("allow");
   });
 });
 
@@ -871,6 +1183,16 @@ describe("guard narrowing and allowed-form hints (ADR amend 2026-11-26)", () => 
     },
     { rule: "git-push-main", cmd: "git push origin main", hint: "`git push -u origin <branch>`" },
     {
+      rule: "git-push-force",
+      cmd: "git push --force origin feat/x",
+      hint: "`git push --force-with-lease --force-if-includes <remote> <branch>`",
+    },
+    {
+      rule: "git-push-no-verify",
+      cmd: "git push --no-verify origin feat/x",
+      hint: "the operator runs the push",
+    },
+    {
       rule: "pr-merge-protected-base",
       cmd: merge("gh", "12 --squash"),
       opts: { prMergeBases: {} },
@@ -917,4 +1239,128 @@ describe("guard narrowing and allowed-form hints (ADR amend 2026-11-26)", () => 
     expect(r.agent_message).toContain("merge only into staging");
     expect(r.agent_message).not.toContain("-R owner/repo");
   });
+});
+
+describe("git behind another command", () => {
+  const rule = (cmd: string, currentBranch = "feat/x") =>
+    evaluateShellCommand(cmd, { currentBranch }).rule;
+  const PUSH = "git push origin main";
+
+  it.each([
+    `timeout 60 ${PUSH}`,
+    `timeout -k 5 60s ${PUSH}`,
+    `timeout --signal=KILL 60 ${PUSH}`,
+    `/usr/bin/timeout 60 ${PUSH}`,
+    `GIT_EDITOR=true timeout 60 ${PUSH}`,
+    `timeout 60 env FOO=1 ${PUSH}`,
+    `timeout 60 bash -c '${PUSH}'`,
+    `sudo timeout 60 git -C /x push origin main`,
+    `/usr/bin/env ${PUSH}`,
+    `env ${PUSH}`,
+    `nohup ${PUSH} &`,
+    `sh -c '${PUSH}'`,
+    `nice -n 10 ${PUSH}`,
+    `ionice -c3 ${PUSH}`,
+    `stdbuf -oL ${PUSH}`,
+    `setsid ${PUSH}`,
+    `eval "${PUSH}"`,
+    `eval ${PUSH}`,
+  ])("reads the push behind a wrapper: %s", (cmd) => {
+    expect(rule(cmd)).toBe("git-push-main");
+  });
+
+  it.each([
+    `x=$(${PUSH})`,
+    `x="$(${PUSH} 2>&1)"`,
+    `echo "$(${PUSH}) done"`,
+    `out=$(cd /x && ${PUSH})`,
+    `x=$(timeout 60 ${PUSH} 2>&1); echo $x`,
+    `x=$(echo $(${PUSH}))`,
+    `x=\`${PUSH}\``,
+    `diff <(${PUSH}) x`,
+    `sh -c 'x=$(${PUSH})'`,
+    `git commit -m "it's done: $(${PUSH})"`,
+    `cat <<EOF\n$(${PUSH})\nEOF`,
+    `cat <<'EOF' > a.md\ntext\nEOF\nx=$(${PUSH})`,
+    `bash <<'EOF'\nx=$(${PUSH})\nEOF`,
+  ])("reads the push inside a substitution: %s", (cmd) => {
+    expect(rule(cmd)).toBe("git-push-main");
+  });
+
+  it.each([
+    "echo main | xargs git push origin",
+    "git branch | xargs -n1 git push origin",
+    "xargs -I{} git push origin {} < f",
+    "xargs -I{} sh -c 'git push origin {}' < f",
+  ])("denies a push whose branches come from xargs: %s", (cmd) => {
+    expect(rule(cmd)).toBe("git-push-main");
+  });
+
+  it("covers the other rules too", () => {
+    expect(rule("timeout 60 git reset --hard")).toBe("git-reset-hard");
+    expect(rule("x=$(git reset --hard)")).toBe("git-reset-hard");
+    expect(rule("git diff --name-only | xargs git checkout --")).toBe("git-checkout-path");
+    expect(rule("git diff --name-only | xargs git restore")).toBe("git-restore");
+    expect(rule("timeout 60 git push --force origin feat/x")).toBe("git-push-force");
+    expect(rule("x=$(git push --no-verify origin feat/x)")).toBe("git-push-no-verify");
+  });
+
+  it.each(["$(git branch --show-current)", "`git rev-parse --abbrev-ref HEAD`"])(
+    "reads %s as the current branch of a push",
+    (name) => {
+      for (const cmd of [`git push origin ${name}`, `git push -u origin "${name}" 2>&1`]) {
+        expect(rule(cmd, "main")).toBe("git-push-main");
+        expect(rule(cmd, "feat/x")).toBeUndefined();
+      }
+    },
+  );
+
+  it("keeps the authorized main push to its documented form, without a wrapper", () => {
+    expect(rule("ALLOW_MAIN_PUSH=1 git push -u origin HEAD:main")).toBeUndefined();
+    expect(rule("ALLOW_MAIN_PUSH=1 timeout 60 git push -u origin HEAD:main")).toBe("git-push-main");
+  });
+
+  it("does not give a PR merge behind a wrapper the base check", () => {
+    const key = prMergeKey({ forge: "github", selector: "12", repo: null });
+    for (const cmd of ["timeout 60 gh pr merge 12", "x=$(gh pr merge 12)", "eval gh pr merge 12"]) {
+      expect(evaluateShellCommand(cmd, { prMergeBases: { [key]: "staging" } }).rule).toBe(
+        "pr-merge-protected-base",
+      );
+    }
+  });
+
+  it.each([
+    "timeout 60 git push origin feat/x",
+    "timeout 600 pnpm test",
+    "x=$(git push origin feat/x 2>&1)",
+    "SHA=$(git log -1 --format=%h main)",
+    "git log $(git merge-base main HEAD)..HEAD",
+    "git diff --name-only | xargs git restore --staged",
+    "git ls-files | xargs grep main",
+    'git commit -m "$(cat msg.txt)"',
+    `git commit -m "docs: timeout 60 ${PUSH}"`,
+    `git commit -m 'use \`${PUSH}\`'`,
+    `echo 'x=$(${PUSH})'`,
+    `echo "costs \\$(${PUSH})"`,
+    `cat > a.md <<'EOF'\nRun \`${PUSH}\` or $(${PUSH}); it's denied.\nEOF`,
+    `cat > a.md <<'EOF'\nbash -c x, \`${PUSH}\`\nEOF`,
+    'echo "$((1 + 2))" && git push origin feat/x',
+  ])("still allows: %s", (cmd) => {
+    expect(evaluateShellCommand(cmd, { currentBranch: "feat/x" }).permission).toBe("allow");
+  });
+});
+
+it("stays fast on very long commands: past the hook timeout the guard fails open", () => {
+  const long = [
+    `echo ${"a".repeat(200_000)}`,
+    `echo ${"<<".repeat(50_000)}`,
+    `echo ${"$(a ".repeat(5_000)}${")".repeat(5_000)}`,
+    `echo ${"`a ".repeat(20_000)}`,
+    `${"timeout 1 ".repeat(5_000)}git status`,
+  ];
+  const start = performance.now();
+  for (const cmd of long) {
+    expect(evaluateShellCommand(`${cmd}; git reset --hard`).rule).toBe("git-reset-hard");
+  }
+  expect(performance.now() - start).toBeLessThan(2_000);
 });

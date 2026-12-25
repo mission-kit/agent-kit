@@ -1657,6 +1657,56 @@ describe("local model unavailable mid-run (named stop, never another engine)", (
   });
 });
 
+describe("a tick that fails ends the run with exit 1", () => {
+  /** A real child process through the real backend, so a death is a real close event. */
+  const dying = (script: string): AgentBackend => ({
+    id: "claude",
+    resolve: async () => "claude",
+    run: (o) =>
+      claudeBackend.run({
+        ...o,
+        spawnFn: ((_cmd: string, _args: string[], opts: Parameters<SpawnFn>[2]) =>
+          spawn(process.execPath, ["-e", script], opts ?? {})) as unknown as SpawnFn,
+        versionFn: () => "2.1.278 (Claude Code)",
+      }),
+  });
+  const result = (fields: object) =>
+    `console.log(${JSON.stringify(JSON.stringify({ type: "result", ...fields }))})`;
+
+  it.each([
+    ["a non-zero exit", "process.exit(3)", "claude exited with code 3"],
+    ["a kill", 'process.kill(process.pid, "SIGKILL")', "claude exited with code 1"],
+    ["no result at exit 0", "process.exit(0)", "tick without sentinel and no progress"],
+    [
+      "an error result",
+      result({ subtype: "error_during_execution", is_error: true, errors: ["401 Unauthorized"] }),
+      "tick failed (error_during_execution)",
+    ],
+    ["too many MCP tools", "console.error('Too many MCP tools')", "too many MCP tools"],
+  ])("%s", async (_name, script, reason) => {
+    const { root, plan } = await fixtureWorkspace();
+    const client = scriptedClient(() => null);
+    const code = await runPlanLoop({
+      root,
+      maxTicks: 3,
+      sleepSeconds: 0,
+      dryRun: false,
+      noHitl: true,
+      backend: dying(script),
+      events: { input: client.input, write: client.write, writeErr: () => {} },
+    });
+    expect(code).toBe(1);
+    expect(client.events().at(-1)).toMatchObject({
+      type: "run_end",
+      exitCode: 1,
+      ticks: 1,
+      reason,
+      planExhausted: false,
+    });
+    expect(await readFile(plan, "utf8")).toBe(FIXTURE_PLAN);
+  });
+});
+
 describe("runner state root in driver mode", () => {
   let logSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {

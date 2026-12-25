@@ -652,6 +652,9 @@ export const CONFIG_ROLE_REVIEWER_SCOPES = Object.freeze(["off", "tick", "plan"]
 /** Role model id: aliases, full ids, OpenRouter vendor/model, Cursor [k=v] parameters. */
 export const ROLE_MODEL_ID = /^[A-Za-z0-9._:/+=,[\]-]{1,128}$/;
 
+/** roles.tiers names (mirror of TIER_NAMES in model-roles.ts; parity test). */
+export const CONFIG_ROLE_TIERS = Object.freeze(["light", "standard", "heavy"]);
+
 /** roles.subworker.byWorkerType keys (plan worker_type values). */
 const ROLE_WORKER_TYPE_KEY = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
@@ -666,7 +669,7 @@ export function validateRolesPatch(roles) {
     return { ok: false, error: "roles must be an object" };
   }
   for (const key of Object.keys(roles)) {
-    if (!["worker", "subworker", "reviewer"].includes(key)) {
+    if (!["worker", "subworker", "reviewer", "tiers"].includes(key)) {
       return { ok: false, error: `unknown roles key: ${key}` };
     }
   }
@@ -823,6 +826,54 @@ export function validateRolesPatch(roles) {
     }
     patch.reviewer = rp;
   }
+  if ("tiers" in roles) {
+    const t = roles.tiers;
+    if (t !== null && (typeof t !== "object" || Array.isArray(t))) {
+      return { ok: false, error: "roles.tiers must be an object" };
+    }
+    /** @type {Record<string, unknown>} */
+    const tiers = {};
+    for (const [name, value] of Object.entries(t ?? {})) {
+      if (!CONFIG_ROLE_TIERS.includes(name)) {
+        return { ok: false, error: `unknown roles.tiers key: ${name}` };
+      }
+      if (value === null) continue;
+      const list = Array.isArray(value) ? value : [value];
+      if (list.length === 0) {
+        return { ok: false, error: `roles.tiers.${name} must name at least one backend` };
+      }
+      const candidates = [];
+      for (const [i, entry] of list.entries()) {
+        const where = `roles.tiers.${name}[${i}]`;
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+          return { ok: false, error: `${where} must be an object` };
+        }
+        for (const key of Object.keys(entry)) {
+          if (!["backend", "model", "subworker"].includes(key)) {
+            return { ok: false, error: `unknown ${where} key: ${key}` };
+          }
+        }
+        const backend = typeof entry.backend === "string" ? entry.backend.trim().toLowerCase() : "";
+        if (!Object.hasOwn(ROLE_CAPABILITIES, backend)) {
+          return { ok: false, error: `${where}.backend must be a kit backend id, never auto` };
+        }
+        const m = model(entry.model ?? null, `${where}.model`);
+        if (!m.ok) return { ok: false, error: m.error };
+        const s = model(entry.subworker ?? null, `${where}.subworker`);
+        if (!s.ok) return { ok: false, error: s.error };
+        if (backend === "local" && !/^[a-z][a-z-]*:.+/.test(m.value ?? "")) {
+          return { ok: false, error: `${where}.model must be <source>:<id>` };
+        }
+        candidates.push({
+          backend,
+          ...(m.value ? { model: m.value } : {}),
+          ...(s.value ? { subworker: s.value } : {}),
+        });
+      }
+      tiers[name] = candidates;
+    }
+    patch.tiers = tiers;
+  }
   return { ok: true, patch };
 }
 
@@ -839,6 +890,12 @@ export function mergeRoles(existing, patch) {
       ? /** @type {any} */ ({ ...existing })
       : {};
   for (const [role, fields] of Object.entries(patch)) {
+    if (role === "tiers") {
+      // The map is replaced as a whole; an empty one removes the key.
+      if (Object.keys(fields).length > 0) base.tiers = fields;
+      else delete base.tiers;
+      continue;
+    }
     const prevRaw = base[role];
     /** @type {Record<string, unknown>} */
     const next =
@@ -913,6 +970,27 @@ export function allowlistRoles(raw) {
       if (v) r[key] = v;
     }
     out.reviewer = r;
+  }
+  if (src.tiers && typeof src.tiers === "object" && !Array.isArray(src.tiers)) {
+    /** @type {Record<string, unknown>} */
+    const tiers = {};
+    for (const name of CONFIG_ROLE_TIERS) {
+      const value = src.tiers[name];
+      if (!value || typeof value !== "object") continue;
+      tiers[name] = (Array.isArray(value) ? value : [value]).slice(0, 16).map((entry) => {
+        const c = {};
+        for (const [key, n] of [
+          ["backend", 32],
+          ["model", 128],
+          ["subworker", 128],
+        ]) {
+          const v = str(entry?.[key], n);
+          if (v) c[key] = v;
+        }
+        return c;
+      });
+    }
+    out.tiers = tiers;
   }
   return out;
 }

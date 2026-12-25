@@ -230,6 +230,8 @@ describe("renderGroupedRootHelp", () => {
       "launch",
       "queue",
       "claim",
+      "chat",
+      "owner",
       "worktree",
       "promote",
       "countdown",

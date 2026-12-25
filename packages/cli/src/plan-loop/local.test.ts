@@ -3,7 +3,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { localRunProblem } from "../commands/run-plan.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import { type BackendProgress, getBackend, type HitlRunOptions } from "./backends.js";
@@ -27,6 +27,14 @@ import { parseModelRoles, ROLE_CAPABILITIES } from "./model-roles.js";
 import { TICK_PROMPT } from "./run-loop.js";
 
 type SpawnFn = typeof spawn;
+
+// The local-run marker goes to a test folder, never to the host's own.
+beforeAll(async () => {
+  vi.stubEnv("XDG_RUNTIME_DIR", await makeTempDir("agent-kit-xdg-"));
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 const FAKE_PI = path.join(FIXTURES, "fake-pi.mjs");

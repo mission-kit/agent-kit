@@ -422,6 +422,32 @@ describe("run-plan-all driver mode (fake claude, scripted client, no TTY)", () =
     ).toBe(true);
   });
 
+  it("a queue session that is killed ends the run with a non-zero exit", async () => {
+    const client = scriptedClient(() => null);
+    const code = await runDispatchDriver({
+      root: await queueWorkspace(),
+      slash: "run-plan-all",
+      backend: "claude",
+      dryRun: false,
+      noHitl: false,
+      events: { input: client.input, write: client.write, writeErr: () => undefined },
+      whichFn: whichClaude,
+      spawnFn: ((_cmd: string, _args: string[], opts: Parameters<SpawnFn>[2]) =>
+        spawn(
+          process.execPath,
+          ["-e", 'process.kill(process.pid, "SIGKILL")'],
+          opts ?? {},
+        )) as unknown as SpawnFn,
+      versionFn: () => "2.1.278 (Claude Code)",
+    });
+    expect(code).toBe(1);
+    expect(client.events().at(-1)).toMatchObject({
+      type: "run_end",
+      exitCode: 1,
+      reason: "claude exited with code 1",
+    });
+  });
+
   it("--dry-run emits run_start, the prompt as log events and run_end, and starts nothing", async () => {
     const client = scriptedClient(() => null);
     const { code } = await runQueue("gate", client, { dryRun: true });

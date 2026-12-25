@@ -12,4 +12,4 @@ alwaysApply: false
 - **Performance:** virtualized lists, avoid needless rebuilds and re-renders, measure on a low-end device before optimizing.
 - **Secrets stay out of the bundle.** Tokens go in secure storage. Ask for a permission in context and work when it is denied.
 - **Release:** CI bumps version and build number; over-the-air updates only for JavaScript-level changes.
-- **Tests:** unit tests for logic, component or widget tests for screens, one E2E smoke test on the critical path.
+- **Tests:** E2E on the critical paths in a simulator, emulator or device, with screenshots or a recording as the artifact. An isolated logic, component or widget test comes before the code, and only for a failure E2E cannot reach (see `cursor-skills-testing`).

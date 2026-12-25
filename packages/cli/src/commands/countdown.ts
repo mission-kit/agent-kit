@@ -12,7 +12,11 @@ import {
   redactSecrets,
 } from "../plan-loop/backends.js";
 import type { WhichFn } from "../plan-loop/detect.js";
-import { detectAgentBackend, listDetectBackendIds } from "../plan-loop/detect.js";
+import {
+  type DetectResult,
+  detectAgentBackend,
+  listDetectBackendIds,
+} from "../plan-loop/detect.js";
 import {
   classifySlash,
   normalizeSlashName,
@@ -38,8 +42,13 @@ import {
 import { HITL_UNANSWERED_EXIT_CODE } from "../plan-loop/hitl-relay.js";
 import {
   loadRolesContext,
+  loadTierRoles,
+  parseTierRolesLine,
   resolveReviewJobRole,
   resolveWorkerRole,
+  type TierMap,
+  type TierRecord,
+  workerUsesTiers,
 } from "../plan-loop/model-roles.js";
 import { countPendingTodos, readPlan, resolveActivePlanPath } from "../plan-loop/plan-state.js";
 import { createNonceStripper, RESULT_NONCE_STDIN_ENV } from "../plan-loop/result-nonce.js";
@@ -52,6 +61,12 @@ import {
 } from "../plan-loop/review-job.js";
 import { isNoProgressLine, NO_PROGRESS_REASON, parseAgentStopLine } from "../plan-loop/sentinel.js";
 import { parseResultLine } from "../plan-loop/stream-render.js";
+import {
+  activePlanText,
+  LEAVE_LOCAL_ASK_ID,
+  type TierDeps,
+  TierRouter,
+} from "../plan-loop/tier-routing.js";
 import { ensurePathIgnored } from "../utils/git-local-exclude.js";
 import { readKitEnv, writeKitEnv } from "../utils/kit-env.js";
 import { ensureLoopLogsDir, KIT_PATHS, runnerStatePaths } from "../utils/kit-paths.js";
@@ -264,6 +279,34 @@ export function createNoProgressWatcher(): {
   };
 }
 
+/**
+ * The last tier-routed `roles:` line of the child, and the last fallback any
+ * of its ticks took. Only a line that carries this fire's nonce counts, as in
+ * {@link createCostWatcher}.
+ */
+export function createTierWatcher(nonce: string): {
+  push(text: string): void;
+  record(): TierRecord | null;
+} {
+  let last: TierRecord | null = null;
+  let fallbackFrom: string | undefined;
+  let partial = "";
+  return {
+    push(text) {
+      const lines = (partial + text).split("\n");
+      partial = lines.pop() ?? "";
+      for (const line of lines) {
+        const at = nonce ? line.indexOf(nonce) : -1;
+        const hit = at === -1 ? null : parseTierRolesLine(line.slice(at + nonce.length));
+        if (!hit) continue;
+        last = hit;
+        fallbackFrom = hit.fallbackFrom ?? fallbackFrom;
+      }
+    },
+    record: () => (last ? { ...last, ...(fallbackFrom ? { fallbackFrom } : {}) } : null),
+  };
+}
+
 /** Gitignored per-fire spend ledger (KIT_OWNED_IGNORE_PATTERNS), append-only NDJSON. */
 export const COST_LEDGER_RELPATH = KIT_PATHS.local.costLedger;
 
@@ -291,6 +334,10 @@ export interface CostLedgerEntry {
   cost_usd_reported: number | null;
   /** See {@link CountdownResultRecord.cost_basis}. */
   cost_basis: "unknown" | null;
+  /** Tier the last tick or session ran on (`roles.tiers`), or null without one. */
+  tier: string | null;
+  /** `<backend>/<model>: usage-limit|backend-unavailable` when a tier list moved on, else null. */
+  fallback_from: string | null;
 }
 
 export function formatCostLedgerLine(entry: CostLedgerEntry): string {
@@ -662,6 +709,8 @@ export interface ExecuteCountdownInput {
   exec?: ExecFn;
   spawnJob?: SpawnJob;
   whichFn?: WhichFn;
+  /** Test seam: availability probes of the tier resolver. */
+  tierDeps?: TierDeps;
   land?: (opts: LandGateExitOptions) => Promise<LandGateExitResult>;
   killGraceMs?: number;
   /** Terminal sink (default: process.stdout). */
@@ -690,6 +739,8 @@ interface CountdownEnd {
   job?: string;
   backend?: string | null;
   model?: string | null;
+  tier?: string | null;
+  fallbackFrom?: string | null;
   cost?: WatchedCost;
 }
 
@@ -748,6 +799,8 @@ export async function executeCountdown(
         outcome: result.outcome,
         cost_usd_reported: result.cost_usd_reported,
         cost_basis: result.cost_basis,
+        tier: end.tier ?? null,
+        fallback_from: end.fallbackFrom ?? null,
       },
     });
     if (failed !== null) {
@@ -823,6 +876,7 @@ async function runCountdown(
   let backendRequest = input.backend.trim() || "auto";
   let model = input.model?.trim() || undefined;
   const rolesNotes: string[] = [];
+  let tiers: TierMap | undefined;
   if (job === "tick") {
     const ctx = await loadRolesContext(root, true);
     if (!ctx.ok) return usage(ctx.error);
@@ -835,6 +889,7 @@ async function runCountdown(
     });
     backendRequest = worker.backend;
     model = worker.model;
+    if (workerUsesTiers(worker, ctx.roles)) tiers = ctx.roles.tiers;
     rolesNotes.push(...worker.warnings.map((w) => `roles: ${w}`));
     rolesNotes.push(
       `roles: worker ${worker.backend} (${worker.backendSource}), model ${
@@ -860,10 +915,46 @@ async function runCountdown(
         }`,
       );
     }
+  } else if (backendRequest.toLowerCase() === "auto" && !model) {
+    // A dispatch fire reads no role but the map (no to-do: the standard tier),
+    // except `--slash run-plan`, whose child reads the plan as the tick job does.
+    if (classifySlash(slash) === "run-plan") {
+      const ctx = await loadRolesContext(root, true);
+      if (!ctx.ok) return usage(ctx.error);
+      const worker = resolveWorkerRole({
+        flagBackend: input.backend,
+        plan: ctx.plan,
+        roles: ctx.roles,
+        defaultBackend: "auto",
+      });
+      if (workerUsesTiers(worker, ctx.roles)) tiers = ctx.roles.tiers;
+    } else {
+      const ctx = await loadTierRoles(root);
+      if (!ctx.ok) return usage(ctx.error);
+      tiers = ctx.roles.tiers;
+    }
   }
 
-  const detected = await detectAgentBackend(backendRequest, input.whichFn);
+  // With a tier map the child resolves `auto` itself, per tick, so it can move
+  // along the tier's list; this pick names the fire and refuses it early.
+  const tierPlan = job === "tick" || classifySlash(slash) === "run-plan";
+  const tierPick = tiers
+    ? await new TierRouter(root, tiers, {
+        ...(input.whichFn ? { whichFn: input.whichFn } : {}),
+        ...input.tierDeps,
+      }).pick(tierPlan ? await activePlanText(root).catch(() => null) : null)
+    : null;
+  if (tierPick?.kind === "stop") return usage(tierPick.message);
+  const detected: DetectResult = tierPick
+    ? { ok: true, id: tierPick.backend, bin: tierPick.bin }
+    : await detectAgentBackend(backendRequest, input.whichFn);
   if (!detected.ok) return usage(detected.message);
+  if (tierPick) {
+    model = tierPick.model;
+    rolesNotes.push(
+      `roles: tier ${tierPick.tier} (${tierPick.signal}) resolves to ${tierPick.backend}${tierPick.model ? `/${tierPick.model}` : ""}; the job resolves it again per tick`,
+    );
+  }
   let maxPackBytes: number | undefined;
   if (job === "review") {
     if (!(REVIEW_BACKENDS as readonly string[]).includes(detected.id)) {
@@ -916,7 +1007,29 @@ async function runCountdown(
   const runsTick = job === "tick" || (job === "dispatch" && classifySlash(slash) === "run-plan");
   const planPath = runsTick ? await resolveActivePlanPath(root).catch(() => null) : null;
   const plan = planPath ? path.basename(planPath) : null;
-  const ledger = { job, backend: detected.id, model: model ?? null };
+  const ledger = {
+    job,
+    backend: detected.id as string,
+    model: model ?? null,
+    tier: tierPick?.tier ?? null,
+    fallbackFrom: tierPick?.fallbackFrom ?? null,
+  };
+  if (tierPick?.kind === "ask") {
+    // A timer has no reply channel, so the switch is never made here.
+    const refusal = `local model unavailable (${tierPick.reason}); pending question ${LEAVE_LOCAL_ASK_ID}: switching to ${tierPick.backend}${tierPick.model ? `/${tierPick.model}` : ""} spends the ${tierPick.backend} account and needs an operator yes`;
+    say(`refused: ${refusal} (exit ${COUNTDOWN_EXIT.pending})`);
+    await openLog().catch(() => undefined);
+    return {
+      exitCode: COUNTDOWN_EXIT.pending,
+      reason: refusal,
+      plan,
+      ...ledger,
+      backend: "local",
+      model: tierPick.local.model ?? null,
+      fallbackFrom: null,
+      ...(logPath ? { logPath } : {}),
+    };
+  }
   // The budget is checked before the fetch: a refused fire touches nothing.
   if (budget !== null) {
     const refusal = budgetRefusal({
@@ -967,9 +1080,9 @@ async function runCountdown(
   const args = countdownChildArgs({
     job: job as CountdownJob,
     slash,
-    backend: detected.id,
+    backend: tierPick ? "auto" : detected.id,
     maxTicks: maxTicks as number,
-    ...(model ? { model } : {}),
+    ...(model && !tierPick ? { model } : {}),
     ...(maxPackBytes !== undefined ? { maxPackBytes } : {}),
     ...(job === "review" && input.includeReviewed ? { includeReviewed: true } : {}),
   });
@@ -1002,12 +1115,14 @@ async function runCountdown(
   const stopWatch = runsTick ? createAgentStopWatcher() : null;
   const noProgressWatch = runsTick ? createNoProgressWatcher() : null;
   const costWatch = createCostWatcher(nonce);
+  const tierWatch = tierPick ? createTierWatcher(nonce) : null;
   const hideNonce = createNonceStripper(nonce);
   const emitJob = (out: string, last = false) => {
     if (out) {
       stopWatch?.push(out);
       noProgressWatch?.push(out);
       costWatch.push(out);
+      tierWatch?.push(out);
     }
     const shown = hideNonce.push(out) + (last ? hideNonce.flush() : "");
     if (!shown) return;
@@ -1034,6 +1149,14 @@ async function runCountdown(
       process.off("SIGTERM", onSigterm);
     }
     emitJob(jobOut.flush(), true);
+  }
+
+  const ran = tierWatch?.record() ?? null;
+  if (ran) {
+    ledger.backend = ran.backend;
+    ledger.model = ran.model ?? null;
+    ledger.tier = ran.tier;
+    ledger.fallbackFrom = ran.fallbackFrom ?? null;
   }
 
   const after = await readGateExitMarker(root);

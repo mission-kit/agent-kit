@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +25,7 @@ import {
   readDeferredGatesFromHandoff,
   serializeRunPlanAllQueueFields,
 } from "./run-plan-all-orchestrator.js";
+import { decidePromoteCheckMissing } from "./run-plan-all-ship-lane.js";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
@@ -46,6 +48,7 @@ describe("malformed Task summary does not advance cursor", () => {
     const decision = decideCursorAdvance({
       queue,
       cursor: 0,
+      planExhausted: true,
       summary: {
         outcome: "completed",
         lastTodoId: "validate",
@@ -71,7 +74,7 @@ describe("malformed Task summary does not advance cursor", () => {
   });
 
   it("rejects missing summary without inventing an outcome", () => {
-    const decision = decideCursorAdvance({ queue, cursor: 1, summary: null });
+    const decision = decideCursorAdvance({ queue, cursor: 1, planExhausted: true, summary: null });
     expect(decision.advance).toBe(false);
     expect(decision.reason).toBe("malformed_summary_requires_ask");
     expect(decision.outcome).toBeUndefined();
@@ -97,6 +100,7 @@ describe("malformed Task summary does not advance cursor", () => {
     const decision = decideCursorAdvance({
       queue,
       cursor: 0,
+      planExhausted: true,
       summary: { outcome: "completed", lastTodoId: "x" },
     });
     expect(decision.advance).toBe(false);
@@ -107,6 +111,7 @@ describe("malformed Task summary does not advance cursor", () => {
     const blocked = decideCursorAdvance({
       queue,
       cursor: 0,
+      planExhausted: false,
       summary: "not json",
     });
     expect(blocked.advance).toBe(false);
@@ -114,6 +119,7 @@ describe("malformed Task summary does not advance cursor", () => {
     const authorized = decideCursorAdvance({
       queue,
       cursor: 0,
+      planExhausted: false,
       summary: "not json",
       userAuthorizedAdvanceOnMalformed: true,
     });
@@ -121,6 +127,168 @@ describe("malformed Task summary does not advance cursor", () => {
     expect(authorized.nextCursor).toBe(1);
     expect(authorized.outcome).toBeUndefined();
     expect(authorized.reason).toBe("user_authorized_malformed");
+  });
+
+  it("keeps the cursor while the plan has open to-dos, whatever the worker claims", () => {
+    for (const outcome of ["partial", "completed"]) {
+      const decision = decideCursorAdvance({
+        queue,
+        cursor: 0,
+        planExhausted: false,
+        summary: { outcome, lastTodoId: "t1", filesTouched: [] },
+      });
+      expect(decision).toEqual({ advance: false, reason: "plan_not_completed", outcome });
+    }
+  });
+});
+
+/** Plan of to-dos t1..tn; `done` are completed, the rest pending. */
+function planTodos(count: number, done: string[], maxTicks?: number) {
+  return Array.from({ length: count }, (_, i) => `t${i + 1}`).map((id) => ({
+    id,
+    status: done.includes(id) ? "completed" : "pending",
+    ...(maxTicks ? { maxTicks } : {}),
+  }));
+}
+
+/** Worker for t1 returned with t1 still open. */
+const openReturn = {
+  todoId: "t1",
+  before: planTodos(3, []),
+  after: planTodos(3, []),
+  dispatch: 1,
+};
+/** Worker for the last to-do returned with it closed. */
+const lastClosed = {
+  todoId: "t2",
+  before: planTodos(2, ["t1"]),
+  after: planTodos(2, ["t1", "t2"]),
+  dispatch: 1,
+};
+
+describe("one worker per to-do (ADR 2026-07-26 Amend 2026-12-24)", () => {
+  const queue = ["a.plan.md", "b.plan.md"];
+  const returned = (
+    outcome: string,
+    todoReturn: Parameters<typeof decideBlockedPlanDisposition>[0]["todoReturn"],
+    extra: { failures?: string[]; blockerClass?: "none" | "operator_gate" | "other" } = {},
+  ) =>
+    decideBlockedPlanDisposition({
+      queue,
+      cursor: 0,
+      summary: {
+        outcome,
+        lastTodoId: "t1",
+        filesTouched: [],
+        ...(extra.failures ? { failures: extra.failures } : {}),
+      },
+      blockerClass: extra.blockerClass ?? "none",
+      ...(todoReturn ? { todoReturn } : {}),
+    });
+  const t1Closed = { ...openReturn, after: planTodos(3, ["t1"]) };
+
+  it("partial with to-dos left keeps the queue running on the same plan, next to-do", () => {
+    const d = returned("partial", t1Closed);
+    expect(d).toMatchObject({
+      action: "dispatch_todo",
+      reason: "todo_completed",
+      plan: "a.plan.md",
+      nextTodoId: "t2",
+      queueStatus: "running",
+    });
+    expect(d.nextCursor).toBeUndefined();
+  });
+
+  it("a completed claim with to-dos left does not advance or ship the plan", () => {
+    expect(returned("completed", t1Closed)).toMatchObject({
+      action: "dispatch_todo",
+      nextTodoId: "t2",
+    });
+  });
+
+  it("the last to-do closed advances the cursor", () => {
+    for (const outcome of ["completed", "partial"]) {
+      expect(returned(outcome, lastClosed)).toMatchObject({ action: "advance", nextCursor: 1 });
+    }
+  });
+
+  it("a to-do that stays open is retried, then stops for the Ask at the limit", () => {
+    expect(returned("partial", openReturn)).toMatchObject({
+      action: "dispatch_todo",
+      reason: "todo_still_open",
+      nextTodoId: "t1",
+    });
+    const d = returned("partial", { ...openReturn, dispatch: 2 });
+    expect(d).toMatchObject({ action: "stop", reason: "dispatch_limit_requires_ask" });
+    expect(d.nextTodoId).toBeUndefined();
+  });
+
+  it("rejects a return that closed more than one to-do, whatever the outcome or gate", () => {
+    const two = { ...openReturn, after: planTodos(3, ["t1", "t2"]) };
+    const all = { ...openReturn, after: planTodos(3, ["t1", "t2", "t3"]) };
+    for (const blockerClass of ["none", "operator_gate"] as const) {
+      for (const [outcome, todoReturn] of [
+        ["partial", two],
+        ["completed", all],
+        ["blocked", two],
+      ] as const) {
+        expect(returned(outcome, todoReturn, { blockerClass })).toMatchObject({
+          action: "stop",
+          reason: "todo_return_rejected",
+        });
+      }
+    }
+  });
+
+  it("another to-do cancelled or blocked by the worker is rejected, whatever the claim", () => {
+    for (const status of ["cancelled", "blocked"]) {
+      const after = planTodos(3, ["t1"]).map((t) => (t.id === "t2" ? { ...t, status } : t));
+      for (const outcome of ["partial", "completed", "blocked"]) {
+        expect(returned(outcome, { ...openReturn, after })).toMatchObject({
+          action: "stop",
+          reason: "todo_return_rejected",
+        });
+      }
+    }
+  });
+
+  it("the worker's own to-do cancelled or blocked never advances or ships the plan", () => {
+    const ended = (status: string) => ({
+      ...lastClosed,
+      after: planTodos(2, ["t1"]).map((t) => (t.id === "t2" ? { ...t, status } : t)),
+    });
+    for (const status of ["cancelled", "blocked"]) {
+      for (const outcome of ["partial", "completed"]) {
+        const d = returned(outcome, ended(status));
+        expect(d).toMatchObject({ action: "stop", reason: "todo_not_completed_requires_ask" });
+        expect(d.nextCursor).toBeUndefined();
+      }
+    }
+    const gate = { blockerClass: "operator_gate" as const, failures: ["host panel"] };
+    expect(returned("blocked", ended("blocked"), gate).action).toBe("defer_advance");
+    expect(returned("blocked", ended("cancelled"), gate).action).toBe("stop");
+  });
+
+  it("failures, blocked and a missing plan check still stop the queue", () => {
+    expect(returned("partial", t1Closed, { failures: ["ci red"] }).reason).toBe(
+      "non_operator_blocker",
+    );
+    expect(returned("blocked", openReturn).reason).toBe("non_operator_blocker");
+    expect(returned("partial", undefined).reason).toBe("plan_check_missing");
+    expect(returned("completed", undefined).reason).toBe("plan_check_missing");
+  });
+
+  it("a worker that never progresses ends: at most limit x to-dos dispatches", () => {
+    let dispatches = 0;
+    let dispatch = 0;
+    for (;;) {
+      dispatches += 1;
+      dispatch += 1;
+      const d = returned("partial", { ...openReturn, after: planTodos(3, [], 3), dispatch });
+      if (d.action !== "dispatch_todo") break;
+      expect(dispatches).toBeLessThan(10);
+    }
+    expect(dispatches).toBe(3);
   });
 });
 
@@ -138,6 +306,7 @@ describe("blocked plan disposition (operator gates defer)", () => {
       queue,
       cursor: 0,
       summary: blocked("phase3-sponsors"),
+      todoReturn: openReturn,
       blockerClass: "operator_gate",
       gate: "GitHub Sponsors checkout",
     });
@@ -155,6 +324,7 @@ describe("blocked plan disposition (operator gates defer)", () => {
       queue,
       cursor: 0,
       summary: { outcome: "partial", lastTodoId: "p2", filesTouched: [], failures: ["host panel"] },
+      todoReturn: openReturn,
       blockerClass: "operator_gate",
     });
     expect(d.action).toBe("defer_advance");
@@ -166,6 +336,7 @@ describe("blocked plan disposition (operator gates defer)", () => {
       queue,
       cursor: 1,
       summary: blocked("phase1"),
+      todoReturn: openReturn,
       blockerClass: "dependency",
     });
     expect(d.action).toBe("stop");
@@ -179,6 +350,7 @@ describe("blocked plan disposition (operator gates defer)", () => {
       queue,
       cursor: 1,
       summary: blocked("phase1", ["vitest red"]),
+      todoReturn: openReturn,
       blockerClass: "other",
       gate: "ignored",
     });
@@ -208,12 +380,41 @@ describe("blocked plan disposition (operator gates defer)", () => {
       queue,
       cursor: 1,
       summary: { outcome: "completed", lastTodoId: "close", filesTouched: [] },
+      todoReturn: lastClosed,
       blockerClass: "other",
       dependencyMap: { "a.plan.md": ["c.plan.md"] },
       deferred: { "a.plan.md": "GitHub Sponsors checkout" },
     });
     expect(d.action).toBe("advance");
     expect(d.outcome).toBe("completed");
+  });
+
+  it("one release per plan: plan 1 ends in exit 5 and plan 2 does not start, now or on resume", () => {
+    const held = decidePromoteCheckMissing({
+      auth: "per-plan-release",
+      plan: "a.plan.md",
+      pr: 7,
+      missing: ["scan"],
+    });
+    expect(held.action).toBe("stop");
+    expect(held.outcome).toBe("deferred-operator (gate: promote PR #7, no report from scan)");
+
+    // The stored status reads like any blocked queue, and the gate is an operator gate.
+    for (const cursor of [0, 1]) {
+      const d = decideBlockedPlanDisposition({
+        queue,
+        cursor,
+        blockerClass: "operator_gate",
+        gate: "promote PR #7",
+        deferred: { "a.plan.md": "promote PR #7" },
+        dependencyMap: { "a.plan.md": ["b.plan.md"] },
+        storedQueueStatus: held.queueStatus,
+      });
+      expect(d.action).toBe("stop");
+      expect(d.reason).toBe("previous_ship_not_done");
+      expect(d.nextCursor).toBeUndefined();
+      expect(d.queueStatus).toBe(held.queueStatus);
+    }
   });
 
   it("resume converts a stored operator-gate blocked status into deferred", () => {
@@ -252,6 +453,7 @@ describe("blocked plan disposition (operator gates defer)", () => {
       queue,
       cursor: 2,
       summary: blocked("phase2", ["billing"]),
+      todoReturn: openReturn,
       blockerClass: "operator_gate",
       deferred: { "a.plan.md": "GitHub Sponsors checkout" },
     });
@@ -269,6 +471,7 @@ describe("blocked plan disposition (operator gates defer)", () => {
       queue,
       cursor: 2,
       summary: { outcome: "completed", lastTodoId: "close", filesTouched: [] },
+      todoReturn: lastClosed,
       blockerClass: "other",
     });
     expect(d.queueStatus).toBe("exhausted");
@@ -569,24 +772,25 @@ describe("in-window implement guard (transcript 606a14a5)", () => {
 });
 
 describe("run-plan-all.md orchestrator prose contract", () => {
-  it("keeps confirm-before-execute, malformed Ask, pure orchestrator, and Task-per-plan invariants", async () => {
+  it("keeps confirm-before-execute, malformed Ask, pure orchestrator, and Task-per-to-do invariants", async () => {
     const command = await readFile(
       path.join(REPOSITORY_ROOT, ".cursor/commands/run-plan-all.md"),
       "utf8",
     );
 
     expect(command).toMatch(/pure orchestrator/i);
-    expect(command).toMatch(/dispatches one Task subagent per queued plan/i);
+    expect(command).toMatch(/dispatches one Task subagent per to-do/i);
     expect(command).toMatch(/must not.*implement to-dos/i);
     expect(command).toMatch(/Missing or malformed summary/i);
     expect(command).toMatch(/Ask the user.*before advancing the cursor/i);
     expect(command).toMatch(/Do not invent an outcome/i);
     expect(command).toMatch(/confirm Ask/i);
-    expect(command).toContain("Mandatory execution Task is **per queued plan** after confirmation");
+    expect(command).toContain("**One Task per to-do, sequential.**");
+    expect(command).toContain("agent-kit queue check-return");
     expect(command).toContain("Run plans only");
     expect(command).toContain("per-plan-release");
     expect(command).toContain("One release per completed plan");
-    expect(command).toMatch(/Plan Tasks never `\/git-prod`/);
+    expect(command).toMatch(/Workers never `\/git-prod`/);
     expect(command).toContain("Continue queue");
     expect(command).toContain("Stop and prepare handoff");
     expect(command).toContain("Change queue");
@@ -594,5 +798,83 @@ describe("run-plan-all.md orchestrator prose contract", () => {
     expect(command).toContain("Retry recovery once");
     expect(command).toContain("Hold and document");
     expect(command).toContain("Stop the queue");
+  });
+});
+
+/** Any wording that puts a whole plan in one worker (ADR 2026-07-26, Amend 2026-12-24). */
+const PER_PLAN_DISPATCH = [
+  /\b(?:Tasks?|subagents?|workers?)(?:\s+(?:Tasks?|subagents?|workers?))*\s+(?:is\s+)?\**per (?:queued |approved )?plan\b/i,
+  /\bper-plan\s+(?:`\/run-plan`\s+)?(?:Tasks?|subagents?|workers?)\b/i,
+  /\bplan Tasks?\b/i,
+  /\bone `?\/run-plan`? Task per\b(?! to-do)/i,
+  /\bworker running one queued plan\b/i,
+  /\bin-session loop for this plan\b/i,
+  /\beach plan runs in (?:a|its own) \**Task\b/i,
+];
+
+describe("dispatch unit is the to-do, in every surface that states it", () => {
+  const kit = [
+    ".cursor/commands/run-plan-all.md",
+    ".cursor/commands/run-plan.md",
+    ".cursor/skills/core/hitl-gates/SKILL.md",
+    ".cursor/skills/core/hitl-gates/pending-ticket.md",
+    ".cursor/skills/core/hitl-gates/procedures.md",
+    ".cursor/skills/core/hitl-gates/run-plan-all-no-task.md",
+    ".cursor/skills/core/hitl-gates/run-plan-all-queue.md",
+    ".cursor/skills/core/hitl-gates/run-plan-tick-contract.md",
+    "autogit/plan-routine.md",
+    "packages/cli/src/hooks/hard-rules.ts",
+  ];
+  // Some of these are not in the public mirror.
+  const docs = [
+    "docs/getting-started.md",
+    "docs/layers-spec.md",
+    "docs/capability-inventory.md",
+    "docs/evidence/five-layer-claim-matrix.md",
+    "docs/product-context/acp-client-architecture.md",
+  ].filter((file) => existsSync(path.join(REPOSITORY_ROOT, file)));
+
+  it("the patterns catch the wording used before the amend", () => {
+    for (const old of [
+      "dispatches one Task subagent per queued plan",
+      "**One Task per plan, sequential.**",
+      "Mandatory execution Task is **per queued plan**",
+      "Dispatch one `/run-plan` Task per queued plan",
+      "dispatched workers per plan",
+      "with one worker Task per plan",
+      "inside a `/run-plan-all` per-plan Task",
+      "per-plan `/run-plan` workers",
+      "before the next plan Task",
+      "You are an Agent Kit worker running one queued plan for /run-plan-all.",
+      "otherwise in-session loop for this plan only",
+      "each plan runs in a **Task** subagent",
+    ]) {
+      expect(
+        PER_PLAN_DISPATCH.some((re) => re.test(old)),
+        old,
+      ).toBe(true);
+    }
+  });
+
+  for (const file of [...kit, ...docs]) {
+    it(`${file} has no per-plan dispatch wording`, async () => {
+      const text = await readFile(path.join(REPOSITORY_ROOT, file), "utf8");
+      const hits = text
+        .split("\n")
+        .flatMap((line) => PER_PLAN_DISPATCH.map((re) => re.exec(line)?.[0]).filter(Boolean));
+      expect(hits).toEqual([]);
+    });
+  }
+
+  it("the worker template gives one to-do and forbids closing another", async () => {
+    const page = await readFile(
+      path.join(REPOSITORY_ROOT, ".cursor/skills/core/hitl-gates/run-plan-all-queue.md"),
+      "utf8",
+    );
+    const template = /### Subagent prompt template[\s\S]*?```text\n([\s\S]*?)\n```/.exec(page)?.[1];
+    expect(template).toContain("Execute ONLY the to-do below");
+    expect(template).toMatch(/^To-do: <id>/m);
+    expect(template).toContain("Never start, complete, cancel, block or reopen another one");
+    expect(page).toContain("Mandatory execution Task is **per to-do**");
   });
 });

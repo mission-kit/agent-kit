@@ -1,0 +1,73 @@
+name: Staging merge
+
+# Copy to .github/workflows/staging-merge.yml, with staging-merge.mjs in scripts/.
+# Setup, limits and how to turn it off: docs/server-side-staging-merge.md of Mission Kit.
+#
+# Merges pull requests labeled `staging-ready` into `staging` with a GitHub App token.
+# Does nothing until the repository variable STAGING_MERGE_APP_CLIENT_ID is set.
+#
+# Both events run this file from the default branch, never from the pull request, so a
+# pull request cannot edit the job that reads the App key. Do not add `pull_request`
+# here and do not check out a pull request ref.
+on:
+  pull_request_target:
+    types: [labeled]
+    branches: [staging]
+  workflow_run:
+    # EDIT: the names of the workflows that run your required checks.
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+  checks: read
+  pull-requests: read
+
+jobs:
+  staging-merge:
+    if: >-
+      vars.STAGING_MERGE_APP_CLIENT_ID != ''
+      && (github.event_name != 'pull_request_target'
+        || github.event.label.name == 'staging-ready')
+    concurrency:
+      group: staging-merge
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging-merge
+    steps:
+      - name: Require the App key
+        env:
+          APP_KEY_SET: ${{ secrets.STAGING_MERGE_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$APP_KEY_SET" != "true" ]; then
+            echo "::error::STAGING_MERGE_APP_PRIVATE_KEY is not set in the staging-merge Environment. Nothing was merged."
+            exit 1
+          fi
+
+      - name: Checkout the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Mint the App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.STAGING_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STAGING_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Merge or update one labeled pull request
+        env:
+          READ_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: node scripts/staging-merge.mjs --repo "$GITHUB_REPOSITORY"

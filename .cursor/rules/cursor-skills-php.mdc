@@ -11,4 +11,4 @@ alwaysApply: false
 - **Framework first.** Laravel and Symfony: container, validators or form requests, migrations. WordPress: hooks and filters, never edit core, nonces and capability checks on every action.
 - **Security:** prepared statements only (`$wpdb->prepare` in WordPress), escape on output (`esc_html` and friends), validate input, `password_hash` for passwords, no secrets in the repo.
 - **Errors:** exceptions, no `@` suppression, PSR-3 logging.
-- **Tests:** PHPUnit or Pest; one failing test before a bug fix.
+- **Tests:** PHPUnit or Pest. Default to E2E over real HTTP against the running app. An isolated test comes before the code; a bug fix starts with one failing test (see `cursor-skills-testing`).

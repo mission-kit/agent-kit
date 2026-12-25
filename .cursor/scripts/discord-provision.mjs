@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Converge the Mission Kit Discord server to docs/community/discord-server.md.
- * Factory-only, same family as comms-draft.mjs. Dry-run by default.
+ * Factory-only. Dry-run by default.
  *
  *   node .cursor/scripts/discord-provision.mjs                      # plan against an empty server, no network
  *   node .cursor/scripts/discord-provision.mjs --state snap.json    # plan against a saved snapshot, no network

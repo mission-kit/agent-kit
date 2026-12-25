@@ -38,7 +38,7 @@ Mission Control parses **machine fields** as `- **Field:**` bullets, never `##` 
 
 **Gaps:** short operator residuals, no monitor paths or `/git-prod` boilerplate; exact `none` when only audit/queue plumbing changed.
 
-**Growth contract:** <= 200 lines, no line over 2,000 chars; machine fields survive a prune. Over: `agent-kit handoff --prune [--keep N]`; `agent-kit validate handoff` warns. `.cursor/HANDOFF.md` may be gitignored.
+**Growth contract:** <= 200 lines, no line over 2,000 chars; state fields and open entries never move. Over: `agent-kit handoff --prune [--keep N]` archives closed ones. `.cursor/HANDOFF.md` may be gitignored.
 
 ## Context Memory System
 

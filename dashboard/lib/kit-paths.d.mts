@@ -44,6 +44,7 @@ export interface KitLocalPaths {
   readonly dogfood: string;
   readonly commsDrafts: string;
   readonly claims: string;
+  readonly chat: string;
   readonly worktrees: string;
   readonly auditWait: string;
   readonly current: string;
@@ -60,6 +61,8 @@ export interface KitLocalPaths {
   readonly testResults: string;
   readonly reviewLedger: string;
   readonly costLedger: string;
+  readonly workerTodos: string;
+  readonly sessionHours: string;
   readonly fieldReportCadence: string;
   readonly fieldReportDismissals: string;
   readonly fieldReportPlanVerdicts: string;

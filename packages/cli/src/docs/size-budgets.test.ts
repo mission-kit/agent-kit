@@ -10,7 +10,9 @@ const repoRoot = resolve(fileURLToPath(import.meta.url), "../../../../..");
  * Phase 2 size pins (`contract-read-budget-lazy-layers-2026-09-19` plan,
  * ADR `decisions/2026-09-20_contract-read-budget-and-laziness.md` + its
  * Phase 1 / Phase 2 amendments). Every budget below traces to that ADR;
- * read it before changing a number here.
+ * read it before changing a number here. Raising a number, or adding an
+ * override or an exempt file, needs an operator Ask recorded in the PR body
+ * (AGENTS.md); shorten the file instead. Lowering a number does not.
  *
  * Units are bytes, lines, and longest line only -- never tokens (ADR
  * `2026-08-14`). Two shapes of ceiling:
@@ -295,8 +297,12 @@ describe("size-budgets: agent catalog (session-starter Phase 2: 18,684 B before,
     .filter((f) => f.endsWith(".md"))
     .map((f) => `.cursor/agents/${f}`);
 
+  // scripts/public-sync.manifest keeps this agent out of the public mirror, where
+  // the same suite runs, so the count covers the agents both trees have.
+  const FACTORY_ONLY_AGENTS = [".cursor/agents/mission-kit-comms.md"];
+
   it("has the expected non-empty membership", () => {
-    expect(agentFiles.length).toBe(14);
+    expect(agentFiles.filter((f) => !FACTORY_ONLY_AGENTS.includes(f)).length).toBe(13);
   });
 
   it("keeps the aggregate agent catalog under the post-shrink ceiling", () => {

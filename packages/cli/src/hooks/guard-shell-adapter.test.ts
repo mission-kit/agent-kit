@@ -3,9 +3,18 @@ import { chmod, copyFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { makeTempDir } from "../test-support/temp-dir.js";
+import { makeTempDir, makeTempDirSync } from "../test-support/temp-dir.js";
+import { linkTools } from "../test-support/tool-bin.mjs";
 
 const repoRoot = path.resolve(fileURLToPath(import.meta.url), "../../../../..");
+// What the hook scripts and the fake CLIs call. No node and no agent-kit, on any machine.
+const TOOLS = linkTools(makeTempDirSync("agent-kit-guard-shell-tools-"), [
+  "sh",
+  "cat",
+  "dirname",
+  "grep",
+  "head",
+]);
 
 describe(".cursor/hooks/agent/guard-shell.sh", () => {
   it("fails open with an agent_message when the CLI cannot be resolved", async () => {
@@ -17,7 +26,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
       await copyFile(path.join(repoRoot, ".cursor/hooks/agent", name), path.join(hookDir, name));
     }
 
-    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: root };
+    const env: NodeJS.ProcessEnv = { PATH: TOOLS, HOME: root };
     const probe = spawnSync("sh", ["-c", "command -v agent-kit"], { env, encoding: "utf8" });
     expect(probe.status).not.toBe(0); // precondition: CLI not on the restricted PATH
 
@@ -52,7 +61,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
 
     const result = spawnSync("sh", [path.join(hookDir, "guard-shell.sh")], {
       cwd: root,
-      env: { PATH: "/usr/bin:/bin", HOME: root },
+      env: { PATH: TOOLS, HOME: root },
       input: '{"command":"ls"}',
       encoding: "utf8",
     });
@@ -81,7 +90,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
 
     const result = spawnSync("sh", [path.join(hookDir, "guard-shell.sh")], {
       cwd: root,
-      env: { PATH: "/usr/bin:/bin", HOME: root, AGENT_KIT_ROOT: other },
+      env: { PATH: TOOLS, HOME: root, AGENT_KIT_ROOT: other },
       input: '{"command":"ls"}',
       encoding: "utf8",
     });
@@ -109,7 +118,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
     );
 
     const env: NodeJS.ProcessEnv = {
-      PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`,
+      PATH: `${path.dirname(process.execPath)}:${TOOLS}`,
       HOME: root,
     };
     const probe = spawnSync("sh", ["-c", "command -v agent-kit"], { env, encoding: "utf8" });
@@ -148,7 +157,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
 
     const result = spawnSync("sh", [path.join(hookDir, "guard-shell.sh")], {
       cwd: root,
-      env: { PATH: `${globalBin}:/usr/bin:/bin`, HOME: root },
+      env: { PATH: `${globalBin}:${TOOLS}`, HOME: root },
       input: '{"command":"ls"}',
       encoding: "utf8",
     });
@@ -200,7 +209,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
 
     const result = spawnSync("sh", [path.join(hookDir, "guard-shell.sh")], {
       cwd: root,
-      env: { PATH: `${globalBin}:/usr/bin:/bin`, HOME: root },
+      env: { PATH: `${globalBin}:${TOOLS}`, HOME: root },
       input: '{"command":"ls"}',
       encoding: "utf8",
     });
@@ -221,7 +230,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
     }
     await mkdir(path.join(root, "packages", "cli", "dist"), { recursive: true });
     await writeFile(path.join(root, "packages", "cli", "dist", "index.js"), "process.exit(0);\n");
-    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: root };
+    const env: NodeJS.ProcessEnv = { PATH: TOOLS, HOME: root };
     const probe = spawnSync("sh", ["-c", "command -v node || command -v agent-kit"], { env });
     expect(probe.status).not.toBe(0); // precondition: neither node nor a global CLI on PATH
 
@@ -250,7 +259,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
     await mkdir(bin, { recursive: true });
     await writeFile(path.join(bin, "agent-kit"), "#!/usr/bin/env node\nprocess.exit(0);\n");
     await chmod(path.join(bin, "agent-kit"), 0o755);
-    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: root };
+    const env: NodeJS.ProcessEnv = { PATH: TOOLS, HOME: root };
     expect(spawnSync("sh", ["-c", "command -v node"], { env }).status).not.toBe(0);
 
     const result = spawnSync("sh", [path.join(hookDir, "guard-shell.sh")], {
@@ -281,7 +290,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
       `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ permission: "deny", via: "abs" }));\n`,
     );
     await chmod(path.join(bin, "agent-kit"), 0o755);
-    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: root };
+    const env: NodeJS.ProcessEnv = { PATH: TOOLS, HOME: root };
     expect(spawnSync("sh", ["-c", "command -v node"], { env }).status).not.toBe(0);
 
     const result = spawnSync("sh", [path.join(hookDir, "guard-shell.sh")], {
@@ -309,7 +318,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
       '#!/bin/sh\nbasedir=$(dirname "$0")\nexec node  "$basedir/../cli/index.js" "$@"\n',
     );
     await chmod(path.join(bin, "agent-kit"), 0o755);
-    const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: root };
+    const env: NodeJS.ProcessEnv = { PATH: TOOLS, HOME: root };
 
     const result = spawnSync("sh", [path.join(hookDir, "guard-shell.sh")], {
       cwd: root,
@@ -356,7 +365,7 @@ describe(".cursor/hooks/agent/guard-shell.sh", () => {
 
     const result = spawnSync("sh", [path.join(hookDir, "guard-shell.sh")], {
       cwd: root,
-      env: { PATH: "/usr/bin:/bin", HOME: root },
+      env: { PATH: TOOLS, HOME: root },
       input: '{"command":"ls"}',
       encoding: "utf8",
     });

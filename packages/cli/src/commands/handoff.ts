@@ -1,8 +1,7 @@
 import { spawn } from "node:child_process";
-import { appendFile, readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defineCommand } from "citty";
-import { pruneHandoffText } from "../invariants/handoff-prune.js";
 import {
   extractFieldBlock,
   extractHandoffNamedPlans,
@@ -10,6 +9,11 @@ import {
   namedPlanCandidatePaths,
   parsePlanFrontmatter,
 } from "../plan-index/plan-index.js";
+import {
+  describeOverLongLines,
+  HANDOFF_PRUNE_DEFAULT_KEEP,
+  pruneHandoffFile,
+} from "../plan-loop/handoff-growth.js";
 import { HandoffLockHeldError, withHandoffWriteLock } from "../plan-loop/handoff-lock.js";
 import type { ProjectProfile } from "../types.js";
 import { PM_TOOL_LABELS } from "../types.js";
@@ -17,59 +21,42 @@ import { ensureDir, fileExists, readJson } from "../utils/fs.js";
 import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
-/** Default number of recent narrative chunks `--prune` keeps in place. */
-export const HANDOFF_PRUNE_DEFAULT_KEEP = 5;
-
-function pruneArchiveTimestamp(now = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-}
-
 /**
- * Prune `.cursor/HANDOFF.md` in place: keep the `keep` most recent narrative
- * chunks, archive the rest to `.cursor/context/archive/handoff-<stamp>.md`.
- * Never auto-triggered by a plain `agent-kit handoff` run -- explicit flag
- * only, so an operator's narrative is never silently mutated.
+ * `agent-kit handoff --prune`: move the closed entries older than the `keep`
+ * newest to an archive. A plain `agent-kit handoff` never prunes.
  */
 export async function runPrune(cwd: string, keep: number): Promise<void> {
-  const handoffPath = path.join(cwd, KIT_PATHS.contract.handoff);
-  if (!(await fileExists(handoffPath))) {
-    logger.warn(`No ${KIT_PATHS.contract.handoff} to prune.`);
-    return;
+  const outcome = await pruneHandoffFile(cwd, { keep });
+  switch (outcome.status) {
+    case "missing":
+      logger.warn(`No ${KIT_PATHS.contract.handoff} to prune.`);
+      return;
+    case "refused":
+      logger.warn(`Refusing to prune: ${outcome.reason}`);
+      process.exitCode = 1;
+      return;
+    case "failed":
+      logger.error(`Not pruned, nothing changed: ${outcome.reason}`);
+      process.exitCode = 1;
+      return;
+    case "nothing": {
+      const open = outcome.result.keptOpenCount ?? 0;
+      logger.info(
+        `HANDOFF.md: no closed entry to archive past the ${keep} most recent${open > 0 ? `; ${open} older ${open === 1 ? "entry stays because it" : "entries stay because they"} may still be open` : ""}.`,
+      );
+      break;
+    }
+    case "pruned": {
+      const { archived = [], keptCount = 0, keptOpenCount = 0 } = outcome.result;
+      logger.success(
+        `HANDOFF.md pruned: kept ${keptCount} narrative ${keptCount === 1 ? "entry" : "entries"}${keptOpenCount > 0 ? ` (${keptOpenCount} may still be open)` : ""}, archived ${archived.length} to ${outcome.archiveRel}.`,
+      );
+    }
   }
-  const original = await readFile(handoffPath, "utf8");
-  const result = pruneHandoffText(original, keep);
-  if (!result.ok) {
-    logger.warn(`Refusing to prune: ${result.reason}`);
-    process.exitCode = 1;
-    return;
-  }
-  if (!result.archived || result.archived.length === 0) {
-    logger.info(
-      `HANDOFF.md already at or under ${keep} narrative ${keep === 1 ? "entry" : "entries"}; nothing to prune.`,
-    );
-    return;
-  }
-
-  const archiveDir = path.join(cwd, KIT_PATHS.local.archive);
-  await ensureDir(archiveDir);
-  const archivePath = path.join(archiveDir, `handoff-${pruneArchiveTimestamp()}.md`);
-  const header = [
-    `<!-- Pruned from ${KIT_PATHS.contract.handoff} at ${new Date().toISOString()} -->`,
-    `<!-- ${result.archived.length} narrative ${result.archived.length === 1 ? "entry" : "entries"} archived, keep=${keep} -->`,
-    "",
-  ].join("\n");
-  const body = `${result.archived.join("\n\n")}\n`;
-  if (await fileExists(archivePath)) {
-    await appendFile(archivePath, `\n${header}${body}`, "utf8");
-  } else {
-    await writeFile(archivePath, `${header}${body}`, "utf8");
-  }
-
-  await writeFile(handoffPath, result.text ?? original, "utf8");
-  logger.success(
-    `HANDOFF.md pruned: kept ${result.keptCount} narrative ${result.keptCount === 1 ? "entry" : "entries"}, archived ${result.archived.length} to ${path.relative(cwd, archivePath)}.`,
+  const long = describeOverLongLines(
+    await readFile(path.join(cwd, KIT_PATHS.contract.handoff), "utf8"),
   );
+  if (long) logger.info(long);
 }
 
 type PlanFrontmatter = ReturnType<typeof parsePlanFrontmatter>;
@@ -269,7 +256,7 @@ export const handoffCommand = defineCommand({
     },
     prune: {
       type: "boolean",
-      description: `Prune ${KIT_PATHS.contract.handoff} in place instead of regenerating it: keep the most recent narrative entries, archive the rest to ${KIT_PATHS.local.archive}/. Never auto-triggered.`,
+      description: `Prune ${KIT_PATHS.contract.handoff} in place instead of regenerating it: move closed entries older than the most recent ones to ${KIT_PATHS.local.archive}/. Entries that may still be open stay.`,
       default: false,
     },
     keep: {

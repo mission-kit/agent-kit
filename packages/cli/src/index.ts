@@ -6,7 +6,7 @@ import { captureInvokedAs, invokedBinName } from "./lifecycle/npx-run.js";
 import { KIT_VERSION } from "./lifecycle/version.js";
 import { rewriteRootArgvToRun } from "./plan-loop/dispatch.js";
 import { takeResultNonce } from "./plan-loop/result-nonce.js";
-import { renderGroupedRootHelp } from "./welcome/help-groups.js";
+import { OWNER_COMMAND, renderGroupedRootHelp } from "./welcome/help-groups.js";
 import { hasCliSubcommand, printWelcomeScreen } from "./welcome/screen.js";
 
 // Mission Kit rename r2 (decision 2): `agent-kit` stays as a bin alias of the
@@ -63,6 +63,8 @@ const main = defineCommand({
     statusline: () => import("./commands/statusline.js").then((m) => m.statuslineCommand),
     queue: () => import("./commands/queue.js").then((m) => m.queueCommand),
     claim: () => import("./commands/claim.js").then((m) => m.claimCommand),
+    chat: () => import("./commands/chat.js").then((m) => m.chatCommand),
+    [OWNER_COMMAND]: () => import("./commands/owner.js").then((m) => m.ownerCommand),
     worktree: () => import("./commands/worktree.js").then((m) => m.worktreeCommand),
     promote: () => import("./commands/promote.js").then((m) => m.promoteCommand),
     countdown: () => import("./commands/countdown.js").then((m) => m.countdownCommand),
@@ -78,6 +80,7 @@ const main = defineCommand({
     guard: () => import("./commands/guard.js").then((m) => m.guardCommand),
     monitors: () => import("./commands/monitors.js").then((m) => m.monitorsCommand),
     sessions: () => import("./commands/sessions.js").then((m) => m.sessionsCommand),
+    usage: () => import("./commands/usage.js").then((m) => m.usageCommand),
     "outcome-ledger": () =>
       import("./commands/outcome-ledger.js").then((m) => m.outcomeLedgerCommand),
     validate: () => import("./commands/validate.js").then((m) => m.validateCommand),

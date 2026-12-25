@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { defineCommand } from "citty";
 import { CLAUDE_MD_REL, migrateClaudeMdCommitSection } from "../generator/claude-kit-load.js";
-import type { MergeAllowGate } from "../generator/claude-session-start-hook.js";
 import {
   describeKitStatusLineResult,
   planKitStatusLineDrift,
@@ -12,7 +11,7 @@ import { logHarnessNotices, selectHarnesses } from "../harness/selection.js";
 import { feedInstallsRegistry } from "../installs/index.js";
 import { type ApplyStats, buildManifest, saveManifest } from "../lifecycle/apply.js";
 import { checkForUpdates } from "../lifecycle/check-updates.js";
-import { buildMergeAllowGate } from "../lifecycle/hook-cli.js";
+import { buildHookCliCheck } from "../lifecycle/hook-cli.js";
 import { NEXT_LAYOUT_MESSAGE, refuseNextLayout, usesNextLayout } from "../lifecycle/next-layout.js";
 import { seedManagedHashLedger } from "../lifecycle/overlay.js";
 import { syncPathCliToRuntime } from "../lifecycle/path-cli.js";
@@ -222,7 +221,6 @@ export const updateCommand = defineCommand({
       removeClaudeCommitSection: args["remove-claude-commit-section"],
       rerun: formatRerunFlags(args, UPDATE_RERUN_FLAGS),
       syncPathCli: true,
-      mergeAllowGate: buildMergeAllowGate(projectRoot, { nonInteractive }),
     });
     if (result.status === "refused" || result.status === "failed") process.exitCode = 1;
   },
@@ -253,11 +251,6 @@ export interface ApplyUpdateOptions extends HarnessFlags {
   skipFieldOnlyManifest?: boolean;
   /** Sync the PATH CLI to this runtime after the apply (single-repo update only). */
   syncPathCli?: boolean;
-  /**
-   * Asks before the merge allow rows land while no CLI resolves for the guard hook.
-   * Default: the non-interactive gate (never writes them in that state).
-   */
-  mergeAllowGate?: MergeAllowGate;
 }
 
 export type ApplyUpdateResult =
@@ -397,8 +390,7 @@ export async function applyUpdateAtRoot(
       const refreshed = await harness.refresh({
         rootDir: projectRoot,
         protectedGlobs,
-        mergeAllowGate:
-          options.mergeAllowGate ?? buildMergeAllowGate(projectRoot, { nonInteractive: true }),
+        hookCliCheck: buildHookCliCheck(projectRoot),
         selected,
       });
       if (refreshed.failure) {

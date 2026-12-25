@@ -121,7 +121,7 @@ The minimum structural set every install ships with:
 | `cancel-plan.md` | Cancel the active plan: open to-dos cancelled, HANDOFF active fields cleared, file kept |
 | `continue-plan.md` | Resume from HANDOFF (manual mode: one phase per chat) |
 | `run-plan.md` | Continuous mode; auto strategy (orchestrated workers / in-session loop / headless); staging per tick |
-| `run-plan-all.md` | `/run-plan-all` multi-plan queue: pure orchestrator dispatches one Task per plan; one release per completed plan when Ship auth is `per-plan-release` |
+| `run-plan-all.md` | `/run-plan-all` multi-plan queue: pure orchestrator dispatches one Task per to-do; one release per completed plan when Ship auth is `per-plan-release` |
 | `run-plan-loop.md` / `run-plan-orchestrated.md` | Deprecated aliases of `run-plan.md` (forced strategy) |
 | `handoff.md` | Persist state |
 | `summary.md` / `context-status.md` | Orientation |
@@ -144,6 +144,7 @@ SoT for the apply set: `packages/cli/src/lifecycle/l0.ts`. Factory tree may hold
 | `.cursor/skills/core/hitl-gates/` | Ask labels, numbered-list fallback, tick/intake/queue procedures (`SKILL.md`, redirect stub, three contract pages) |
 | `.cursor/skills/core/qa/SKILL.md` | `/qa` playbook (claim matrix, journey, tests, hygiene). Invoke via `/qa`; not an L0 agent |
 | `.cursor/skills/core/dashboard-broadcast/SKILL.md` | `/dashboard-broadcast` port, log, and detach notes |
+| `.cursor/skills/core/forge-roadmap-sync/SKILL.md` | Plan and to-dos reconciled with a GitHub or GitLab milestone and its issues (one-hop from seven commands) |
 | `.cursor/skills/core/agent-kit-onboard/procedure.md` | Onboard check resolution (one-hop from `/agent-kit-onboard`) |
 | `.cursor/skills/core/backlog-add/procedure.md` | Broad Intake detail (one-hop from `/backlog-add`) |
 | `.cursor/skills/core/field-report-resolve/procedure.md` | Per-shape locate/check (one-hop from `/field-report-resolve`) |

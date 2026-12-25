@@ -14,8 +14,6 @@ Repeatable **draft then HITL approve then publish** loop for Mission Kit adoptio
 | Discord server spec | [community/discord-server.md](community/discord-server.md) |
 | Fediverse instance comparison and decisions | [community/fediverse-instance.md](community/fediverse-instance.md) |
 | Contributor funnel | [CONTRIBUTING.md](CONTRIBUTING.md), [contribute-upstream.md](contribute-upstream.md) |
-| Community skill | `registry/skills/community/mission-kit-comms/SKILL.md` (`agent-kit add mission-kit-comms`) |
-| Dedicated agent | `.cursor/agents/mission-kit-comms.md` (not an Agent Persona) |
 | Grok community manager bot | [grok-community-manager.md](grok-community-manager.md) + system prompt [comms-templates/grok-system-prompt.md](comms-templates/grok-system-prompt.md) |
 | One-shot launch paste | [public-launch-announcement.md](public-launch-announcement.md) |
 

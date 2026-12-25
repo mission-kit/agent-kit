@@ -4,7 +4,7 @@ Mission Kit capability catalog grouped by surface family. Lists every shipped ca
 
 **Status (2026-08-06):** Product manifests at `5.0.0`. Capability counts verified against the working tree on private `staging` @ `7fdb03c` (see Real counts). Catalog narrative remains indicative for non-count claims. Evidence lanes: `docs/evidence/artifact-ledger-summary.md`, `docs/evidence/delivery-reconciliation.json` (RC-003/RC-004). Five-layer README positioning claims: `docs/evidence/five-layer-claim-matrix.md` / `docs/five-layer-claim-matrix.md`.
 
-Real counts (verified against the working tree on 2026-10-09): **34** slash commands under `.cursor/commands/` (recounted 2026-10-31; **30** syncable/L0-oriented per counting policy below; `/public-issue-triage`, `/public-inbound-radar`, `/kit-staging`, `/kit-prod` are factory-only), 25 rules, 14 agents, **19** `SKILL.md` files under `.cursor/skills/` (plus L0 one-hop `procedure.md` pages), 5 Cursor hooks, 19 CLI commands (plus 5 subsystems), 7 packs, 3 personas, Mission Control dashboard, Git hooks, root scripts, and auxiliary tooling. Prior SHA snapshot `7fdb03c` was 13 agents / 9 skills before `mission-kit-comms`.
+Real counts (verified against the working tree on 2026-10-09): **34** slash commands under `.cursor/commands/` (recounted 2026-10-31; **30** syncable/L0-oriented per counting policy below; `/public-issue-triage`, `/public-inbound-radar`, `/kit-staging`, `/kit-prod` are factory-only), 25 rules, 13 agents, **18** `SKILL.md` files under `.cursor/skills/` (plus L0 one-hop `procedure.md` pages), 5 Cursor hooks, 19 CLI commands (plus 5 subsystems), 7 packs, 3 personas, Mission Control dashboard, Git hooks, root scripts, and auxiliary tooling. Agent and skill counts leave out one factory-only agent and one factory-only skill, which `scripts/public-sync.manifest` excludes.
 
 ---
 
@@ -23,7 +23,7 @@ Factory-only counting policy: inventories that describe the **consumer/L0** surf
 - `/run-plan` - Continuous execution mode with orchestrated or in-session loop strategies
 - `/run-plan-loop` - In-session continuous execution without Task dispatch
 - `/run-plan-orchestrated` - Task dispatch strategy for continuous execution
-- `/run-plan-all` - Multi-plan queue orchestration with dispatched workers per plan
+- `/run-plan-all` - Multi-plan queue orchestration with one dispatched worker per to-do
 - `/hotfix` - Narrow urgent mini-plan with immediate run-plan execution
 - `/handoff` - Manual context handoff with preference setting
 - `/summary` - Session summary with takeaways
@@ -85,7 +85,7 @@ Factory-only counting policy: inventories that describe the **consumer/L0** surf
 
 ---
 
-## Named subagents (.cursor/agents/ - 14)
+## Named subagents (.cursor/agents/ - 13)
 
 - `cleancode-refactor` - Architecture and readability refactoring
 - `clickup-tasks` - ClickUp task creation and management via MCP
@@ -100,22 +100,23 @@ Factory-only counting policy: inventories that describe the **consumer/L0** surf
 - `sql-schema` - SQL schema creation and modification (demoted to skill-first)
 - `tech-lead` - Technology decisions, ADRs, architecture tradeoffs
 - `test-suites` - Test suite maintenance and E2E testing
-- `mission-kit-comms` - Adoption/comms drafts with HITL-before-post (not an Agent Persona)
 
 ---
 
-## Skills (.cursor/skills/ - 19 SKILL.md)
+## Skills (.cursor/skills/ - 20 SKILL.md)
 
-Factory on-disk count is **19** `SKILL.md` files (10 core + 8 community + 1 domain). The plugin manifests point `skills` at `.cursor/skills/core`, so all 10 core skills are discoverable from a plugin install. L0 overlay ships a subset of those plus one-hop `procedure.md` pages (SoT: `packages/cli/src/lifecycle/l0.ts`).
+**20** `SKILL.md` files (12 core + 7 community + 1 domain), without the factory-only one. The plugin manifests point `skills` at `.cursor/skills/core`, so all 12 core skills are discoverable from a plugin install. L0 overlay ships a subset of those plus one-hop `procedure.md` pages (SoT: `packages/cli/src/lifecycle/l0.ts`).
 
-### Core skills with SKILL.md (10)
+### Core skills with SKILL.md (12)
 - `agent-kit-onboard` - Onboard check resolution and domain-skills scaffold (plugin `SKILL.md`; L0 overlay ships only `procedure.md`)
 - `backlog-add` - Broad Intake and post-write inbox Ask detail (plugin `SKILL.md`; L0 overlay ships only `procedure.md`)
 - `clean-code` - AI code slop removal and clean patterns (registry-installable; not L0 overlay)
 - `dashboard-broadcast` - `/dashboard-broadcast` port, log, and detach notes (L0)
 - `docs-repo` - Repository documentation with professional standard (registry-installable; not L0 overlay)
 - `field-report-resolve` - Per-shape locate/check eligibility (plugin `SKILL.md`; L0 overlay ships only `procedure.md`)
+- `forge-roadmap-sync` - Plans and to-dos reconciled with GitHub or GitLab milestones and issues, off until the repository owner turns it on (L0; opened from the commands; do not auto-load)
 - `hitl-gates` - Ask labels, numbered-list fallback, tick/intake/queue procedures (L0)
+- `interface-review` - Web interface review: signs of a generated look, missing states, focus, contrast, layout (registry-installable; not L0 overlay)
 - `plan-external-review` - Manual arm, chat-vs-CI, smoke notes (plugin `SKILL.md`; L0 overlay ships only `procedure.md`)
 - `plan-review-triage` - Steps 1-6 triage walk (plugin `SKILL.md`; L0 overlay ships only `procedure.md`)
 - `qa` - Playbook for `/qa`: claim matrix, install journey, tests, hygiene (L0; invoke via `/qa`; do not auto-load)
@@ -123,11 +124,10 @@ Factory on-disk count is **19** `SKILL.md` files (10 core + 8 community + 1 doma
 ### Domain skills (1)
 - `llm-security-ops` - OWASP LLM map, mitigation patterns, local lab ops (not L0 overlay)
 
-### Community skills (8)
+### Community skills (7)
 - `clickup` - ClickUp task management via MCP
 - `cursor-skills-node` - Node.js development standards
 - `json-data-config` - JSON validation, formatting, manipulation
-- `mission-kit-comms` - Mission Kit recap/release/contributor drafts; HITL-before-post
 - `n8n-workflows` - n8n workflow creation and editing
 - `prompts-markdown` - Agent prompt structure and versioning
 - `sql-postgres` - PostgreSQL schema and query patterns
@@ -323,7 +323,7 @@ Size-pinned contract files introduced in [Unreleased]. Numeric bytes/lines/longe
 | Slash commands | 25 | 31 | +`/dogfood`, later L0 slashes including `/qa` |
 | Rules | 25 | 25 | Matches estimate |
 | Named agents | 13 | 13 | Matches estimate |
-| Skills (`SKILL.md`) | 9 | 19 | +`hitl-gates`, `dashboard-broadcast`, `llm-security-ops`, `/qa`, `agent-kit-onboard`, `backlog-add`, `field-report-resolve`, `plan-external-review`, `plan-review-triage` |
+| Skills (`SKILL.md`) | 9 | 20 | +`hitl-gates`, `dashboard-broadcast`, `llm-security-ops`, `/qa`, `agent-kit-onboard`, `backlog-add`, `field-report-resolve`, `plan-external-review`, `plan-review-triage`, `forge-roadmap-sync` |
 | Cursor-native hooks | - | 5 | Not estimated |
 | Git hooks | - | 3 | Not estimated |
 | CLI commands | 13 | 18 | Higher than estimate |

@@ -1,7 +1,7 @@
 name: Staging merge
 
 # Merges PRs labeled `staging-ready` into staging with a GitHub App token
-# (ADR 2026-12-22_server-side-staging-merge, Proposed). Logic and conditions:
+# (ADR 2026-12-22_server-side-staging-merge). Logic and conditions:
 # scripts/staging-merge.mjs. Never acts on another base.
 #
 # Inert until the repo variable STAGING_MERGE_APP_CLIENT_ID is set: the job is

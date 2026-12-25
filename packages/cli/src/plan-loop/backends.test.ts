@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HEADLESS_DENY_RULES } from "../generator/claude-permissions.js";
+import { changedEnvKeys } from "../test-support/env-diff.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   CLAUDE_BG_WAIT_CEILING_ENV,
@@ -22,6 +23,7 @@ import {
   cursorAgentBackend,
   cursorAgentHeadlessArgs,
   getBackend,
+  headlessAgentEnv,
   listBackendIds,
   mergeChildEnv,
   missingClaudeAdapter,
@@ -267,6 +269,48 @@ describe("mergeChildEnv / claudeRedactions", () => {
     expect(
       claudeChildEnv({ [CLAUDE_BG_WAIT_CEILING_ENV]: "60000" })[CLAUDE_BG_WAIT_CEILING_ENV],
     ).toBe("60000");
+  });
+});
+
+describe("headlessAgentEnv", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const editors = (env?: NodeJS.ProcessEnv) => [env?.GIT_EDITOR, env?.GIT_SEQUENCE_EDITOR];
+
+  it("fills both git editors when the operator set neither", () => {
+    expect(editors(headlessAgentEnv({ EDITOR: "code --wait" }))).toEqual(["true", "true"]);
+    expect(editors(headlessAgentEnv({ GIT_EDITOR: "", GIT_SEQUENCE_EDITOR: "" }))).toEqual([
+      "true",
+      "true",
+    ]);
+  });
+
+  it("leaves both alone when GIT_EDITOR is set, and keeps a lone GIT_SEQUENCE_EDITOR", () => {
+    expect(editors(headlessAgentEnv({ GIT_EDITOR: "my-editor" }))).toEqual([
+      "my-editor",
+      undefined,
+    ]);
+    expect(editors(headlessAgentEnv({ GIT_SEQUENCE_EDITOR: "my-todo" }))).toEqual([
+      "true",
+      "my-todo",
+    ]);
+  });
+
+  it("reaches a child whose caller passes no env, and one whose caller does", async () => {
+    vi.stubEnv("GIT_EDITOR", undefined);
+    vi.stubEnv("GIT_SEQUENCE_EDITOR", undefined);
+    for (const env of [undefined, { EDITOR: "code --wait" }]) {
+      const spawnFn = mockSpawn({});
+      await spawnLogged("agent", [], await tmpLog(), {
+        spawnFn: spawnFn as unknown as SpawnFn,
+        ...(env ? { env } : {}),
+      });
+      expect(editors(spawnOptsOf(spawnFn).env)).toEqual(["true", "true"]);
+    }
+    // The plain merge, which the interactive `agent-kit launch` uses, does not set them.
+    expect(editors(mergeChildEnv())).toEqual([undefined, undefined]);
   });
 });
 
@@ -980,9 +1024,12 @@ describe("claudeBackend.run", () => {
 describe("spawnLogged compatibility", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
-  it("keeps the 3-arg form: no cwd/env keys, no redaction", async () => {
+  it("keeps the 3-arg form: no cwd, process.env plus the git editors, no redaction", async () => {
+    vi.stubEnv("GIT_EDITOR", undefined);
+    vi.stubEnv("GIT_SEQUENCE_EDITOR", undefined);
     const logPath = await tmpLog();
     const spawnFn = mockSpawn({ exitCode: 3, stdout: "plain\n" });
     const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -991,8 +1038,9 @@ describe("spawnLogged compatibility", () => {
     });
     write.mockRestore();
     expect(result).toEqual({ exitCode: 3 });
-    const opts = spawnFn.mock.calls[0]?.[2] as Record<string, unknown>;
-    expect(opts).toEqual({ stdio: ["ignore", "pipe", "pipe"] });
+    const { env: childEnv, ...spawnOpts } = spawnOptsOf(spawnFn);
+    expect(spawnOpts).toEqual({ stdio: ["ignore", "pipe", "pipe"] });
+    expect(changedEnvKeys(childEnv)).toEqual(["GIT_EDITOR", "GIT_SEQUENCE_EDITOR"]);
     expect(await readFile(logPath, "utf8")).toBe("plain\n");
   });
 
@@ -1018,13 +1066,18 @@ describe("spawnLogged compatibility", () => {
         "/repo",
         "tick",
       ],
-      { stdio: ["ignore", "pipe", "pipe"] },
+      expect.objectContaining({ stdio: ["ignore", "pipe", "pipe"] }),
     );
+    expect(spawnOptsOf(spawnFn).cwd).toBeUndefined();
   });
 });
 
 describe("cursorAgentBackend.run", () => {
-  beforeEach(() => vi.stubEnv("NO_COLOR", "1"));
+  beforeEach(() => {
+    vi.stubEnv("NO_COLOR", "1");
+    vi.stubEnv("GIT_EDITOR", undefined);
+    vi.stubEnv("GIT_SEQUENCE_EDITOR", undefined);
+  });
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -1054,8 +1107,10 @@ describe("cursorAgentBackend.run", () => {
     write.mockRestore();
 
     expect(result).toMatchObject({ exitCode: 0 });
-    // No env override: the child still inherits process.env untouched.
-    expect(spawnFn.mock.calls[0]?.[2]).toEqual({ stdio: ["ignore", "pipe", "pipe"] });
+    // No env override: the child inherits process.env plus the git editors only.
+    const { env: childEnv, ...spawnOpts } = spawnOptsOf(spawnFn);
+    expect(spawnOpts).toEqual({ stdio: ["ignore", "pipe", "pipe"] });
+    expect(changedEnvKeys(childEnv)).toEqual(["GIT_EDITOR", "GIT_SEQUENCE_EDITOR"]);
     const logText = await readFile(logPath, "utf8");
     expect(logText).not.toContain(TOKEN);
     expect(logText).toBe(

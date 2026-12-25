@@ -322,6 +322,33 @@ describe("doctor forge e-mail visibility", () => {
   });
 });
 
+describe("doctor branch protection", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("warns when GitHub reports an unprotected branch, and only then", async () => {
+    const root = await makeTempDir("agent-kit-doctor-protection-");
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    for (const [status, unprotected, warns] of [
+      ["unprotected", ["main"], true],
+      ["protected", [], false],
+      ["unknown", [], false],
+    ] as const) {
+      log.mockClear();
+      const result = await runDoctor(root, {
+        assessBranchProtection: async () => ({ status, unprotected: [...unprotected] }),
+      });
+      printDoctorSummary(result, root);
+      const text = log.mock.calls.flat().join("\n");
+      expect(text.includes("branch protection: WARN"), status).toBe(warns);
+    }
+  });
+
+  it("does not check unless the caller passes the lookup", async () => {
+    const root = await makeTempDir("agent-kit-doctor-protection-off-");
+    expect((await runDoctor(root, {})).branchProtection).toBeUndefined();
+  });
+});
+
 describe("runDoctor: recorded harnesses", () => {
   it("prints the list in one line, and nothing without a manifest", async () => {
     const root = await makeTempDir("ak-doctor-harnesses-");

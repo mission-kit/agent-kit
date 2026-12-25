@@ -1,6 +1,6 @@
 /**
- * Live agent roster for one workspace (ADR 2026-07-26_run-plan-all-queue-contract,
- * Amend 2026-11-16 agent check-in, point 5): who else is live before a session,
+ * Live agent roster for one workspace (ADR 2026-12-24_run-plan-all-contract,
+ * section 7, point 5): who else is live before a session,
  * an Ask or a plan-state write.
  *
  * Read-only and composed from existing sources only: the queue lease
@@ -34,6 +34,13 @@ export const LIVE_ROSTER_TRANSCRIPT_WINDOW_MS = 30 * 60_000;
 export const LIVE_ROSTER_TRANSCRIPT_CAP = 5;
 /** At most this many pids per worktree row. */
 export const LIVE_ROSTER_WORKTREE_PID_CAP = 10;
+
+/** Notes that say process rows may be missing: an absent session then proves nothing. */
+export const LIVE_ROSTER_PARTIAL_NOTES = {
+  ps: "ps unavailable: no process rows",
+  proc: "no /proc: working directories unknown, processes scoped by command line only",
+  worktrees: "git worktree list unavailable: worktree rows skipped",
+} as const;
 
 export type LiveAgentKind = "interactive" | "headless" | "driver" | "audit" | "worker";
 
@@ -307,10 +314,8 @@ export function composeLiveRoster(input: LiveRosterInput): LiveRoster {
   const root = path.resolve(input.root);
   const notes = [...(input.notes ?? [])];
   const ps = input.ps === null ? [] : parsePs(input.ps);
-  if (input.ps === null) notes.push("ps unavailable: no process rows");
-  if (input.allPids === null) {
-    notes.push("no /proc: working directories unknown, processes scoped by command line only");
-  }
+  if (input.ps === null) notes.push(LIVE_ROSTER_PARTIAL_NOTES.ps);
+  if (input.allPids === null) notes.push(LIVE_ROSTER_PARTIAL_NOTES.proc);
   const byPid = new Map(ps.map((r) => [r.pid, r]));
 
   // The caller's own chain, from the same snapshot.
@@ -324,7 +329,7 @@ export function composeLiveRoster(input: LiveRosterInput): LiveRoster {
 
   const worktrees =
     input.worktreePorcelain === null ? null : parseWorktreePorcelain(input.worktreePorcelain);
-  if (worktrees === null) notes.push("git worktree list unavailable: worktree rows skipped");
+  if (worktrees === null) notes.push(LIVE_ROSTER_PARTIAL_NOTES.worktrees);
   const linked = (worktrees ?? [])
     .map((w) => ({ ...w, path: path.resolve(w.path) }))
     .filter((w) => w.path !== root)
@@ -723,7 +728,8 @@ export function formatRosterLease(roster: LiveRoster): string {
   }
 }
 
-export function formatRosterRow(row: LiveRosterRow, root: string): string {
+/** `showNoPlan` prints `plan: null` for a row without a plan (`sessions --live`). */
+export function formatRosterRow(row: LiveRosterRow, root: string, showNoPlan = false): string {
   const bits = [row.kind.padEnd(11), row.pid === null ? "-".padEnd(8) : String(row.pid).padEnd(8)];
   bits.push(formatRosterAge(row.ageSeconds).padEnd(4), row.role);
   const extra: string[] = [];
@@ -731,6 +737,7 @@ export function formatRosterRow(row: LiveRosterRow, root: string): string {
   if (row.leaseHolder) extra.push("lease holder");
   if (row.sessionId) extra.push(`session ${row.sessionId}`);
   if (row.plan) extra.push(`plan ${row.plan}`);
+  else if (showNoPlan) extra.push("plan: null");
   if (row.todo) extra.push(`to-do ${row.todo}`);
   if (row.worktree) extra.push(`worktree ${row.worktree}`);
   else if (row.cwd && row.cwd !== root) extra.push(`cwd ${row.cwd}`);
@@ -820,7 +827,7 @@ export function renderLiveRoster(roster: LiveRoster): string {
     formatRosterLease(roster),
   ];
   if (roster.rows.length === 0) lines.push("  No live agent process in this workspace.");
-  for (const row of roster.rows) lines.push(formatRosterRow(row, roster.root));
+  for (const row of roster.rows) lines.push(formatRosterRow(row, roster.root, true));
   if (roster.worktrees.length > 0) {
     lines.push("", "Worktrees with a live process (do not reuse them):");
     for (const w of roster.worktrees) {

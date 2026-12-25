@@ -18,6 +18,7 @@ Test a **release**, **reproduce a bug**, or check that CHANGELOG feat/fix/chore 
 3. **Report, do not silent-fix.** Pass/fail with evidence. Residuals go through `/backlog-add`. Never invent Field Report cards for `/qa`.
 4. **Not** `/plan-external-review` or `/plan-review-triage` (plan audits) and **not** `/dogfood` (inbox).
 5. **Never `/git-prod`.** Never commit secrets. Landing stamp is factory-only (`HOSTINGER_API_TOKEN`).
+6. **Verdicts come from runner output read in this run.** Each claim is `proven`, `partly proven` or `not proven`. Zero tests executed, or all skipped, is `not proven`, even with exit code 0. Rules: [Verdict rules](../skills/core/qa/SKILL.md#verdict-rules).
 
 ## Ask labels
 
@@ -32,5 +33,5 @@ Numbered-list fallback is **path 1** when Ask questions is missing. Skipped or c
 
 1. Broad Intake (Plans = index + HANDOFF only). Ask for missing version, symptom, or checkout.
 2. Build the claim matrix from CHANGELOG (public feat/fix/chore; factory private Changed when this is the factory). Docs are indicative.
-3. Run the journey and tests the case needs. Hygiene-strip the report.
-4. Return pass/fail with evidence. Enqueue residuals via `/backlog-add`. Stop.
+3. Run the journey and tests the case needs. Read the output, then set one verdict per claim. Hygiene-strip the report.
+4. Return the verdicts with evidence. The overall result is pass only when every claim is `proven`. Enqueue residuals via `/backlog-add`. Stop.

@@ -41,7 +41,7 @@ describe("guard shell help text matches SHELL_DENY_RULES", () => {
   ]);
 
   it("ships only git-scoped rules plus the named exceptions", () => {
-    expect(SHELL_DENY_RULES).toHaveLength(7);
+    expect(SHELL_DENY_RULES).toHaveLength(9);
     for (const rule of SHELL_DENY_RULES) {
       expect(rule.id.startsWith("git-") || GIT_SCOPE_EXCEPTIONS.has(rule.id)).toBe(true);
     }
@@ -49,7 +49,8 @@ describe("guard shell help text matches SHELL_DENY_RULES", () => {
 
   it("names every rule family it actually enforces", () => {
     // Derived from the rule ids: git-checkout-path, git-restore, git-reset-hard,
-    // git-clean-fd, public-repo-direct-write, git-push-main. A new rule family
+    // git-clean-fd, public-repo-direct-write, git-push-main, git-push-force,
+    // git-push-no-verify. A new rule family
     // must reach the help sentence.
     const families = SHELL_DENY_RULES.map(
       (rule) => GIT_SCOPE_EXCEPTIONS.get(rule.id) ?? rule.id.split("-")[1],
@@ -311,6 +312,48 @@ describe("runGuardShellHook --format claude (PreToolUse)", () => {
       readStdin: claudeStdin("ALLOW_MAIN_PUSH=1 git push --force origin main"),
     });
     expect(JSON.parse(out).hookSpecificOutput.permissionDecision).toBe("deny");
+  });
+
+  it("answers a forced push the same way in the cursor, claude and qwen formats", async () => {
+    vi.stubEnv("ALLOW_FORCE_PUSH", "");
+    vi.stubEnv("ALLOW_TAG_FORCE", "");
+    const run = async (format: "cursor" | "claude" | "qwen", command: string) => {
+      const payload =
+        format === "cursor"
+          ? { hook_event_name: "beforeShellExecution", command, cwd: "/tmp/repo" }
+          : {
+              hook_event_name: "PreToolUse",
+              tool_name: format === "claude" ? "Bash" : "run_shell_command",
+              tool_input: { command },
+              cwd: "/tmp/repo",
+            };
+      const out = await runGuardShellHook(format, {
+        ...featureBranchDeps,
+        readStdin: async () => payload,
+      });
+      if (format === "cursor") {
+        const { permission, rule } = JSON.parse(out);
+        return permission === "deny" ? rule : permission;
+      }
+      if (!out) return "allow";
+      const { hookSpecificOutput } = JSON.parse(out);
+      expect(hookSpecificOutput.permissionDecision).toBe("deny");
+      return /rule `([\w-]+)`/.exec(hookSpecificOutput.permissionDecisionReason)?.[1];
+    };
+    for (const format of ["cursor", "claude", "qwen"] as const) {
+      const expected: Array<[string, string]> = [
+        ["git push --force origin feat/x", "git-push-force"],
+        ["git push --no-verify origin feat/x", "git-push-no-verify"],
+        ["git push --force-with-lease --force-if-includes origin feat/x", "allow"],
+        // Text that only quotes the command, and the documented tag push.
+        ['git commit -m "docs: explain git push --force"', "allow"],
+        ['echo "git push --force origin feat/x"', "allow"],
+        ["ALLOW_TAG_FORCE=1 git push --force origin v7.0.1", "allow"],
+      ];
+      for (const [command, answer] of expected) {
+        expect(await run(format, command), `${format}: ${command}`).toBe(answer);
+      }
+    }
   });
 
   it("answers Qwen Code the same way: a denied force push to main, silence for ls", async () => {

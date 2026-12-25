@@ -96,7 +96,7 @@ Agents ship product changes to the public mirror (`mission-kit/agent-kit`) only 
 
 ## Emergency override
 
-When really necessary (rare), skip all hooks once:
+When really necessary (rare), skip all hooks once. The push form is for your own terminal: the shell guard denies it in an agent session.
 
 ```sh
 git commit --no-verify

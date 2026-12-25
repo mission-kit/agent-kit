@@ -18,7 +18,8 @@ export type WhichFn = (bin: string) => Promise<string | null>;
  * engine when pi or the model is missing.
  * `grok` (Grok Build) is explicit-only in 6.x (operator, 2026-12-06; amend to
  * ADR 2026-12-05 grok-build-target point 3): `auto` keeps its fixed order
- * unchanged, and a criterion-based `auto` is a separate backlog plan.
+ * unchanged. A `roles.tiers` map is the one way `auto` reaches any of these
+ * (tier-routing.ts, ADR 2026-12-19_model-roles-auto-tier-routing.md).
  */
 export const DETECT_ORDER: readonly BackendId[] = ["cursor-agent", "claude"];
 

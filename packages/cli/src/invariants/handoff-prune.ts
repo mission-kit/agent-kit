@@ -1,21 +1,18 @@
 /**
- * HANDOFF growth contract (Phase 4, `contract-read-budget-lazy-layers-2026-09-19`
- * plan; ADR `decisions/2026-09-20_contract-read-budget-and-laziness.md`).
+ * HANDOFF growth contract (ADR `2026-09-20_contract-read-budget-and-laziness`,
+ * Phase 4 and Amend 2026-12-24).
  *
- * `.cursor/HANDOFF.md` grows without bound because every `/run-plan` tick
- * appends a dated narrative bullet and nothing ever removes one. This module
- * implements the prune: split the file into a "narrative region" (dated tick
- * entries, free-form) and a "fixed-section region" (`## Work Status` onward,
- * always preserved verbatim), then inside the narrative region keep the N
- * most recent non-machine-field chunks and archive the rest.
+ * `.cursor/HANDOFF.md` grows because every tick adds a dated entry. The prune
+ * moves entries to an archive, whole, and only those that are both closed (their
+ * title says so) and free of anything that reads as open: a gate, a deadline, a
+ * prohibition, a pending item. In doubt the entry stays. No line is shortened.
  *
- * Machine fields (the exact set Mission Control's `dashboard/lib/semantic-model.mjs`
- * parses) are never archived, wherever they appear, and their nested
- * continuation lines (e.g. a `- \`plan.md\`` row under `- **Backlog plans:**`)
- * travel with them.
+ * State fields (what Mission Control, the queue and the ship lane read) and
+ * their nested rows never move, whatever their length: an over-long one is
+ * reported.
  */
 
-/** Field labels Mission Control parses as `- **Label:** value` (or a nested block). */
+/** Labels of `- **Label:** value` fields (or nested blocks) that never move. */
 export const HANDOFF_MACHINE_FIELD_LABELS: readonly string[] = [
   "Plan",
   "Last updated",
@@ -30,6 +27,18 @@ export const HANDOFF_MACHINE_FIELD_LABELS: readonly string[] = [
   "Queue cursor",
   "Queue status",
   "Queue outcomes",
+  "Queue outcomes anteriores",
+  "Ship auth",
+  "Ship runbook",
+  "Confirmed backlog",
+  "Backlog",
+  "Progress",
+  "In progress",
+  "Pending",
+  "Blockers",
+  "Last staging",
+  "Promoted to production",
+  "Older history",
   "Gaps",
   "Instruction for the next agent",
 ];
@@ -56,6 +65,54 @@ interface Chunk {
   lines: string[];
   /** True when the first line is a machine-field bullet (never pruned). */
   isMachineField: boolean;
+}
+
+/** A title with one of these says the entry is finished. */
+const CLOSED_TITLE_RE =
+  /(?<![\p{L}\d_])(done|completed|shipped|merged|landed|released|closed|archived|dropped|superseded|conclu[ií]d[oa]s?|entregues?|encerrad[oa]s?|finalizad[oa]s?|arquivad[oa]s?)(?![\p{L}\d_])/iu;
+
+/**
+ * Words that can mark an open item, a deadline, a prohibition or a gate
+ * (English and Portuguese). Broad on purpose: a false match only leaves a
+ * closed entry in the file.
+ */
+const OPEN_MARKER_RE = new RegExp(
+  `(?<![\\p{L}\\d_])(?:${[
+    "start here|open|opened|owed?|owes|pending|todo|fixme|next|in[ _]progress|partial(?:ly)?",
+    "blocked|blockers?|blocking|deferred|parked|paused|on hold|holds?|stop(?:s|ped)?|gates?|gated|asks?|asked|hitl\\w*",
+    "not|never|no longer|cannot|can't|don't|doesn't|won't|must|should|shall|avoid|forbidden|only (?:after|when|if|with)",
+    "until|before|deadlines?|due|expires?|by \\d|waits?|waiting|awaits?|awaiting|needs?|needed|requires?|required",
+    "remains?|remaining|left|residuals?|follow-?ups?|unresolved|unverified|untested|unpushed|uncommitted|missing|settle|decide|decision pending|risks?|warnings?|fail(?:s|ed|ing|ure)?|broken|revert|retry|recheck|confirm|later|soon|tomorrow",
+    "abert[oa]s?|pendentes?|pendências?|faltam?|faltando|aguarda\\w*|prazos?|até|nunca|não|nao|sem|antes|precisa\\w*|deve\\w*|bloquead[oa]s?|adiad[oa]s?|parcial|próxim[oa]s?|depende\\w*|proibid[oa]s?|perguntar|decidir|decisão|vence\\w*|amanhã|parad[oa]s?|falh\\w+|risco",
+    "pendientes?|abiert[oa]s?|nunca|hasta",
+  ].join("|")})(?![\\p{L}\\d_])|\\[ \\]|\\?`,
+  "iu",
+);
+
+/** `3/12`: work left. `5/5` is not. Dates such as `24/12` read as open or closed by the same rule. */
+function hasUnfinishedCount(text: string): boolean {
+  return [...text.matchAll(/(?<![\w/#.-])(\d{1,3})\/(\d{1,3})(?![\w/])/g)].some(
+    (m) => Number(m[1]) !== Number(m[2]),
+  );
+}
+
+function hasDateFrom(text: string, today: string): boolean {
+  return [...text.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].some((m) => m[0] > today);
+}
+
+/**
+ * True only for an entry that is history: closed in its title, with nothing in
+ * any of its lines that may still be open. `today` is `YYYY-MM-DD`.
+ */
+export function isClosedHandoffEntry(entry: string, today: string): boolean {
+  const first = entry.split("\n")[0] ?? "";
+  const title = /^- \*\*(.+?)\*\*/.exec(first)?.[1] ?? /^## (.+)$/.exec(first)?.[1] ?? "";
+  return (
+    CLOSED_TITLE_RE.test(title) &&
+    !OPEN_MARKER_RE.test(entry) &&
+    !hasUnfinishedCount(entry) &&
+    !hasDateFrom(entry, today)
+  );
 }
 
 const MACHINE_FIELD_RE = new RegExp(
@@ -99,21 +156,27 @@ export interface PruneResult {
   reason?: string;
   /** New HANDOFF.md content (only when ok is true). */
   text?: string;
-  /** Narrative chunks moved to the archive, in original order (only when ok is true). */
+  /** Entries to move to the archive, whole and in original order (only when ok is true). */
   archived?: string[];
-  /** Count of narrative chunks kept in place. */
+  /** Count of narrative entries kept in place. */
   keptCount?: number;
+  /** Of those, entries past `keep` that stay because they may still be open. */
+  keptOpenCount?: number;
 }
 
 /**
- * Prune `text` (a HANDOFF.md body), keeping the `keep` most recent
- * narrative chunks and archiving the rest. Machine-field chunks and the
- * fixed-section trailing region are always preserved byte-identical.
- * Never mutates when the file does not look like a real HANDOFF (no
- * machine fields found, or no recognized fixed-section heading) --
- * malformed input must not become a silently truncated file.
+ * Prune `text` (a HANDOFF.md body). The `keep` newest narrative entries stay;
+ * an older one, or a newer one with a line over the limit, moves when
+ * {@link isClosedHandoffEntry} holds. State fields and the trailing region stay
+ * byte-identical. Without a fixed-section heading the trailing region starts at
+ * the first `## ` heading, so only the bullets above it can move. A file with
+ * no state field is not a HANDOFF this can read: refused, nothing changes.
  */
-export function pruneHandoffText(text: string, keep: number): PruneResult {
+export function pruneHandoffText(
+  text: string,
+  keep: number,
+  today: string = new Date().toISOString().slice(0, 10),
+): PruneResult {
   if (!text.trim()) {
     return { ok: false, reason: "empty file" };
   }
@@ -123,54 +186,89 @@ export function pruneHandoffText(text: string, keep: number): PruneResult {
     return { ok: false, reason: "no H1 title line found" };
   }
 
-  let fixedStartIdx = lines.findIndex((l) => isFixedSectionHeading(l));
-  if (fixedStartIdx === -1) fixedStartIdx = lines.length;
+  let trailingIdx = lines.findIndex((l) => isFixedSectionHeading(l));
+  if (trailingIdx === -1) trailingIdx = lines.findIndex((l) => /^## /.test(l));
+  if (trailingIdx === -1) trailingIdx = lines.length;
 
-  const head = lines.slice(0, titleIdx + 1);
-  const narrativeLines = lines.slice(titleIdx + 1, fixedStartIdx);
-  const trailingLines = lines.slice(fixedStartIdx);
-
-  const { preamble, chunks } = splitIntoChunks(narrativeLines);
-  const machineFieldCount = chunks.filter((c) => c.isMachineField).length;
-  if (machineFieldCount === 0) {
+  const { preamble, chunks } = splitIntoChunks(lines.slice(titleIdx + 1, trailingIdx));
+  if (!chunks.some((c) => c.isMachineField)) {
     return { ok: false, reason: "no machine-field bullets found; refusing to prune" };
   }
-  if (fixedStartIdx === lines.length) {
-    return { ok: false, reason: "no recognized fixed-section heading found; refusing to prune" };
-  }
 
-  const narrativeChunks = chunks.filter((c) => !c.isMachineField);
-  if (narrativeChunks.length <= keep) {
-    // Nothing to prune.
-    return { ok: true, text, archived: [], keptCount: narrativeChunks.length };
+  // A `## ` heading and the bullets under it are one story: if any part must
+  // stay, all of it stays.
+  const pinned = new Set<Chunk>();
+  let section: Chunk[] = [];
+  const closeSection = () => {
+    if (section.some((c) => c.isMachineField || !isClosedHandoffEntry(c.lines.join("\n"), today))) {
+      for (const c of section) pinned.add(c);
+    }
+  };
+  let inSection = false;
+  for (const chunk of chunks) {
+    if (/^## /.test(chunk.lines[0] ?? "")) {
+      closeSection();
+      section = [];
+      inSection = true;
+    }
+    if (inSection) section.push(chunk);
   }
+  closeSection();
 
-  const keptNarrativeIdx = new Set<number>();
+  const kept: Chunk[] = [];
+  const archived: string[] = [];
   let seen = 0;
-  const chunkIsNarrative = chunks.map((c) => !c.isMachineField);
-  for (let i = 0; i < chunks.length; i++) {
-    if (chunkIsNarrative[i]) {
-      if (seen < keep) keptNarrativeIdx.add(i);
-      seen++;
+  let keptCount = 0;
+  let keptOpenCount = 0;
+  for (const chunk of chunks) {
+    if (chunk.isMachineField) {
+      kept.push(chunk);
+      continue;
+    }
+    const recent = seen++ < keep;
+    const overLong = chunk.lines.some((l) => l.length > HANDOFF_MAX_LINE_LENGTH);
+    const entry = chunk.lines.join("\n");
+    if (recent && !overLong) {
+      kept.push(chunk);
+      keptCount++;
+    } else if (pinned.has(chunk) || !isClosedHandoffEntry(entry, today)) {
+      kept.push(chunk);
+      keptCount++;
+      if (!recent) keptOpenCount++;
+    } else {
+      archived.push(entry);
     }
   }
 
-  const keptChunks: Chunk[] = [];
-  const archivedChunks: Chunk[] = [];
-  chunks.forEach((c, i) => {
-    if (c.isMachineField || keptNarrativeIdx.has(i)) keptChunks.push(c);
-    else archivedChunks.push(c);
-  });
-
-  const newNarrativeLines = [...preamble, ...keptChunks.flatMap((c) => c.lines)];
-  const newLines = [...head, ...newNarrativeLines, ...trailingLines];
-
   return {
     ok: true,
-    text: newLines.join("\n"),
-    archived: archivedChunks.map((c) => c.lines.join("\n")),
-    keptCount: keptNarrativeIdx.size,
+    text:
+      archived.length === 0
+        ? text
+        : [
+            ...lines.slice(0, titleIdx + 1),
+            ...preamble,
+            ...kept.flatMap((c) => c.lines),
+            ...lines.slice(trailingIdx),
+          ].join("\n"),
+    archived,
+    keptCount,
+    keptOpenCount,
   };
+}
+
+/** Lines over the limit, with the field or entry they belong to. */
+export function listOverLongLines(
+  text: string,
+): Array<{ line: number; length: number; field: string | null }> {
+  const out: Array<{ line: number; length: number; field: string | null }> = [];
+  let field: string | null = null;
+  text.split("\n").forEach((line, i) => {
+    if (isChunkStart(line)) field = MACHINE_FIELD_RE.exec(line)?.[1] ?? null;
+    if (line.length > HANDOFF_MAX_LINE_LENGTH)
+      out.push({ line: i + 1, length: line.length, field });
+  });
+  return out;
 }
 
 export interface HandoffSizeWarning {
@@ -189,7 +287,7 @@ export function checkHandoffGrowth(text: string): HandoffSizeWarning[] {
   if (lines.length > HANDOFF_MAX_LINES) {
     warnings.push({
       code: "file-over-limit",
-      message: `HANDOFF.md is ${lines.length} lines, over the ${HANDOFF_MAX_LINES}-line growth-contract limit. Run \`agent-kit handoff --prune\` to archive older narrative entries.`,
+      message: `HANDOFF.md is ${lines.length} lines, over the ${HANDOFF_MAX_LINES}-line growth-contract limit. Run \`agent-kit handoff --prune\` to archive older closed entries.`,
     });
   }
   let firstOffendingLine = -1;

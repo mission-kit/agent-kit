@@ -46,6 +46,8 @@ jobs:
         && github.base_ref == 'main'
         && github.head_ref == 'staging') }}
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
+    outputs:
+      mc-smoke: ${{ steps.mc-smoke-paths.outputs.run }}
     steps:
       - name: Job temp dir in RUNNER_TEMP
         # The runner empties RUNNER_TEMP at the start and end of every job, so
@@ -64,6 +66,32 @@ jobs:
           fetch-depth: 0
           # No step in this job talks to the remote; keep the token out of .git/config.
           persist-credentials: false
+
+      # Decided here so that an unrelated change starts no mc-smoke job on the one runner.
+      # Tags skip it: the push to main or staging already ran on the same tree. The smoke
+      # script is not in the public sync, so the public mirror never runs the job.
+      - name: Does this change need the Mission Control smoke
+        id: mc-smoke-paths
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        env:
+          BEFORE: ${{ github.event.before }}
+          SYNC: ${{ inputs.sync_public || inputs.sync_landing }}
+        run: |
+          set -euo pipefail
+          run=false
+          if [ -f scripts/mc-smoke.mjs ]; then
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+              # A manual run measures the smoke; a manual release sync does not wait for it.
+              [ "$SYNC" = true ] || run=true
+            else
+              base="HEAD^1"
+              if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                base="$BEFORE"
+              fi
+              git diff --quiet "$base" HEAD -- dashboard packages/cli scripts/mc-smoke.mjs scripts/ci-chromium-libs.sh || run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - name: Guard public tree (no tracked local-only Cursor paths)
         run: |
@@ -194,6 +222,111 @@ jobs:
             exit 1
           fi
 
+  # ── Mission Control browser smoke (advisory) ──
+  # Testing policy point 6 (ADR 2026-12-19): three journeys in headless Chromium against the
+  # built CLI, scripts/mc-smoke.mjs. Runs after `build` and only when that job says the change
+  # touches the dashboard, the CLI or the smoke. Not a required check, and continue-on-error
+  # keeps the run green; making it required is an operator decision. No secrets.
+  mc-smoke:
+    needs: build
+    if: needs.build.outputs.mc-smoke == 'true'
+    continue-on-error: true
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
+    steps:
+      - name: Job temp dir in RUNNER_TEMP
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Build the CLI
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir packages/cli build
+
+      # Kept in the runner user's cache, so a self-hosted runner downloads each browser once.
+      - name: Install headless Chromium
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          pnpm exec playwright-core install --only-shell chromium 2>&1 | tee "$RUNNER_TEMP/browser.log"
+          echo "BROWSER_SECONDS=$((SECONDS - start))" >> "$GITHUB_ENV"
+
+      # The job installs nothing on the host. Libraries that Chromium lacks are unpacked into the
+      # job's temp folder from the distribution's signed packages. When that does not work, the job
+      # says that the smoke did not run, with a warning on the pull request.
+      - name: Libraries for Chromium
+        id: libs
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          binary="$(ls "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell | sort -V | tail -1)"
+          if path="$(scripts/ci-chromium-libs.sh "$binary" "$RUNNER_TEMP/chromium-libs" 2> "$RUNNER_TEMP/libs.log")"; then
+            echo "path=$path" >> "$GITHUB_OUTPUT"
+          else
+            missing="$(sed -n 's/^missing: //p' "$RUNNER_TEMP/libs.log" | tail -1)"
+            echo "missing=${missing:-unknown}" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Mission Control smoke did not run::This runner lacks ${missing:-unknown}. An administrator installs them once with: npx playwright-core install-deps chromium"
+          fi
+          cat "$RUNNER_TEMP/libs.log"
+          echo "LIBS_SECONDS=$((SECONDS - start))" >> "$GITHUB_ENV"
+
+      - name: Smoke
+        if: steps.libs.outputs.missing == ''
+        env:
+          LD_LIBRARY_PATH: ${{ steps.libs.outputs.path }}
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          trap 'echo "SMOKE_SECONDS=$((SECONDS - start))" >> "$GITHUB_ENV"' EXIT
+          pnpm -s mc:smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+
+      - name: Summary
+        if: always()
+        env:
+          MISSING: ${{ steps.libs.outputs.missing }}
+        run: |
+          touch "$RUNNER_TEMP/browser.log" "$RUNNER_TEMP/smoke.log"
+          download="$(tr '\r' '\n' < "$RUNNER_TEMP/browser.log" | grep -oE '100% of [0-9.]+ [KMG]iB' | cut -d' ' -f3- | paste -sd+ | sed 's/+/ + /g' || true)"
+          {
+            echo "### Mission Control smoke"
+            echo
+            echo "- Browser download: ${download:-none (cached)} in ${BROWSER_SECONDS:-?} s"
+            echo "- Libraries for this job: ${LIBS_SECONDS:-?} s"
+            if [ -n "$MISSING" ]; then
+              echo "- **The smoke did not run.** This runner lacks: $MISSING"
+            else
+              echo "- Smoke wall time: ${SMOKE_SECONDS:-?} s"
+            fi
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/smoke.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the screenshots and logs
+        if: always() && steps.libs.outputs.missing == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: mc-smoke
+          path: mc-smoke-output/
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 14
 
   # ── Sync to public mirror (tag or manual trigger) ──
   # Credential: the public-sync GitHub App only (vars.PUBLIC_SYNC_APP_CLIENT_ID +
@@ -809,6 +942,21 @@ jobs:
           PUBLIC_LANDING_LATEST_ATTEMPTS: "24"
           PUBLIC_LANDING_LATEST_DELAY_MS: "15000"
 
+      # The next checkout on this runner wipes releases/. landing:rollback needs this zip:
+      # the exact bytes sent to the root, .htaccess included (docs/agentkit-landing.md).
+      # Also after a failed field check, when a rollback is most likely. A storage or
+      # upload error leaves a warning and does not fail a release that is already live.
+      - name: Keep the root deploy archive for rollback
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: missionkit-landing-deploy-${{ github.run_attempt }}
+          path: .cursor/context/landing-home/releases/missionkit-landing_*
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+
   # ── Deploy the remote MCP server to mcp.missionkit.io (tag only) ──
   # ADR 2026-12-19_remote-mcp-server-free-read-only (points 5 to 7). scripts/deploy-mcp.mjs
   # clones the public repo at this tag (the tree with skills/ and the public registry),
@@ -854,6 +1002,87 @@ jobs:
         env:
           HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
           PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/mission-kit/agent-kit.git' }}
+
+      # The package the operator uploads to the OpenAI plugin directory (docs/marketplace.md),
+      # built from the public tag that sync-public created. Nothing is submitted here. Also
+      # after a failed deploy above. An error in either step leaves a warning and does not
+      # fail a release that is already live.
+      - name: Build the OpenAI plugin package
+        id: openai-package
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          tree="$RUNNER_TEMP/openai-plugin-tree"
+          rm -rf "$tree"
+          git clone --quiet --depth 1 --branch "$GITHUB_REF_NAME" "$PUBLIC_REPO_URL" "$tree"
+          node scripts/build-openai-plugin.mjs --tree "$tree" --version "$version" \
+            --out "$RUNNER_TEMP/mission-kit-$version-openai.zip"
+          echo "name=mission-kit-$version-openai" >> "$GITHUB_OUTPUT"
+        env:
+          PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/mission-kit/agent-kit.git' }}
+
+      - name: Keep the OpenAI plugin package
+        if: ${{ !cancelled() && steps.openai-package.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ${{ steps.openai-package.outputs.name }}
+          path: ${{ runner.temp }}/${{ steps.openai-package.outputs.name }}.zip
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
+
+  # ── Listing drift report (tag only, never gates a release) ──
+  # Compares the public listings and profiles with listing/ (scripts/listing-drift.mjs): GET
+  # requests without credentials, a run summary and a JSON artifact. Runs last, also after a
+  # failed deploy, and nothing depends on it. Private origin only through `needs`: sync-public
+  # succeeds only there. listing/ is not in the public sync.
+  listing-drift:
+    needs: [sync-public, deploy-mcp, sync-landing, publish-engine]
+    if: >-
+      !cancelled()
+      && needs.sync-public.result == 'success'
+      && startsWith(github.ref, 'refs/tags/v')
+    continue-on-error: true
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
+    steps:
+      - name: Job temp dir in RUNNER_TEMP
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Compare the public listings with the listing source
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          node scripts/listing-drift.mjs --json "$RUNNER_TEMP/listing-drift.json"
+
+      - name: Keep the report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: listing-drift
+          path: ${{ runner.temp }}/listing-drift.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
 
   # ── Engine artifact on the public GitHub Release (tag only) ──
   # agent-kit-engine-<version>.tar.gz + engine.json + SHA256SUMS (scripts/build-engine-artifact.mjs),

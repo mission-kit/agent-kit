@@ -25,11 +25,11 @@ Every event has `v` (number, `1`), `ts` (ISO 8601) and `type`.
 | `tick_start` | `tick`, `maxTicks`, `pending`, `log` (tick log path, relative to the project), `prompt` (the tick prompt sent to the agent, verbatim: `TICK_PROMPT` with the plan path and next to-do the runner resolved; no protocol change), `backend` (1.1.0) | Before each agent starts |
 | `agent_event` | `tick`, `event` (one stream-json object from the agent, after secret redaction) | For every JSON line the agent prints |
 | `agent_text` | `tick`, `text` | For every non-JSON line the agent prints (stderr) |
-| `hitl_gate` | `tick`, `askId`, `labels` (in list order), `detection` (`"sentinel"` or `"fallback"`), `line` (the `HITL_GATE:` line), `usage` (1.4.0: the tokens the backend reported for this tick's session up to the gate, same shape as `tick_end.usage`, or `null`) | The agent ended a turn at a gate and waits for your answer |
+| `hitl_gate` (also sent by the CLI itself before a tick starts, `askId` `auto-tier-leave-local`, when a `roles.tiers` list leaves an unavailable local model) | `tick`, `askId`, `labels` (in list order), `detection` (`"sentinel"` or `"fallback"`), `line` (the `HITL_GATE:` line), `usage` (1.4.0: the tokens the backend reported for this tick's session up to the gate, same shape as `tick_end.usage`, or `null`) | The agent ended a turn at a gate and waits for your answer |
 | `tick_end` | `tick`, `backend` (1.1.0), `limit` (1.1.0: `{source, detail}` when the backend stopped on a vendor usage limit, else `null`), `exitCode`, `pendingBefore`, `pendingAfter`, `result` (`{kind, reason?, line}` with the `LOOP_TICK_RESULT:` line, or `null`), `replies` (`[{askId, reply, label, line, at}]`), `stop` (`{askId, cause, message, exitCode}` or `null`), `usage` (1.3.0: see [Token usage](#token-usage)) | After each tick |
 | `model_loading` | `tick`, `backend` (`"local"`), `model` (the kit id, `omarchy:<recipe>`), `phase` (`starting`, `loading`, `ready`, `failed`), `elapsedMs`, `detail` (on `failed`: the reason) | 1.6.0: the `local` backend is starting a stopped model before the tick's agent runs; `loading` repeats every few seconds. Between `tick_start` and the first `agent_event`. A `failed` start ends the tick as failed to start (no fallback engine) |
 | `log` | `level` (`info`, `warn`, `error`), `message` | Status lines the terminal runner would print |
-| `run_end` | `exitCode`, `ticks`, `pending`, `reason` (1.5.0: `stopped by request after tick <n>` after a `stop_after_tick`), `planExhausted`, `usage` (1.3.0: the sum of the ticks' `usage`, or `null` when no tick reported any) | Last event of the run |
+| `run_end` | `exitCode` (`1` when the last tick failed, see [Failed ticks](#failed-ticks)), `ticks`, `pending`, `reason` (1.5.0: `stopped by request after tick <n>` after a `stop_after_tick`), `planExhausted`, `usage` (1.3.0: the sum of the ticks' `usage`, or `null` when no tick reported any) | Last event of the run |
 
 The agent's own echo of your answer arrives as an `agent_event` whose `event` is a `user` event with `isReplay: true` and the text `HITL_REPLY: <ask-id> | operator reply <n> | <label>`. That echo is also in the tick log, written by the agent, and is the provenance the agent cites in HANDOFF.
 
@@ -40,6 +40,10 @@ When a tick stops on a vendor usage limit (a claude `rate_limit_event` that is n
 From **1.7.0** the queue runner (`run-plan-all`) does the same after its one session: once the agent has exited with a non-zero code, or with `0` after a final error `result`, the session log is read with the same detector. A limit ends the run with `run_end.reason` `usage-limit: <backend>` and `run_end.limit` (`{source, detail}`, the `tick_end.limit` shape), plus a `warn` `log` line that names the log path and the `--backend <other>` hint. Otherwise `run_end.limit` is `null`, and a non-zero exit without a gate stop reads `<backend> exited with code N`. A gate stop keeps its own `reason`. Exit codes are unchanged, and nothing is rescheduled: `--on-limit` is a `run-plan` flag only. The `local` backend is never scanned for a limit. Read `run_end.limit` only when `run_start.protocol` is 1.7.0 or later.
 
 **Local model unavailable** (no version change: a new `run_end.reason` value, no new event or field). With the `local` backend, when a tick or the queue runner's session fails (non-zero exit, a final error `result`, or a failed start) and the kit's model discovery no longer lists the model as running (the server was shut down or died out of memory), the run ends with `run_end.reason` `backend-unavailable: local` and a `log` line that names the model, the recovery (start it again; `agent-kit models` shows its state) and the log path. `tick_end.limit` and `run_end.limit` stay `null`. Exit codes are unchanged (`0` after a tick, `1` when the tick or session failed to start). The run never switches to another engine, `--on-limit` included. A client that does not know the value reads it as any other end reason.
+
+## Failed ticks
+
+A `run-plan` tick that fails stops the run with `run_end.exitCode` `1`, and the process exits 1: the agent exited with an error or was killed, its final `result` is an error, it left neither a `LOOP_TICK_RESULT:` line nor progress, it reported `continue` without progress, or it stopped on too many MCP tools. `run_end.reason` names which. Up to 6.38.0 only `continue` without progress did this and the others ended with `0`, so with an older engine read `reason` as well. A usage limit and an unavailable local model keep `0` after a tick: they are named stops, see above.
 
 ## Token usage
 
@@ -68,6 +72,7 @@ A stream whose `result` carries a claude-style `usage` (`input_tokens`, `output_
 
 ## Changelog
 
+- No version change (after 6.38.0): a failed tick ends the run with `run_end.exitCode` `1` instead of `0`, see [Failed ticks](#failed-ticks). No new event or field.
 - **1.7.0** (additive): `run-plan-all` only: `run_end.limit` and `run_end.reason` `usage-limit: <backend>` when the session log names a vendor usage limit (see [Usage limits](#usage-limits)).
 - **1.6.0** (additive): the `model_loading` event (the `local` backend starting a stopped model, ADR `2026-11-28_local-model-backend-pi.md` point 7); `local` in the backend fields. Colony's `ENGINE_PROTOCOL_RANGE` must accept 1.6.0 before it relies on the event.
 - **1.5.0** (additive): the inbound `stop_after_tick` message (see [Stop after the current tick](#stop-after-the-current-tick)); `run_end.reason` `stopped by request after tick <n>` with exit `0`.
