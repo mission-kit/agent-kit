@@ -1,4 +1,4 @@
-import { copyFile, lstat, mkdir, readFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import type { AgentKitManifest } from "../manifest/types.js";
 import {
@@ -6,7 +6,7 @@ import {
   MANIFEST_RELATIVE_PATH,
   MANIFEST_SCHEMA_VERSION,
 } from "../manifest/types.js";
-import { writeJson } from "../utils/fs.js";
+import { replaceFile, writeJson } from "../utils/fs.js";
 import {
   contentHash,
   isConsumerOverlayPath,
@@ -129,7 +129,9 @@ export async function copyRegistryFile(
     return "unchanged";
   }
 
-  if (existing !== null && isConsumerOverlayPath(targetNorm)) {
+  // An empty file is no version of the kit's: a copy that was killed left it. There is nothing
+  // in it to keep, and an empty secret scan passes everything.
+  if (existing && isConsumerOverlayPath(targetNorm)) {
     const ledger = options.managedHashes ?? (await loadManagedHashLedger(projectRoot));
     const recorded = ledger.hashes[targetNorm];
     if (shouldPreserveCustomizedOverlay(existing, recorded)) {
@@ -149,7 +151,7 @@ export async function copyRegistryFile(
       return "preserved-customized";
     }
     await mkdir(path.dirname(targetAbs), { recursive: true });
-    await copyFile(sourceAbs, targetAbs);
+    await copyWhole(sourceAbs, targetAbs);
     ledger.hashes[targetNorm] = contentHash(next);
     if (options.managedHashes) {
       options.managedHashes.hashes[targetNorm] = ledger.hashes[targetNorm];
@@ -161,11 +163,18 @@ export async function copyRegistryFile(
   }
 
   await mkdir(path.dirname(targetAbs), { recursive: true });
-  await copyFile(sourceAbs, targetAbs);
+  await copyWhole(sourceAbs, targetAbs);
   if (isConsumerOverlayPath(targetNorm)) {
     await touchOverlayHash(projectRoot, targetNorm, next, options);
   }
   return "written";
+}
+
+/** `copyFile` that leaves the old file or the new one, never an empty or a half one. */
+async function copyWhole(source: string, target: string): Promise<void> {
+  const [data, { mode }] = await Promise.all([readFile(source), stat(source)]);
+  await replaceFile(target, data, { mode });
+  if ((await stat(target)).mode !== mode) await chmod(target, mode);
 }
 
 async function isRealContained(root: string, abs: string): Promise<boolean> {

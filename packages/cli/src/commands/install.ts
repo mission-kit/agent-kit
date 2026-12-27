@@ -27,13 +27,14 @@ import {
   type InstallPreview,
 } from "../lifecycle/install-preview.js";
 import { NextLayoutError, refuseNextLayout, usesNextLayout } from "../lifecycle/next-layout.js";
+import { filesFromBefore, formatKeptFiles } from "../lifecycle/own-files.js";
 import {
   npxPinned,
   pathBinName,
   pathCliStatus,
   syncPathCliToRuntime,
 } from "../lifecycle/path-cli.js";
-import { resolveProtectedGlobs } from "../lifecycle/protected.js";
+import { isProtectedPath, resolveProtectedGlobs } from "../lifecycle/protected.js";
 import {
   formatPersonalizationSkippedSymlinks,
   logApplyStats,
@@ -61,7 +62,7 @@ import {
 } from "../registry/pack-aliases.js";
 import { detectIde } from "../scanner/detect-ide.js";
 import { createReadinessReport } from "../scanner/readiness.js";
-import { executeSafeReadinessFixes } from "../scanner/safe-fixes.js";
+import { executeSafeReadinessFixes, linkedIgnoreNote } from "../scanner/safe-fixes.js";
 import { runScanner } from "../scanner/scan.js";
 import { writeReadinessSnapshot } from "../scanner/snapshot.js";
 import type { ReadinessReport, SafeReadinessChange } from "../types.js";
@@ -415,12 +416,18 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
     });
     // Keep fields a newer CLI wrote; saveManifest writes them back verbatim.
     if (existing?.unknownFields) draft.unknownFields = existing.unknownFields;
+    if (existing?.overrides?.length) draft.overrides = existing.overrides;
+    const own = await filesFromBefore(registry.root, projectRoot, draft, existing);
+    draft.protected = [...new Set([...(draft.protected ?? []), ...own])];
 
     if (options.confirmWrites) {
       const { pairs } = await managedPairs(registry.root, draft);
+      const protectedGlobs = resolveProtectedGlobs(draft);
       const preview = await buildInstallPreview({
         projectRoot,
-        targets: pairs.map((pair) => pair.targetRel),
+        targets: pairs
+          .map((pair) => pair.targetRel)
+          .filter((rel) => !isProtectedPath(rel, protectedGlobs)),
         harnesses: await Promise.all(harnesses.map((harness) => harness.plan(projectRoot))),
         claudeStatusline: options.claudeStatusline,
         ide: (await detectIde(projectRoot)).ide,
@@ -436,10 +443,13 @@ export async function performInstall(options: InstallOptions): Promise<InstallRe
     // this version in the manifest as if the install had landed.
     if (stats.skippedSymlink.length > 0) throw new SkippedSymlinkError(stats);
     const manifestPath = await saveManifest(projectRoot, draft);
+    if (own.length > 0) logger.warn(formatKeptFiles(own, manifestPath));
     for (const rewrite of packIds.rewrites) logger.info(formatPackIdRewrite(rewrite));
     const readinessExecution = await executeSafeReadinessFixes(projectRoot, {
       generatorVersion: KIT_VERSION,
     });
+    const linkedIgnore = linkedIgnoreNote(readinessExecution.changes);
+    if (linkedIgnore) logger.warn(linkedIgnore);
     let readiness = readinessExecution.after;
     let claudeSessionStartInstructions: string | undefined;
     let mergeAllowWithoutCli: string[] | undefined;

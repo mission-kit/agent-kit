@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import type { SafeReadinessExecution } from "../types.js";
 import { fileExists, readJson } from "../utils/fs.js";
+import { KIT_OWNED_IGNORE_PATTERNS, REQUIRED_SECRET_PATTERNS } from "./detect-repository.js";
 import { executeSafeReadinessFixes } from "./safe-fixes.js";
 
 const GENERATED_AT = "2026-07-24T12:00:00.000Z";
@@ -21,6 +22,27 @@ async function execute(root: string, dryRun = false): Promise<SafeReadinessExecu
     dryRun,
   });
 }
+
+describe("the lines of the user in .gitignore", () => {
+  it.each([["install", (root: string) => execute(root)]])(
+    "stay byte for byte when they are not UTF-8 (%s)",
+    async (_name, run) => {
+      const root = await createRepository();
+      const mine = Buffer.from("relat\xf3rio-secreto/\n", "latin1");
+      await writeFile(path.join(root, ".gitignore"), mine);
+      await run(root);
+      const after = await readFile(path.join(root, ".gitignore"));
+      expect(after.length).toBeGreaterThan(mine.length);
+      expect(after.subarray(0, mine.length).equals(mine)).toBe(true);
+    },
+  );
+
+  it("the lines of the kit are ASCII, so the merge can work on bytes", () => {
+    for (const line of [...KIT_OWNED_IGNORE_PATTERNS, ...REQUIRED_SECRET_PATTERNS]) {
+      expect(line).toMatch(/^[\x20-\x7e]+$/);
+    }
+  });
+});
 
 describe("executeSafeReadinessFixes", () => {
   it("applies local fixes idempotently", async () => {

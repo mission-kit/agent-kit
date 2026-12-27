@@ -12,11 +12,11 @@
  * Qwen Code binds the person's approval to the exact text of the project hooks: any change to
  * the commands below makes it ask everyone again.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
 import { KIT_PACKAGE_SPEC } from "../lifecycle/version.js";
-import { ensureDir } from "../utils/fs.js";
+import { ensureDir, replaceFile } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 import {
   buildContextHookCommand,
@@ -228,7 +228,7 @@ export async function writeQwenSettings(rootDir: string): Promise<WriteQwenSetti
   if (merged.status !== "unchanged" && merged.content !== null) {
     const abs = resolveContained(rootDir, QWEN_SETTINGS_REL);
     await ensureDir(path.dirname(abs));
-    await writeFile(abs, merged.content, "utf8");
+    await replaceFile(abs, merged.content);
     written.push(QWEN_SETTINGS_REL);
   }
   if (ledgerGrows(ledger, merged.additions)) {
