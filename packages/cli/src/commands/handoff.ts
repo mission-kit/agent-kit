@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { defineCommand } from "citty";
 import {
@@ -17,7 +17,7 @@ import {
 import { HandoffLockHeldError, withHandoffWriteLock } from "../plan-loop/handoff-lock.js";
 import type { ProjectProfile } from "../types.js";
 import { PM_TOOL_LABELS } from "../types.js";
-import { ensureDir, fileExists, readJson } from "../utils/fs.js";
+import { ensureDir, fileExists, readJson, replaceFile } from "../utils/fs.js";
 import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 
@@ -305,7 +305,7 @@ async function runHandoffWrite(args: {
       );
       await ensureDir(path.join(args.cwd, KIT_DIR));
       const content = buildHandoff(plan.file, fm, profile, preserved);
-      await writeFile(handoffPath, content, "utf8");
+      await replaceFile(handoffPath, content);
 
       logger.success(`HANDOFF.md updated: ${KIT_PATHS.contract.handoff}`);
       logger.info(

@@ -18,8 +18,9 @@
  */
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { replaceFile } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 import { KNOWN_SHIPPED_OVERLAY_HASHES } from "./overlay-known-hashes.js";
 import { resolveContained } from "./paths.js";
@@ -79,7 +80,7 @@ export async function saveManagedHashLedger(
     schemaVersion: 1,
     hashes: { ...ledger.hashes },
   };
-  await writeFile(abs, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+  await replaceFile(abs, `${JSON.stringify(payload, null, 2)}\n`);
 }
 
 /**

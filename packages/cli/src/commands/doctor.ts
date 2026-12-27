@@ -59,7 +59,11 @@ import {
   stagingMergeWaitsForPerson,
 } from "../readiness/staging-merge-route.js";
 import { createReadinessReport } from "../scanner/readiness.js";
-import { executeSafeReadinessFixes, refreshRepositoryProfile } from "../scanner/safe-fixes.js";
+import {
+  executeSafeReadinessFixes,
+  linkedIgnoreNote,
+  refreshRepositoryProfile,
+} from "../scanner/safe-fixes.js";
 import { runScanner } from "../scanner/scan.js";
 import { writeReadinessSnapshot } from "../scanner/snapshot.js";
 import {
@@ -387,6 +391,8 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
     `  ready: ${summary.ready}, choices: ${summary.needs_choice}, manual: ${summary.manual}, blocked: ${summary.blocked}`,
   );
   console.log(`  safe fixes applied: ${fixed}`);
+  const linkedIgnore = linkedIgnoreNote(result.safeChanges);
+  if (linkedIgnore) console.log(`  ${linkedIgnore}`);
   console.log(`  pending actions: ${pendingActions.length}`);
   if (result.profileRefreshed !== undefined) {
     console.log(

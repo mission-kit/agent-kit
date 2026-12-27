@@ -26,11 +26,11 @@
  * `refreshInterval` (seconds, minimum 1; claimed, same docs) is set because
  * gate and held states change without an assistant message.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
-import { ensureDir } from "../utils/fs.js";
+import { ensureDir, replaceFile } from "../utils/fs.js";
 import { CLAUDE_SETTINGS_REL } from "./claude-session-start-hook.js";
 import {
   CLAUDE_SETTINGS_LEDGER_REL,
@@ -227,7 +227,7 @@ export async function writeKitStatusLine(
   }
   if (merged.status !== "unchanged") {
     await ensureDir(path.dirname(abs));
-    await writeFile(abs, merged.content, "utf8");
+    await replaceFile(abs, merged.content);
   }
   const result: WriteKitStatusLineResult = { relativePath, status: merged.status };
   if (!ledger?.statusLineWritten.includes(KIT_STATUSLINE_COMMAND)) {

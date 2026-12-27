@@ -1,6 +1,7 @@
 import { defineCommand } from "citty";
 import { type ApplyStats, buildManifest, saveManifest, upsertIdList } from "../lifecycle/apply.js";
 import { refuseNextLayout } from "../lifecycle/next-layout.js";
+import { filesFromBefore, formatKeptFiles } from "../lifecycle/own-files.js";
 import { resolveProtectedGlobs } from "../lifecycle/protected.js";
 import { formatSkippedSymlinks, logApplyStats } from "../lifecycle/report.js";
 import { REGISTRY_CLI_ARGS, resolveRegistryFromCli } from "../lifecycle/resolve-cli.js";
@@ -61,7 +62,6 @@ export const addCommand = defineCommand({
     });
 
     try {
-      const protectedGlobs = resolveProtectedGlobs(existing);
       const index = await loadRegistry(registry.root);
       const asSkill = allSkills(index).find((s) => s.id === args.id);
       const asPack = resolvePackSummary(index, args.id);
@@ -84,6 +84,19 @@ export const addCommand = defineCommand({
         return true;
       };
 
+      let own: string[] = [];
+      /** Record the user's files that the id, or the core on a first run, has too; the globs to skip. */
+      const protect = async (kind: "skill" | "pack", id: string): Promise<string[]> => {
+        const next = { ...base };
+        if (kind === "skill") next.skills = upsertIdList(base.skills, id);
+        else next.packs = upsertIdList(base.packs, id);
+        own = await filesFromBefore(registry.root, args.cwd, next, existing);
+        if (own.length > 0) base.protected = [...new Set([...(base.protected ?? []), ...own])];
+        return resolveProtectedGlobs(base);
+      };
+
+      // The version stays: it names the core files, and `add` does not write those. `update`
+      // would take the repository for current.
       const finish = async (kind: "skill" | "pack", id: string) => {
         if (kind === "skill") base.skills = upsertIdList(base.skills, id);
         else base.packs = upsertIdList(base.packs, id);
@@ -93,13 +106,15 @@ export const addCommand = defineCommand({
             ref: registry.ref ?? base.registry?.ref,
           };
         }
-        base.version = KIT_VERSION;
-        await saveManifest(args.cwd, base);
+        const manifestPath = await saveManifest(args.cwd, base);
+        if (own.length > 0) logger.warn(formatKeptFiles(own, manifestPath));
       };
 
       if (args.skill) {
         const skill = await findSkill(registry.root, args.id);
-        const stats = await installSkill(registry.root, args.cwd, skill, { protectedGlobs });
+        const stats = await installSkill(registry.root, args.cwd, skill, {
+          protectedGlobs: await protect("skill", skill.id),
+        });
         logApplyStats(stats);
         if (skipped(stats)) return;
         await finish("skill", skill.id);
@@ -114,7 +129,9 @@ export const addCommand = defineCommand({
           return null;
         });
         if (!pack) return;
-        const stats = await installPack(registry.root, args.cwd, pack.id, { protectedGlobs });
+        const stats = await installPack(registry.root, args.cwd, pack.id, {
+          protectedGlobs: await protect("pack", pack.id),
+        });
         logApplyStats(stats);
         if (skipped(stats)) return;
         await finish("pack", pack.id);
@@ -128,7 +145,9 @@ export const addCommand = defineCommand({
         );
       }
       if (asSkill) {
-        const stats = await installSkill(registry.root, args.cwd, asSkill, { protectedGlobs });
+        const stats = await installSkill(registry.root, args.cwd, asSkill, {
+          protectedGlobs: await protect("skill", asSkill.id),
+        });
         logApplyStats(stats);
         if (skipped(stats)) return;
         await finish("skill", asSkill.id);
@@ -136,7 +155,9 @@ export const addCommand = defineCommand({
         return;
       }
       if (asPack) {
-        const stats = await installPack(registry.root, args.cwd, asPack.id, { protectedGlobs });
+        const stats = await installPack(registry.root, args.cwd, asPack.id, {
+          protectedGlobs: await protect("pack", asPack.id),
+        });
         logApplyStats(stats);
         if (skipped(stats)) return;
         await finish("pack", asPack.id);

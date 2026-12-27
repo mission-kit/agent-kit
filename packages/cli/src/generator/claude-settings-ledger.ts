@@ -16,13 +16,14 @@
  * overwritten unless the caller passes `overwriteInvalid` (operator authorization).
  * All IO is contained under the project root; a symlink raises a typed error.
  */
-import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import {
   assertRealContained,
   assertRealParentContained,
   resolveContained,
 } from "../lifecycle/paths.js";
+import { replaceFile } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 
 export const CLAUDE_SETTINGS_LEDGER_REL = KIT_PATHS.contract.claudeSettingsLedger;
@@ -207,6 +208,6 @@ export async function saveClaudeSettingsLedger(
     [...base.statusLineWritten, ...(additions.statusLineWritten ?? [])],
   );
   await mkdir(path.dirname(abs), { recursive: true });
-  await writeFile(abs, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+  await replaceFile(abs, `${JSON.stringify(merged, null, 2)}\n`);
   return merged;
 }

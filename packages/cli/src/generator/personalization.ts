@@ -9,6 +9,7 @@ import {
   installSkill,
   loadPackManifest,
   packMemberFileTargets,
+  skillFileTargets,
   skillTargetDir,
 } from "../registry/install.js";
 import type { RegistryIndex } from "../registry/types.js";
@@ -319,22 +320,36 @@ async function createOwnedFile(
   };
 }
 
-async function packTargets(registryRoot: string, packId: string): Promise<string[]> {
+type FilePair = { sourceRel: string; targetRel: string };
+
+async function packFiles(registryRoot: string, packId: string): Promise<FilePair[]> {
   const manifest = await loadPackManifest(registryRoot, packId);
-  const targets: string[] = [];
+  const files: FilePair[] = [];
   for (const member of manifest.members) {
-    for (const { targetRel } of await packMemberFileTargets(registryRoot, member)) {
-      targets.push(targetRel);
-    }
+    files.push(...(await packMemberFileTargets(registryRoot, member)));
   }
-  return targets;
+  return files;
 }
 
-async function existingTargets(projectRoot: string, targets: string[]): Promise<string[]> {
+/**
+ * Targets that are there with other content than the kit ships. A file equal to its source is
+ * the kit's own, from an earlier install: protecting it would keep it from every later update.
+ */
+export async function customizedTargets(
+  registryRoot: string,
+  projectRoot: string,
+  files: readonly FilePair[],
+): Promise<string[]> {
   const checks = await Promise.all(
-    targets.map(async (target) =>
-      (await fileExists(path.join(projectRoot, target))) ? target : null,
-    ),
+    files.map(async ({ sourceRel, targetRel }) => {
+      if (!(await fileExists(path.join(projectRoot, targetRel)))) return null;
+      const [local, source] = await Promise.all(
+        [path.join(projectRoot, targetRel), path.join(registryRoot, sourceRel)].map((file) =>
+          readFile(file).catch(() => null),
+        ),
+      );
+      return local && source?.equals(local) ? null : targetRel;
+    }),
   );
   return checks.filter((target): target is string => target !== null);
 }
@@ -385,7 +400,13 @@ export async function applyPersonalization(input: {
         continue;
       }
       const target = path.posix.join(skillTargetDir(skill.path, skill.id), "SKILL.md");
-      if (await fileExists(path.join(input.rootDir, target))) {
+      const files = await skillFileTargets(input.registryRoot, skill.path, skill.id);
+      const [entry] = await customizedTargets(
+        input.registryRoot,
+        input.rootDir,
+        files.filter(({ targetRel }) => targetRel === target),
+      );
+      if (entry) {
         componentResults.push({ ...item, status: "skipped-customized", path: target });
         protectedPaths.add(target);
         continue;
@@ -402,13 +423,16 @@ export async function applyPersonalization(input: {
       continue;
     }
     if (item.kind === "pack") {
-      const targets = await packTargets(input.registryRoot, item.id);
-      const customizedTargets = await existingTargets(input.rootDir, targets);
+      const customized = await customizedTargets(
+        input.registryRoot,
+        input.rootDir,
+        await packFiles(input.registryRoot, item.id),
+      );
       const packStats = await installPack(input.registryRoot, input.rootDir, item.id, {
-        protectedGlobs: customizedTargets,
+        protectedGlobs: customized,
       });
       mergeStats(stats, packStats);
-      for (const target of customizedTargets) protectedPaths.add(target);
+      for (const target of customized) protectedPaths.add(target);
       if (packStats.skippedSymlink.length > 0) {
         notRecorded.push(item.id);
         componentResults.push({ ...item, status: "unavailable" });
@@ -416,7 +440,7 @@ export async function applyPersonalization(input: {
       }
       packs.add(item.id);
       componentResults.push(
-        customizedTargets.length > 0 ? { ...item, status: "skipped-customized" } : item,
+        customized.length > 0 ? { ...item, status: "skipped-customized" } : item,
       );
       continue;
     }

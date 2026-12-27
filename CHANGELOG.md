@@ -10,6 +10,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.38.2] - 2026-12-27
+
+### Fixed
+
+- The first `install` keeps a file of yours that has the name of a kit file, such as your own `.cursor/hooks.json`, a rule, or a file in `git-hooks/` or `autogit/`. It names the file and lists it as `protected`. Before, the kit's version replaced it without a message. The same holds for the files that `agent-kit add` brings. Your own commands, skills and scripts were already kept.
+  - Without `.cursor/agent-kit.json`, a file that an older version of the kit wrote is kept as well, because the kit cannot tell it from yours. The message says how to take the kit's version.
+  - Not covered yet: a file that a newer version of the kit brings for the first time still replaces one of yours with the same name, on `update` and on a later `install`. So does the first `install` after an `add`, when you made the file after that `add` or an earlier version of the kit ran it.
+- A second `install` no longer lists files of the kit's own packs and skills as `protected`, which kept them from every later `update`. Lines an earlier version added stay: remove them from `protected` in `.cursor/agent-kit.json` to get updates for those files again.
+- Running `install` again keeps the `overrides` of your manifest, and so the files they pin. Before, it dropped them.
+- `install`, `update` and `doctor --fix-safe` keep your file when a write fails halfway, for example with a full disk. Before, `.claude/settings.json`, `.qwen/settings.json` or `.gitignore` could be left cut off or empty. A `.gitignore` that is not UTF-8 also keeps its lines byte for byte.
+  - A process killed in the middle of a write, or two kit commands that write the same file at the same moment, can still damage a file that the kit writes in place: one with an access list, another owner or a second name (hard link), one with extended attributes on macOS, and any file where `ls` is not the GNU one, such as on Alpine.
+- `install` no longer writes `.claude/commands/agent-kit.md`, `CLAUDE.md` or `.gitignore` through a link that leads out of the project. `install` and `doctor --fix-safe` say so when `.gitignore` is a link, because Git does not read it.
+- A kit file that an interrupted `update` left empty, such as the secret scan, is written again. Before, it counted as your own edit and stayed empty. An interrupted copy now leaves the old file, except where the kit writes in place (above).
+- `agent-kit add` no longer changes the kit version in the manifest: it does not update the core files, so `update` must still see the old version.
+- JSON files that you can write and the kit rewrites keep their permissions, group and access list, for example a `.cursor/context/config.json` that only you can read.
+
 ## [6.38.1] - 2026-12-24
 
 ### Before you update
