@@ -62,11 +62,11 @@
  * active Node). The `printf` then appends the resolver's reason, which names the
  * resolved path, and the command's own exit status is 0.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
 import { STAGING_MERGE_REMOVED_LINES } from "../readiness/staging-merge-route.js";
-import { ensureDir } from "../utils/fs.js";
+import { ensureDir, replaceFile } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 import {
   INTERACTIVE_DENY_RULES,
@@ -587,7 +587,7 @@ export async function writeClaudeSessionStartHook(
 
   if (merged.status !== "unchanged") {
     await ensureDir(path.dirname(abs));
-    await writeFile(abs, merged.content, "utf8");
+    await replaceFile(abs, merged.content);
   }
 
   const written = parseSettingsObject(merged.content);

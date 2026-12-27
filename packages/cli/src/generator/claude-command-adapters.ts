@@ -23,7 +23,7 @@
  * amendment): a `.cursor/commands/<name>.md` that is later removed does not
  * cause this pass to delete the corresponding `.claude/commands/<name>.md`.
  */
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import {
   contentHash,
@@ -32,7 +32,7 @@ import {
   shouldPreserveCustomizedOverlay,
 } from "../lifecycle/overlay.js";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
-import { ensureDir, fileExists } from "../utils/fs.js";
+import { ensureDir, fileExists, replaceFile } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 
 export const CURSOR_COMMANDS_DIR_REL = KIT_PATHS.kit.commands;
@@ -229,7 +229,7 @@ export async function generateCommandAdapters(
 
     if (!(await fileExists(abs))) {
       await ensureDir(path.dirname(abs));
-      await writeFile(abs, rendered, "utf8");
+      await replaceFile(abs, rendered);
       ledger.hashes[relPath] = contentHash(rendered);
       ledgerDirty = true;
       results.push({ relativePath: relPath, status: "applied" });
@@ -251,7 +251,7 @@ export async function generateCommandAdapters(
       continue;
     }
 
-    await writeFile(abs, rendered, "utf8");
+    await replaceFile(abs, rendered);
     ledger.hashes[relPath] = contentHash(rendered);
     ledgerDirty = true;
     results.push({ relativePath: relPath, status: "refreshed" });

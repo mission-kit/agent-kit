@@ -1,6 +1,7 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { CONTEXT_CONFIG_REL, contextConfigPath } from "../lifecycle/context-config.js";
+import { isRealWriteTargetContained } from "../lifecycle/paths.js";
 import type {
   OnboardingState,
   ReadinessAction,
@@ -10,7 +11,7 @@ import type {
   SafeReadinessExecution,
   ScanResult,
 } from "../types.js";
-import { ensureDir, fileExists, readJson, writeJson } from "../utils/fs.js";
+import { ensureDir, fileExists, readJson, replaceFile, writeJson } from "../utils/fs.js";
 import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
 import { detectGitDirty } from "./detect-git.js";
 import { KIT_OWNED_IGNORE_PATTERNS, REQUIRED_SECRET_PATTERNS } from "./detect-repository.js";
@@ -218,8 +219,20 @@ function mergeSecretIgnores(existing: string): string {
   return mergeIgnorePatterns(existing, REQUIRED_SECRET_PATTERNS);
 }
 
+/** Byte for byte: a line of the user may name a file in an encoding that is not UTF-8. */
+const GITIGNORE_ENCODING = "latin1";
+
 function mergeKitOwnedIgnores(existing: string): string {
   return mergeIgnorePatterns(existing, KIT_OWNED_IGNORE_PATTERNS);
+}
+
+const LINKED_IGNORE = "is a symlink: not changed";
+
+/** What a person has to do when `.gitignore` is a link; null when it is not. */
+export function linkedIgnoreNote(changes: readonly SafeReadinessChange[]): string | null {
+  return changes.some((change) => change.evidence.some((line) => line.endsWith(LINKED_IGNORE)))
+    ? "`.gitignore` is a symlink, which Git does not read, so the kit did not add its lines and files such as `.env` are not ignored. Replace the link with a file, then run `agent-kit doctor --fix-safe`."
+    : null;
 }
 
 function recordChange(
@@ -364,14 +377,18 @@ export async function executeSafeReadinessFixes(
   const gitignoreRelativePath = ".gitignore";
   const gitignorePath = path.join(beforeScan.rootDir, gitignoreRelativePath);
   const existingGitignore = (await fileExists(gitignorePath))
-    ? await readFile(gitignorePath, "utf8")
+    ? await readFile(gitignorePath, GITIGNORE_ENCODING)
     : "";
-  const gitignoreAfterSecrets = mergeSecretIgnores(existingGitignore);
+  // Git does not read a `.gitignore` that is a link, and the file can belong to somebody else.
+  const linked = !(await isRealWriteTargetContained(beforeScan.rootDir, gitignorePath));
+  const gitignoreAfterSecrets = linked ? existingGitignore : mergeSecretIgnores(existingGitignore);
   const secretsChanged = gitignoreAfterSecrets !== existingGitignore;
-  const mergedGitignore = mergeKitOwnedIgnores(gitignoreAfterSecrets);
+  const mergedGitignore = linked ? existingGitignore : mergeKitOwnedIgnores(gitignoreAfterSecrets);
   const gitignoreChanged = mergedGitignore !== existingGitignore;
   const kitOwnedChanged = mergedGitignore !== gitignoreAfterSecrets;
-  if (gitignoreChanged && !dryRun) await writeFile(gitignorePath, mergedGitignore, "utf8");
+  if (gitignoreChanged && !dryRun) {
+    await replaceFile(gitignorePath, Buffer.from(mergedGitignore, GITIGNORE_ENCODING));
+  }
   recordChange(
     changes,
     "merge-secret-ignores",
@@ -380,7 +397,11 @@ export async function executeSafeReadinessFixes(
     dryRun,
     relativeEvidence(
       gitignoreRelativePath,
-      secretsChanged ? "required secret patterns are missing" : "required patterns are present",
+      linked
+        ? LINKED_IGNORE
+        : secretsChanged
+          ? "required secret patterns are missing"
+          : "required patterns are present",
     ),
   );
   recordChange(

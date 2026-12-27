@@ -6,7 +6,7 @@
  * settings ledger records.
  * The settings ledger also records a kit row the user had written first, so such a row goes too.
  */
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import {
   CLAUDE_ADAPTER_MARKER,
@@ -25,6 +25,7 @@ import {
 import { isKitStatusLine } from "../generator/claude-statusline-setting.js";
 import { contentHash, loadManagedHashLedger, saveManagedHashLedger } from "../lifecycle/overlay.js";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
+import { replaceFile } from "../utils/fs.js";
 import { coversPath, type HarnessRemoveResult } from "./types.js";
 
 type JsonObject = Record<string, unknown>;
@@ -153,7 +154,7 @@ async function removeSettings(
     );
     if (next) {
       if (Object.keys(next).length === 0) await rm(abs);
-      else await writeFile(abs, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+      else await replaceFile(abs, `${JSON.stringify(next, null, 2)}\n`);
       removed.push(settingsRel);
     }
   }

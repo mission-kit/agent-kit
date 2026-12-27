@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isFactoryCheckout } from "../installs/inspect.js";
 import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
-import { ensureDir, fileExists } from "../utils/fs.js";
+import { ensureDir, fileExists, replaceFile } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 import { CLAUDE_HITL_FALLBACK } from "./claude-command-adapters.js";
 
@@ -79,6 +79,10 @@ async function writeUnlessExists(
 ): Promise<ClaudeKitLoadArtifactResult> {
   const target = path.join(rootDir, relativePath);
   if (await fileExists(target)) {
+    return { relativePath, status: "skipped-customized" };
+  }
+  // A dangling link, or a linked `.claude/`: the file would land outside the project.
+  if (!(await isRealWriteTargetContained(rootDir, target))) {
     return { relativePath, status: "skipped-customized" };
   }
   await ensureDir(path.dirname(target));
@@ -160,7 +164,7 @@ export async function migrateClaudeMdCommitSection(
     return kept("it differs from the text an earlier kit version wrote");
   }
   if (!(await isRealWriteTargetContained(rootDir, target))) return kept("it is behind a symlink");
-  await writeFile(target, plan.content, "utf8");
+  await replaceFile(target, plan.content);
   return {
     written: [CLAUDE_MD_REL],
     message: `${CLAUDE_MD_REL}: removed the "Commit messages" section an earlier kit version wrote (--remove-claude-commit-section).`,
