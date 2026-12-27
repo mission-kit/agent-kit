@@ -1,6 +1,6 @@
 ---
 name: cursor-skills-api
-description: Kit guidance for APIs (REST, GraphQL, gRPC): contract first, versioning, one error envelope, contract tests.
+description: "Kit guidance for APIs (REST, GraphQL, gRPC): contract first, versioning, one error envelope, contract tests."
 version: 0.2.0
 category: api
 ---
