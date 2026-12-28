@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { claudeHarness } from "../harness/claude.js";
 import { buildManifest } from "../lifecycle/apply.js";
+import type { AgentKitManifest } from "../manifest/types.js";
 import { loadRegistry } from "../registry/client.js";
 import { loadPackManifest, packMemberTargets } from "../registry/install.js";
 import { executeSafeReadinessFixes } from "../scanner/safe-fixes.js";
@@ -12,6 +13,7 @@ import type { RepositoryProfile } from "../types.js";
 import { fileExists } from "../utils/fs.js";
 import {
   applyPersonalization,
+  automaticAdditions,
   buildPersonalizationPlan,
   readRepositoryProfile,
   renderProjectContext,
@@ -357,5 +359,52 @@ describe("repository personalization", () => {
     expect(context).not.toContain(
       "Add rows when `/agent-kit-onboard` scaffolds domain skills or personalization installs packs",
     );
+  });
+
+  it("a second run protects only the pack and skill files somebody edited", async () => {
+    const { root, profile, report } = await preparedNodeRepository();
+    const registry = await loadRegistry(REPOSITORY_ROOT);
+    const personalize = (manifest: AgentKitManifest) =>
+      applyPersonalization({
+        rootDir: root,
+        registryRoot: REPOSITORY_ROOT,
+        profile,
+        report,
+        registry,
+        manifest,
+        generatorVersion: "4.4.7",
+      });
+    const rule = ".cursor/rules/cursor-skills-testing.mdc";
+    const skill = ".cursor/skills/community/cursor-skills-node/SKILL.md";
+    const first = await personalize(buildManifest({ version: "4.4.7" }));
+    expect(first.manifest.packs).toContain("quality");
+    expect(first.manifest.protected).not.toContain(rule);
+    const second = await personalize(first.manifest);
+    expect(second.manifest).toEqual(first.manifest);
+
+    await writeFile(path.join(root, rule), "mine\n");
+    await writeFile(path.join(root, skill), "mine\n");
+    const third = await personalize(second.manifest);
+    expect(third.manifest.protected).toEqual(expect.arrayContaining([rule, skill]));
+    expect(await readFile(path.join(root, rule), "utf8")).toBe("mine\n");
+  });
+
+  it("names beforehand what it adds, and nothing that is already in the manifest", async () => {
+    const { root, profile, report } = await preparedNodeRepository();
+    const registry = await loadRegistry(REPOSITORY_ROOT);
+    const input = { registryRoot: REPOSITORY_ROOT, registry, profile, report };
+    const manifest = buildManifest({ version: "4.4.7" });
+    const planned = await automaticAdditions({ ...input, manifest });
+    const applied = await applyPersonalization({
+      ...input,
+      rootDir: root,
+      manifest,
+      generatorVersion: "4.4.7",
+    });
+    const ids = (kind: string) => planned.filter((a) => a.kind === kind).map((a) => a.id);
+    expect(ids("pack")).toEqual(applied.manifest.packs);
+    expect(ids("skill")).toEqual(applied.manifest.skills);
+    expect(planned.flatMap((a) => a.targets).sort()).toEqual([...applied.stats.written].sort());
+    expect(await automaticAdditions({ ...input, manifest: applied.manifest })).toEqual([]);
   });
 });

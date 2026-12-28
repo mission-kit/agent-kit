@@ -80,6 +80,7 @@ Made once by `install.md` / `agent-kit init` and recorded in the manifest. Not w
 | Protected paths | `.cursor/agent-kit.json` → `protected` | never overwritten by kit updates |
 | Claude settings ledger | `.cursor/agent-kit.claude-settings.json` | written by `install` when Claude Code is detected or with `--claude`, and by `update` while the manifest lists `claude`; commit it so deny rows and hooks you deleted from `.claude/settings.json` are not re-added |
 | Qwen Code settings ledger | `.cursor/agent-kit.qwen-settings.json` | the same for `.qwen/settings.json`: written by `install` when Qwen Code is detected or with `--qwen`, and by `update` while the manifest lists `qwen`; commit it so hooks you deleted are not re-added |
+| Codex hooks ledger | `.cursor/agent-kit.codex-hooks.json` | the same for `.codex/hooks.json`: written by `install` when Codex is detected or with `--codex`, and by `update` while the manifest lists `codex`; commit it so hooks you deleted are not re-added |
 
 ## Repo profile (mostly read-only; three confirmable overrides)
 
@@ -215,6 +216,15 @@ Distinct from `agent-kit run`, which spawns `claude` for a one-shot L0 prompt wi
 - **pi argv:** `pi --mode rpc --no-session --offline --no-extensions --extension <provider> --no-skills --no-prompt-templates --no-approve --provider <p> --model <m>`, with the tick prompt and every gate answer sent as rpc `prompt` commands on stdin (one pi child per tick). A prompt that opens with `/run-plan` gets the same pointer to `.cursor/commands/run-plan.md` as on `codex`.
 - **Omarchy:** the provider comes from `omarchy-models overlay pi <recipe>` (Omarchy regenerates its own overlay file; the kit never edits it). A stopped recipe that fits is started with `omarchy-models start <recipe>` first (driver mode: `model_loading` events). The kit never stops, removes or sets up a model.
 - **Ollama, LM Studio, llama.cpp:** a temporary OpenAI-compatible provider extension in a kit-owned temp directory, removed after the tick, with a placeholder key. Nothing is written to `~/.pi`, `~/.config/omarchy` or `~/.config/hypr`.
+- **On any Linux, without Omarchy:** start one server yourself on the port the kit reads, then run `agent-kit models`. The kit prints these commands when no server answers, and never runs them:
+
+  | Server | Command | Notes |
+  |--------|---------|-------|
+  | Ollama | `OLLAMA_CONTEXT_LENGTH=64000 ollama serve` | The default context is 4096 tokens with less than 24 GiB of VRAM, too little for a tick; Ollama asks for at least 64000 for coding tools ([context length](https://docs.ollama.com/context-length)). If Ollama runs as a system service, set the variable there |
+  | LM Studio | `lms server start --port 1234` | Without `--port` it takes the last port used ([lms](https://lmstudio.ai/docs/cli/serve/server-start)) |
+  | llama.cpp | `llama-server --jinja --port 8080 -m <file.gguf>` | `--jinja` turns tool calls on ([function calling](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md)); `-c <tokens>` limits the context when memory is short |
+
+  You also need `pi` on PATH ([pi.dev](https://pi.dev)).
 - **Explicit-only, no fallback, no `--on-limit`:** `auto` never picks it; a missing pi, an unknown id or a model that does not fit stops the run naming `agent-kit models`; `--on-limit` is refused with `--backend local`.
 - **Small models may not finish a tick:** a provider error, a refused prompt, a non-zero pi exit, no sentinel with no to-do completed, or a `continue` that left the plan and HANDOFF unchanged stops the run as a failed tick, never a success; what HANDOFF says is not checked and there is no turn or time cap (`docs/model-roles-capability-matrix.md`).
 

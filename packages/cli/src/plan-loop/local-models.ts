@@ -448,6 +448,33 @@ export async function discoverLocalModels(
   };
 }
 
+/** Commands that start each server on the port the kit reads (vendor docs read 2026-12-26). */
+const START_COMMANDS: readonly [name: string, command: string][] = [
+  ["Ollama", "OLLAMA_CONTEXT_LENGTH=64000 ollama serve"],
+  ["LM Studio", "lms server start --port 1234"],
+  ["llama.cpp", "llama-server --jinja --port 8080 -m <file.gguf>"],
+];
+
+/**
+ * What is missing for a first local run, in the text report only; the JSON contract does not
+ * change. The kit prints the command and never runs it.
+ */
+export function localModelsNextSteps(report: LocalModelsReport): string[] {
+  const lines: string[] = [];
+  if (report.sources.every((s) => !s.ok)) {
+    const width = Math.max(...START_COMMANDS.map(([name]) => name.length));
+    lines.push(
+      "Next: start one model server on this machine, then run this command again:",
+      ...START_COMMANDS.map(([name, command]) => `  ${name.padEnd(width)}  ${command}`),
+    );
+  } else if (report.models.length === 0) {
+    lines.push("Next: a server answered with no text model; download one with it.");
+  }
+  if (!report.pi.found)
+    lines.push("Next: install pi, which runs the model for the kit (https://pi.dev).");
+  return lines;
+}
+
 /** Compact text table for `agent-kit models` without `--json`. */
 export function renderLocalModels(report: LocalModelsReport): string {
   const lines: string[] = [];
@@ -477,5 +504,7 @@ export function renderLocalModels(report: LocalModelsReport): string {
     lines.push(`${s.source}: ${s.ok ? "ok" : "unavailable"}${s.note ? ` (${s.note})` : ""}`);
   }
   lines.push(`pi: ${report.pi.found ? "found" : "not on PATH (no model is runnable)"}`);
+  const next = localModelsNextSteps(report);
+  if (next.length > 0) lines.push("", ...next);
   return lines.join("\n");
 }

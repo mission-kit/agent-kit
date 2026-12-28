@@ -11,6 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { kitPathAt } from "../migrate/mapping.js";
 import {
   FIXTURE_PACK_ID,
   fixtureContent,
@@ -27,7 +28,7 @@ const PENDING = {
    * Generated files whose text names `.cursor/`; `<kit>` is either kit folder. This one is
    * permanent: the report names the home-level `~/.cursor` of old installs.
    */
-  text: ["<kit>/context/install-health.json"],
+  text: ["<kit>/local/install-health.json"],
 };
 
 function loadAt(target: string) {
@@ -79,7 +80,7 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
       pack: FIXTURE_PACK_ID,
       harnesses: ["claude"],
     });
-    const manifestRel = `${target}/agent-kit.json`;
+    const manifestRel = kitPathAt(target, "agent-kit.json");
     expect(installed.manifestPath).toBe(manifestRel);
     const manifest = JSON.parse(await readFile(path.join(root, manifestRel), "utf8"));
     expect(manifest.protected).toEqual(
@@ -87,7 +88,7 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
         `${target}/HANDOFF.md`,
         `${target}/plans/**`,
         `${target}/memory/**`,
-        `${target}/context/config.json`,
+        kitPathAt(target, "context/config.json"),
       ]),
     );
 
@@ -146,7 +147,7 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
     await write(`${target}/commands/run-plan.md`, "# Run plan\n");
     // What the other folder holds must not count: neither its plan nor its lease.
     await write(`${other}/HANDOFF.md`, "# HANDOFF\n\n- **Plan:** `b.plan.md`\n");
-    await write(`${other}/context/run-plan-all.lock`, "not a lease");
+    await write(kitPathAt(other, "context/run-plan-all.lock"), "not a lease");
     const before = await listTree(root);
 
     const held = cli.acquireQueueLease(root);
@@ -169,7 +170,7 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
       );
       await cli.writePlanIndex(root);
       const index = JSON.parse(
-        await readFile(path.join(root, target, "context/plan-index.json"), "utf8"),
+        await readFile(path.join(root, kitPathAt(target, "context/plan-index.json")), "utf8"),
       );
       expect(index.plans).toMatchObject([{ file: "a.plan.md", role: "active" }]);
 
@@ -180,8 +181,9 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
       });
 
       const added = (await listTree(root)).filter((rel) => !before.includes(rel));
-      expect(added).toContain(`${target}/context/run-plan-all.lock`);
-      expect(added.filter((rel) => !rel.startsWith(`${target}/context/`))).toEqual([]);
+      expect(added).toContain(kitPathAt(target, "context/run-plan-all.lock"));
+      const state = path.posix.dirname(kitPathAt(target, "context/run-plan-all.lock"));
+      expect(added.filter((rel) => !rel.startsWith(`${state}/`))).toEqual([]);
     } finally {
       held.handle.release();
     }
@@ -217,10 +219,13 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
       ".claude",
       ".qwen/commands",
       ".qwen/settings.json",
+      ".agents/skills",
+      ".codex/hooks.json",
       "autogit",
       "git-hooks",
       "AGENTS.md",
       "CLAUDE.md",
+      ".gitignore",
     ]);
     const ignored = [
       "HANDOFF.md",
@@ -242,7 +247,7 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
       "context/worktrees/",
       "loop-logs/",
     ];
-    expect(cli.KIT_OWNED_IGNORE_PATTERNS).toEqual(ignored.map((rel) => `${target}/${rel}`));
+    expect(cli.KIT_OWNED_IGNORE_PATTERNS).toEqual(ignored.map((rel) => kitPathAt(target, rel)));
 
     const root = await makeTempDir("ak-kit-root-scan-");
     execFileSync("git", ["init", "-q", "-b", "main"], { cwd: root });
@@ -250,17 +255,17 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
     const made = fixes.changes.filter((c) => c.id === "ensure-agent-kit-directory");
     expect(made.map((c) => c.path)).toEqual([
       target,
-      ...["context", "context/current", "context/backups", "plans", "memory"].map(
-        (rel) => `${target}/${rel}`,
+      ...["context", "context/current", "context/backups", "plans", "memory"].map((rel) =>
+        kitPathAt(target, rel),
       ),
     ]);
     // What git does with the written lines, not only their text.
     const check = (rel: string) =>
       spawnSync("git", ["check-ignore", "-q", rel], { cwd: root }).status === 0;
     for (const rel of ignored) {
-      const file = rel.endsWith("/") ? `${rel}x` : rel;
-      expect(check(`${target}/${file}`), file).toBe(true);
-      expect(check(`x${target}/${file}`), file).toBe(false);
+      const file = kitPathAt(target, rel.endsWith("/") ? `${rel}x` : rel);
+      expect(check(file), file).toBe(true);
+      expect(check(`x${file}`), file).toBe(false);
     }
     expect(check(`${target}/plans/a.plan.md`)).toBe(false);
 
@@ -281,7 +286,7 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
       await mkdir(path.dirname(path.join(root, rel)), { recursive: true });
       await writeFile(path.join(root, rel), "x\n");
     };
-    await write(`${target}/agent-kit.json`);
+    await write(kitPathAt(target, "agent-kit.json"));
     for (const { target: rel } of cli.L0_ARTIFACTS) await write(rel);
     expect(await cli.detectIde(root)).toMatchObject({ ide: "unknown" });
     await write(".cursor/rules/mine.mdc");
@@ -305,7 +310,7 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
     };
     await write(`${target}/HANDOFF.md`, `# HANDOFF\n\n${"notes\n".repeat(200)}`);
     await write(`${target}/commands/start-project.md`, "# x\n");
-    await write(`${target}/dogfood/README.md`, "### Unprocessed Files\n\n- `note.md`\n");
+    await write(kitPathAt(target, "dogfood/README.md"), "### Unprocessed Files\n\n- `note.md`\n");
     const { additional_context: session } = await cli.buildSessionStartAdditionalContext(
       root,
       {},
@@ -315,6 +320,7 @@ describe.each(TESTED_KIT_ROOTS)("target root %s", (target) => {
       cli.HARD_RULES,
       cli.PI_HOST_HITL,
       cli.QWEN_HOST_HITL,
+      cli.CODEX_HOST_HITL,
       cli.DOGFOOD_INBOX_HINT,
       cli.buildPreCompactUserMessage({}).user_message,
       cli.buildPreCompactUserMessage({ context_usage_percent: 99 }).user_message,

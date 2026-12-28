@@ -37,11 +37,7 @@ export const RETIRED_MANAGED_FILES: readonly RetiredManagedFile[] = [
 ];
 
 export type RetiredOutcome =
-  | "absent"
-  | "removed"
-  | "preserved-customized"
-  | "skipped-protected"
-  | "skipped-symlink";
+  "absent" | "removed" | "preserved-customized" | "skipped-protected" | "skipped-symlink";
 
 export interface RetiredResult {
   path: string;

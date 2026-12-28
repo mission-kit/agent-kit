@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dadado/agent-kit/registry/schemas/persona-pack.json",
+  "title": "Agent Kit Persona Pack",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "displayName", "intent"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "minLength": 3,
+      "maxLength": 20
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 30
+    },
+    "intent": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "chatHints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tone": { "type": "string", "maxLength": 50 },
+        "confirmation": { "type": "string", "maxLength": 50 },
+        "progress": { "type": "string", "maxLength": 50 }
+      }
+    },
+    "cliBanners": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tickStart": { "type": "string", "maxLength": 40 },
+        "tickEnd": { "type": "string", "maxLength": 40 },
+        "phaseComplete": { "type": "string", "maxLength": 40 }
+      }
+    },
+    "ansiPalette": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": { "type": "string" },
+        "secondary": { "type": "string" },
+        "accent": { "type": "string" }
+      }
+    }
+  }
+}

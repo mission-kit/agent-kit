@@ -134,6 +134,9 @@ const ls = (...args: string[]) =>
   );
 let lsShowsLists: Promise<boolean> | undefined;
 
+/** GNU, and the Rust coreutils of Ubuntu since 25.10 (0.2.2 and 0.10.0 were checked). */
+const LS_WITH_LISTS = /\((?:GNU coreutils|uutils coreutils\) (?!0\.[01]\.))/;
+
 /**
  * Whether the file has an access list. Node does not read them; `ls` marks them with a `+` after
  * the mode. The `ls` of BusyBox (Alpine) has no such mark, so only one that is known to show it
@@ -144,7 +147,7 @@ async function accessList(target: string): Promise<"yes" | "no" | "unknown"> {
   lsShowsLists ??=
     process.platform === "darwin"
       ? Promise.resolve(true)
-      : ls("--version").then((version) => version.includes("GNU coreutils"));
+      : ls("--version").then((version) => LS_WITH_LISTS.test(version));
   const mark = /^\S{10}(.)/.exec(await ls("-ld", "--", target))?.[1];
   if (mark === "+") return "yes";
   return (await lsShowsLists) && (mark === " " || mark === ".") ? "no" : "unknown";

@@ -6,7 +6,8 @@ on:
   # of their own: the two long-lived branches and release tags.
   push:
     branches: [main, staging]
-    tags: ["v*"]
+    # `next-v*`: the public tag of a prerelease (scripts/release-names.mjs). Private tags are `v*`.
+    tags: ["v*", "next-v*"]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -107,7 +108,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -248,7 +249,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -381,7 +382,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -415,7 +416,7 @@ jobs:
 
       - name: Mint public repo App token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
         with:
           client-id: ${{ vars.PUBLIC_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.PUBLIC_SYNC_APP_PRIVATE_KEY }}
@@ -434,7 +435,9 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           # Slug for gh --repo is derived from this URL in sync-public.mjs (no hardcoded PUBLIC_REPO_SLUG).
           PUBLIC_REPO_URL: ${{ vars.PUBLIC_REPO_URL || 'https://github.com/mission-kit/agent-kit.git' }}
-          PUBLIC_BRANCH: main
+          # A prerelease tag (v7.0.0-rc.1) goes to the public branch `next`. Installed kits
+          # update from public main. sync-public.mjs refuses the other two combinations.
+          PUBLIC_BRANCH: ${{ (startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) && 'next' || 'main' }}
           # Default: auto-merge after create/update. Set repo/org var to "false" to opt out.
           PUBLIC_SYNC_AUTO_MERGE: ${{ vars.PUBLIC_SYNC_AUTO_MERGE || 'true' }}
           # After the sync PR merges, create/update the public GitHub Release for this version.
@@ -444,8 +447,8 @@ jobs:
 
   # ── Publish @dadado/agent-kit-cli to npm (public tag only) ──
   # Public-origin only (ADR 2026-10-26_npm-publish-from-public-repo-oidc-provenance):
-  # runs on the public v* tag that sync-public creates for the synced commit, never
-  # on the private origin or a fork. npm trusted publishing (OIDC) needs no secret,
+  # runs on the public tag that sync-public creates for the synced commit (v*, or next-v*
+  # for a prerelease), never on the private origin or a fork. npm trusted publishing (OIDC) needs no secret,
   # rejects self-hosted runners and makes provenance only from a public repo, so
   # runs-on is pinned to ubuntu-latest and not to vars.CI_RUNNER. The trust binds
   # the repository and this workflow filename only. The public `v*` tag ruleset
@@ -453,7 +456,8 @@ jobs:
   # force-move of `v*` tags for everyone (no bypass actor); it has no creation
   # rule, so who can create the triggering tag is limited by the public repo's
   # collaborator set (sole admin today). Accepted as applied on 2026-10-27: an
-  # admin bypass for a creation rule would also re-allow tag delete/move.
+  # admin bypass for a creation rule would also re-allow tag delete/move. The ruleset has to
+  # cover `next-v*` too before the first prerelease (docs/repository-boundaries.md).
   # Pinned in packages/cli/src/dashboard/ci-private-origin-allowlist.test.ts
   # (no secrets, ubuntu-latest, id-token: write).
   # Public-origin slugs: agent-kit-startup/agent-kit (pre-transfer), mission-kit/agent-kit
@@ -467,7 +471,7 @@ jobs:
       (github.repository == 'agent-kit-startup/agent-kit'
         || github.repository == 'mission-kit/agent-kit'
         || github.repository == 'mission-kit/cli')
-      && startsWith(github.ref, 'refs/tags/v')
+      && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/next-v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -482,7 +486,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -506,10 +510,15 @@ jobs:
         run: |
           set -euo pipefail
           version="$(node -p 'require("./packages/cli/package.json").version')"
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match packages/cli/package.json version $version; npm publish did not run."
+          expected="$(node scripts/release-names.mjs tag "$version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match packages/cli/package.json version $version ($expected); npm publish did not run."
             exit 1
           fi
+          # npm gives `latest` to any version published without --tag, also to 7.0.0-rc.1 or to
+          # 6.39.1 after 7.0.0. The assignment stops the job when the script fails.
+          dist_tag="$(node scripts/release-names.mjs dist-tag @dadado/agent-kit-cli "$version")"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
           published="$(npm view "@dadado/agent-kit-cli@$version" version 2>/dev/null || true)"
           if [ "$published" = "$version" ]; then
             echo "::notice::@dadado/agent-kit-cli@$version is already on npm; publish skipped."
@@ -531,7 +540,9 @@ jobs:
       - name: Publish (trusted publishing, provenance)
         if: steps.version.outputs.skip != 'true'
         working-directory: packages/cli
-        run: npm publish --provenance --access public
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
+        run: npm publish --provenance --access public --tag "${DIST_TAG:?}"
 
   # Oligarchy rules engine (packages/game-engine, @missionkit/oligarchy - renamed from
   # @dadado/oligarchy-engine by plan missionkit-rename-2026-11-22 r2, Apache-2.0):
@@ -548,6 +559,7 @@ jobs:
         || github.repository == 'mission-kit/agent-kit'
         || github.repository == 'mission-kit/cli')
       && startsWith(github.ref, 'refs/tags/v')
+      && !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -559,7 +571,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -599,6 +611,8 @@ jobs:
             echo "::error::npm view $name failed (not E404); nothing was published."
             exit 1
           fi
+          dist_tag="$(node ../../scripts/release-names.mjs dist-tag "$name" "$version")"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
           published="$(npm view "$name@$version" version 2>/dev/null || true)"
           if [ "$published" = "$version" ]; then
             echo "::notice::$name@$version is already on npm; publish skipped."
@@ -632,14 +646,18 @@ jobs:
       - name: Publish dry run
         if: steps.version.outputs.mode != 'skip'
         working-directory: packages/game-engine
-        run: npm publish --dry-run --access public
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag || 'latest' }}
+        run: npm publish --dry-run --access public --tag "$DIST_TAG"
 
       # npm (not pnpm) publishes, so the npm >= 11.5.1 above does the OIDC exchange.
       # The engine package has no dependencies to rewrite.
       - name: Publish (trusted publishing, provenance)
         if: steps.version.outputs.mode == 'publish'
         working-directory: packages/game-engine
-        run: npm publish --provenance --access public
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
+        run: npm publish --provenance --access public --tag "${DIST_TAG:?}"
 
   # The `missionkit` wrapper (packages/missionkit): same trust as publish-npm (public
   # origin, hosted runner, OIDC, provenance, no secret), its own npm Trusted Publisher row
@@ -655,7 +673,7 @@ jobs:
       (github.repository == 'agent-kit-startup/agent-kit'
         || github.repository == 'mission-kit/agent-kit'
         || github.repository == 'mission-kit/cli')
-      && startsWith(github.ref, 'refs/tags/v')
+      && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/next-v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -667,7 +685,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -698,8 +716,9 @@ jobs:
             echo "::error::packages/missionkit/package.json name is $name, not missionkit."
             exit 1
           fi
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match packages/missionkit/package.json version $version; npm publish did not run."
+          expected="$(node ../../scripts/release-names.mjs tag "$version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match packages/missionkit/package.json version $version ($expected); npm publish did not run."
             exit 1
           fi
           if [ "$version" != "$cli" ] || [ "$dep" != "$cli" ]; then
@@ -707,6 +726,8 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          dist_tag="$(node ../../scripts/release-names.mjs dist-tag "$name" "$version")"
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
           published="$(npm view "missionkit@$version" version 2>/dev/null || true)"
           if [ "$published" = "$version" ]; then
             echo "::notice::missionkit@$version is already on npm; publish skipped."
@@ -718,7 +739,9 @@ jobs:
       - name: Publish dry run
         if: steps.version.outputs.skip != 'true'
         working-directory: packages/missionkit
-        run: npm publish --dry-run --access public
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag || 'latest' }}
+        run: npm publish --dry-run --access public --tag "$DIST_TAG"
 
       # publish-npm finished, but the registry can lag: publish only once the exact
       # dependency resolves, or `npx missionkit@latest` would fail for users meanwhile.
@@ -744,9 +767,13 @@ jobs:
       - name: Publish (trusted publishing, provenance)
         if: steps.version.outputs.skip != 'true'
         working-directory: packages/missionkit
-        run: npm publish --provenance --access public
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
+        run: npm publish --provenance --access public --tag "${DIST_TAG:?}"
 
   # ── Republish the remote MCP server entry on the official MCP registry (public tag only) ──
+  # Prerelease tags (v7.0.0-rc.1) do not run this job, sync-landing, deploy-mcp and
+  # listing-drift: those surfaces show released versions only.
   # ADR 2026-12-19_remote-mcp-server-free-read-only (points 7 and 8). Public-origin only,
   # like publish-npm: the fourth public-origin guard site (the count is pinned in
   # packages/cli/src/dashboard/ci-private-origin-allowlist.test.ts). The registry namespace
@@ -762,6 +789,7 @@ jobs:
         || github.repository == 'mission-kit/agent-kit'
         || github.repository == 'mission-kit/cli')
       && startsWith(github.ref, 'refs/tags/v')
+      && !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -815,16 +843,28 @@ jobs:
         run: |
           set -euo pipefail
           body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"publish-mcp-registry","version":"0"}}}'
+          answer="$RUNNER_TEMP/mcp-live.json"
+          # In v6.36.0, v6.37.0 and v6.38.1 one runner timed out on all 60 attempts and the next
+          # runner was answered on its first. Ten in a row without an HTTP answer end the job.
+          silent=0
           for attempt in $(seq 1 60); do
-            served="$(curl --silent --max-time 15 \
+            rm -f "$answer"
+            probe="$(curl --silent --max-time 15 --output "$answer" \
+              --write-out 'HTTP %{http_code}, curl exit %{exitcode}, ip %{remote_ip}, connect %{time_connect}s, tls %{time_appconnect}s, total %{time_total}s' \
               -H 'content-type: application/json' \
               -H 'accept: application/json, text/event-stream' \
-              -d "$body" "$MCP_ENDPOINT" | jq -r '.result.serverInfo.version // empty' || true)"
+              -d "$body" "$MCP_ENDPOINT" || true)"
+            served="$(jq -r '.result.serverInfo.version // empty' "$answer" 2>/dev/null || true)"
             if [ "$served" = "$VERSION" ]; then
-              echo "$MCP_ENDPOINT serves $VERSION"
+              echo "$MCP_ENDPOINT serves $VERSION ($probe)"
               exit 0
             fi
-            echo "attempt $attempt: live version is '${served:-unknown}', waiting for $VERSION"
+            echo "attempt $attempt: live version is '${served:-unknown}', waiting for $VERSION ($probe)"
+            case "$probe" in "HTTP 000"*) silent=$((silent + 1)) ;; *) silent=0 ;; esac
+            if [ "$silent" -ge 10 ]; then
+              echo "::error::This runner got no HTTP answer from $MCP_ENDPOINT in $silent attempts in a row ($probe); the registry entry was not published. When the endpoint answers elsewhere, rerun the failed job on this tag: it gets another runner."
+              exit 1
+            fi
             sleep 30
           done
           echo "::error::$MCP_ENDPOINT did not serve $VERSION within 30 minutes; the registry entry was not published."
@@ -832,7 +872,7 @@ jobs:
 
       - name: Install cosign
         if: steps.version.outputs.skip != 'true'
-        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
 
       - name: Download and verify mcp-publisher
         if: steps.version.outputs.skip != 'true'
@@ -888,7 +928,7 @@ jobs:
         || github.repository == 'mission-kit/agent-kit-dev')
       && needs.build.result == 'success'
       && (needs.sync-public.result == 'success' || needs.sync-public.result == 'skipped')
-      && (startsWith(github.ref, 'refs/tags/v')
+      && ((startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-'))
           || (github.event_name == 'workflow_dispatch'
               && github.event.inputs.sync_landing == 'true'))
     # actions: read for the HOL release gate (reads workflow runs and jobs).
@@ -907,7 +947,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -973,6 +1013,7 @@ jobs:
       (github.repository == 'agent-kit-startup/agent-kit-dev'
         || github.repository == 'mission-kit/agent-kit-dev')
       && startsWith(github.ref, 'refs/tags/v')
+      && !contains(github.ref_name, '-')
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-latest"') }}
     steps:
       - name: Job temp dir in RUNNER_TEMP
@@ -987,7 +1028,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -1047,6 +1088,7 @@ jobs:
       !cancelled()
       && needs.sync-public.result == 'success'
       && startsWith(github.ref, 'refs/tags/v')
+      && !contains(github.ref_name, '-')
     continue-on-error: true
     timeout-minutes: 10
     permissions:
@@ -1065,7 +1107,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -1118,7 +1160,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -1163,7 +1205,7 @@ jobs:
 
       - name: Mint public repo App token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3.5.0
         with:
           client-id: ${{ vars.PUBLIC_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.PUBLIC_SYNC_APP_PRIVATE_KEY }}
@@ -1178,8 +1220,9 @@ jobs:
             exit 1
           fi
           slug="$(printf '%s' "$PUBLIC_REPO_URL" | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##')"
-          tag="$GITHUB_REF_NAME"
-          tarball="dist/engine/agent-kit-engine-${tag#v}.tar.gz"
+          version="${GITHUB_REF_NAME#v}"
+          tag="$(node scripts/release-names.mjs tag "$version")"
+          tarball="dist/engine/agent-kit-engine-$version.tar.gz"
           if [ ! -f "$tarball" ]; then
             echo "::error::$tarball not found: the tag does not match the CLI package version."
             exit 1

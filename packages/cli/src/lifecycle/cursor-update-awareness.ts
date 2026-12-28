@@ -142,11 +142,7 @@ function missingInventoryMessage(): string {
 }
 
 export type CursorAwarenessStatus =
-  | "current"
-  | "gaps-found"
-  | "skipped-disabled"
-  | "skipped-interval"
-  | "error";
+  "current" | "gaps-found" | "skipped-disabled" | "skipped-interval" | "error";
 
 export type CursorAwarenessSeverity = "info" | "advisory" | "stale";
 

@@ -148,6 +148,44 @@ describe("ci.yml private-origin allowlist pin", () => {
   );
 
   it.skipIf(!ciPresent)(
+    "keeps a prerelease tag away from public main, npm latest and the live surfaces",
+    () => {
+      const notPrerelease = "!contains(github.ref_name, '-')";
+      // The engine has its own version, so its own dist-tag would be `latest` on a prerelease tag.
+      for (const job of [
+        "publish-oligarchy-engine",
+        "publish-mcp-registry",
+        "deploy-mcp",
+        "listing-drift",
+      ]) {
+        expect(jobBlock(job), job).toContain(`      && ${notPrerelease}\n`);
+      }
+      // A dispatch from a branch with a dash in its name still runs.
+      expect(jobBlock("sync-landing")).toContain(
+        `((startsWith(github.ref, 'refs/tags/v') && ${notPrerelease})`,
+      );
+      expect(jobBlock("sync-public")).toContain(
+        "PUBLIC_BRANCH: ${{ (startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-')) && 'next' || 'main' }}\n",
+      );
+      const publishes = body.match(/run: npm publish .*/g) ?? [];
+      expect(publishes).toHaveLength(5);
+      for (const line of publishes) expect(line).toMatch(/ --tag "\$(\{DIST_TAG:\?\}|DIST_TAG)"$/);
+      // What the script answers is in scripts/release-names.test.mjs.
+      const chosen = body.match(
+        /dist_tag="\$\(node (\.\.\/){0,4}scripts\/release-names\.mjs dist-tag /g,
+      );
+      expect(chosen).toHaveLength(3);
+      // The public tag of a prerelease starts the two npm jobs and nothing else.
+      expect(body).toContain('tags: ["v*", "next-v*"]');
+      const onNextTag = "startsWith(github.ref, 'refs/tags/next-v')";
+      expect(body.split(onNextTag)).toHaveLength(3);
+      for (const job of ["publish-npm", "publish-missionkit"]) {
+        expect(jobBlock(job), job).toContain(onNextTag);
+      }
+    },
+  );
+
+  it.skipIf(!ciPresent)(
     "publishes the Oligarchy engine the same way, only a new version, and never game content",
     () => {
       // @missionkit/oligarchy (ex @dadado/oligarchy-engine, rename r2) has its own Trusted Publisher row (ci.yml, no environment).
@@ -198,7 +236,8 @@ describe("ci.yml private-origin allowlist pin", () => {
       expect(block).not.toContain("CI_RUNNER");
       expect(block).not.toContain(allowlist);
       expect(block).toContain("working-directory: packages/missionkit");
-      expect(block).toContain('"$GITHUB_REF_NAME" != "v$version"');
+      expect(block).toContain('scripts/release-names.mjs tag "$version"');
+      expect(block).toContain('"$GITHUB_REF_NAME" != "$expected"');
       expect(block).toContain('[ "$dep" != "$cli" ]');
       expect(block).toContain('npm view "missionkit@$version" version');
       expect(block).toContain('npm view "@dadado/agent-kit-cli@$VERSION" version');

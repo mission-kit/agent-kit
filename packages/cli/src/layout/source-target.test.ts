@@ -5,8 +5,9 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { AgentKitManifest } from "../manifest/types.js";
+import { kitPathAt } from "../migrate/mapping.js";
 import type { PackMember } from "../registry/install.js";
 import {
   FIXTURE_PACK_ID,
@@ -52,7 +53,11 @@ describe.each(TESTED_KIT_ROOTS)("source and target with the target root %s", (ta
     for (const a of cli.L0_ARTIFACTS) {
       expect(a.target.startsWith(`${target}/`) || !a.source.startsWith(`${SOURCE}/`)).toBe(true);
       if (a.source.startsWith("registry/")) continue;
-      expect(a.target).toBe(a.source.replace(/^\.cursor\//, `${target}/`));
+      expect(a.target).toBe(
+        a.source.startsWith(`${SOURCE}/`)
+          ? kitPathAt(target, a.source.slice(SOURCE.length + 1))
+          : a.source,
+      );
       expect(cli.registrySourceOf(a.target)).toBe(a.source);
     }
     expect(cli.installTargetOf(".cursor/unnamed/x.md")).toBe(`${target}/unnamed/x.md`);
@@ -102,7 +107,7 @@ describe.each(TESTED_KIT_ROOTS)("source and target with the target root %s", (ta
       protected: [command("qa")],
     };
     await put(root, command("qa"), "protected body\n");
-    await put(root, `${target}/context/config.json`, "{}\n");
+    await put(root, kitPathAt(target, "context/config.json"), "{}\n");
     await cli.syncFromManifest(registry.root, root, manifest);
     await put(root, command("run-plan"), "edited body\n");
     await put(root, command("mine"), "user body\n");
@@ -189,11 +194,11 @@ describe.each(TESTED_KIT_ROOTS)("source and target with the target root %s", (ta
     const { isProtectedPath, normalizeProtectedGlobs } = await loadAt(target);
     const globs = normalizeProtectedGlobs([`${target}/context/**`]);
     expect(globs).toEqual([
-      `${target}/context/config.json`,
-      `${target}/context/current/**`,
-      `${target}/context/backups/**`,
+      kitPathAt(target, "context/config.json"),
+      kitPathAt(target, "context/current/**"),
+      kitPathAt(target, "context/backups/**"),
     ]);
-    expect(isProtectedPath(`${target}/context/templates/plan.md`, globs)).toBe(false);
+    expect(isProtectedPath(kitPathAt(target, "context/templates/plan.md"), globs)).toBe(false);
   });
 
   it("counts kit files by target in the install preview", async () => {
@@ -208,7 +213,9 @@ describe.each(TESTED_KIT_ROOTS)("source and target with the target root %s", (ta
     );
     expect(preview.root.map((entry) => entry.path)).not.toContain(`${target}/`);
     expect(cli.cursorArea(`${target}/hooks.json`)).toBe("hooks");
-    expect(cli.formatInstallPreview(preview)[1]).toContain(`plus ${target}/agent-kit.json`);
+    expect(cli.formatInstallPreview(preview)[1]).toContain(
+      `plus ${kitPathAt(target, "agent-kit.json")}`,
+    );
   });
 
   it("points the Claude Code hooks, deny rows and adapters at the target", async () => {
@@ -242,26 +249,12 @@ describe.each(TESTED_KIT_ROOTS)("source and target with the target root %s", (ta
   });
 });
 
-it("follows a kit folder that changes depth, by its most specific key", async () => {
-  const MODULE = "../../../../dashboard/lib/kit-paths.mjs";
-  vi.resetModules();
-  vi.doMock(MODULE, async (importOriginal) => {
-    const original =
-      await importOriginal<typeof import("../../../../dashboard/lib/kit-paths.mjs")>();
-    const layout = original.kitLayout({ target: ".missionkit" });
-    const kit = { ...layout.KIT_PATHS.kit, templates: ".missionkit/templates" };
-    return { ...original, ...layout, KIT_PATHS: { ...layout.KIT_PATHS, kit } };
-  });
-  try {
-    const { installTargetOf, registrySourceOf } = await import("../registry/paths.js");
-    const source = ".cursor/context/templates/plan.md";
-    expect(installTargetOf(source)).toBe(".missionkit/templates/plan.md");
-    expect(registrySourceOf(".missionkit/templates/plan.md")).toBe(source);
-    expect(installTargetOf(".cursor/context/config.example.json")).toBe(
-      ".missionkit/context/config.example.json",
-    );
-  } finally {
-    vi.doUnmock(MODULE);
-    vi.resetModules();
-  }
+it("follows the names of the 7 layout, by their most specific key", async () => {
+  const { installTargetOf, registrySourceOf } = await loadAt(".missionkit");
+  const source = ".cursor/context/templates/plan.md";
+  expect(installTargetOf(source)).toBe(".missionkit/templates/plan.md");
+  expect(registrySourceOf(".missionkit/templates/plan.md")).toBe(source);
+  expect(installTargetOf(".cursor/context/config.example.json")).toBe(
+    ".missionkit/config.example.json",
+  );
 });

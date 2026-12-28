@@ -9,11 +9,11 @@ Name repos by URL and role. Do not write "this repo is `agent-kit-dev`" in allow
 | Repo | Role |
 |------|------|
 | [agent-kit-dev](https://github.com/agent-kit-startup/agent-kit-dev) (private) | Factory: CLI, sync tooling, dogfood. Daily flow: `git staging` → `git prod` → allowlist sync. |
-| [agent-kit](https://github.com/mission-kit/agent-kit) (public) | Storefront and **canonical registry** (`registry/**`). Consumers install from here; registry PRs land here. |
+| [agent-kit](https://github.com/mission-kit/agent-kit) (public) | Storefront. Consumers install from here, `registry/**` included; outside PRs start here and are applied in the factory. |
 
 Projects that install Agent Kit receive only `.cursor/` + `autogit/` + the manifest, never the whole monorepo.
 
-**Three layers:** local scratch (HANDOFF/plans, gitignored) · private Git (factory) · public (storefront + registry SoT). Cheat sheet: [repository-boundaries.md](repository-boundaries.md#cheat-sheet-three-layers). Topology phases: [topology-private-public.md](topology-private-public.md).
+**Three layers:** local scratch (HANDOFF/plans, gitignored) · private Git (factory) · public (storefront). Cheat sheet: [repository-boundaries.md](repository-boundaries.md#cheat-sheet-three-layers). Topology phases: [topology-private-public.md](topology-private-public.md).
 
 ## Repository layout
 
@@ -125,7 +125,7 @@ implementation under test rather than a copy. `dashboard/README.md` documents th
 
 `pnpm mc:smoke` starts the built CLI on a fixture workspace in a temp dir and drives three journeys in
 headless Chromium: the plan panel renders, saving a setting changes the file and the page, and a plan
-change arrives over SSE as a second, newer event. It is not part of `pnpm test`. Factory only: the
+change arrives over SSE as a second, newer event while the More menu stays open. It is not part of `pnpm test`. Factory only: the
 script is not in the public sync, and `playwright-core` is a dev dependency of the workspace root.
 
 ```bash
@@ -165,7 +165,7 @@ No tool compares a raise with the Ask in the PR body: the reviewer does.
 - Root `README.md` is the **consumer storefront** (synced). Maintainer depth belongs here and in [CONTRIBUTING.md](CONTRIBUTING.md), not in the root README body.
 - `docs/**` syncs except private exclusions (evidence ledgers, paid MCP documentation, and others listed with `!` in the manifest).
 - `.cursor/memory/**` stays private (`!.cursor/memory/**`).
-- Registry SoT is public after Phase B; do not re-add `registry/**` to the private→public allowlist. See [topology-private-public.md](topology-private-public.md).
+- `registry/**` is written in the factory, and the public sync replaces the public copy. The sync stops when the public copy has content that the factory never had (`scripts/lib/public-registry-guard.mjs`). See [topology-private-public.md](topology-private-public.md).
 
 ### Public changelog
 

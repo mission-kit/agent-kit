@@ -2,27 +2,33 @@
 
 Use **Settings → General** (repo root on GitHub): fill **Description**, **Website** (if any), **Topics**.
 
-## Description (English - aligned with README / Mission Kit 5)
+## Description (live)
+
+Read on `mission-kit/agent-kit` on 2026-12-26:
 
 ```
-Mission Kit 5: development operations for Cursor and VS Code. HITL plans, handoff, memory, and staging→prod git with explicit confirmation before production. (Installs as Agent Kit.)
+Plan, build, review, and ship to the real world. Full opinionated harness with built-in Project Management and DevSecOps to code and maintain software.
 ```
 
-**Shorter** (if the layout fits better):
+**Alternatives**, the product copy the README and the listings already use:
 
 ```
-HITL development operations for AI-assisted IDEs: plan → handoff → staging → prod (Agent Kit install / CLI).
+Plan, build, review and ship harness for coding agents; Mission Control is its dashboard
 ```
 
-## Description (Português - optional)
+```
+Agent Kit CLI is the building gear pack for AI coding agents: orchestrated plans with to-dos, human confirmation gates, and a staging-then-prod git flow.
+```
 
-```
-Harness human-in-the-loop para IDEs com IA: planos, handoff de contexto, memory loop e fluxo git staging→prod com confirmação explícita antes de produção.
-```
+No version number and no list of editors here: both go stale. The README carries them.
 
 ## Topics
 
-`ai-assisted-development` `cursor` `vscode` `windsurf` `developer-tools` `cli` `monorepo` `agent-kit` `prompt-engineering` `skills` `templates` `handoff` `context-management` `human-in-the-loop`
+Live on 2026-12-26:
+
+`agent-kit` `ai-assisted-development` `cli` `context-management` `cursor` `developer-tools` `gemini-cli-extension` `handoff` `ide-bootstrapper` `monorepo` `prompt-engineering` `skills` `templates` `vscode` `windsurf`
+
+Worth adding, since the kit installs adapters for them: `claude-code` `codex` `human-in-the-loop`.
 
 ## Website
 

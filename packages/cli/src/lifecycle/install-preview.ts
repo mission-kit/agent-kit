@@ -25,6 +25,10 @@ export interface InstallPreview {
   cursorTotal: number;
   /** Root files and folders outside `.cursor/`. */
   root: InstallPreviewEntry[];
+  /** `git init` runs first: the folder is new and empty. */
+  gitInit: boolean;
+  /** Packs and skills chosen from what is in the repository. */
+  additions: Array<{ kind: string; id: string; because: string }>;
   /** Writes into the folders of the coding agents, one row per folder. */
   harnesses: HarnessPlan[];
 }
@@ -33,6 +37,8 @@ export interface BuildInstallPreviewInput {
   projectRoot: string;
   /** Project-relative (posix) targets of the kit files the apply will copy. */
   targets: readonly string[];
+  /** Packs and skills chosen from what is in the repository; their files are in `targets`. */
+  additions?: InstallPreview["additions"];
   /** What each selected harness writes (`Harness.plan`). */
   harnesses?: readonly HarnessPlan[];
   /** `--claude-statusline`: the kit statusLine goes into `.claude/settings.json` too. */
@@ -135,7 +141,16 @@ export async function buildInstallPreview(
     .map(([area, count]) => ({ area, count }))
     .sort((a, b) => b.count - a.count || a.area.localeCompare(b.area));
   const cursorTotal = cursorAreas.reduce((n, a) => n + a.count, 0);
-  return { projectRoot: input.projectRoot, cursorAreas, cursorTotal, root, harnesses };
+  const additions = input.additions ?? [];
+  return {
+    projectRoot: input.projectRoot,
+    cursorAreas,
+    cursorTotal,
+    root,
+    gitInit: false,
+    additions,
+    harnesses,
+  };
 }
 
 function rootLabel(entry: InstallPreviewEntry): string {
@@ -149,9 +164,16 @@ export function formatInstallPreview(preview: InstallPreview): string[] {
   const areas = preview.cursorAreas.map((a) => `${a.count} ${a.area}`).join(", ");
   const lines = [
     `Agent Kit will write into ${preview.projectRoot}:`,
+    ...(preview.gitInit
+      ? ["  first     git init (this folder is empty and not in a Git repository)"]
+      : []),
     `  ${KIT_DIR}/  ${preview.cursorTotal} kit files (${areas}), plus ${KIT_PATHS.contract.manifest}, project context and readiness snapshot`,
   ];
   if (preview.root.length > 0) lines.push(`  root      ${preview.root.map(rootLabel).join(", ")}`);
+  if (preview.additions.length > 0) {
+    const list = preview.additions.map((a) => `${a.kind} ${a.id} (found ${a.because})`);
+    lines.push(`  added     ${list.join(", ")}`);
+  }
   for (const { where, writes } of preview.harnesses) {
     if (writes.length > 0) lines.push(`  ${where.padEnd(8)}  ${writes.join("; ")}`);
   }

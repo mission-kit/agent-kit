@@ -85,9 +85,7 @@ export type StatusLineMergeResult =
   | { status: "skipped-unparseable"; level: StatusLineLevel };
 
 type Parsed =
-  | { kind: "absent" }
-  | { kind: "invalid" }
-  | { kind: "ok"; root: Record<string, unknown> };
+  { kind: "absent" } | { kind: "invalid" } | { kind: "ok"; root: Record<string, unknown> };
 
 function parseLevel(raw: string | null): Parsed {
   if (raw === null || raw.trim() === "")

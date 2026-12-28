@@ -26,7 +26,7 @@ Both jobs are in `.github/workflows/ci.yml` and run only on a `v*` tag. Nothing 
    4. zips `mcp/dist/deploy/`, uploads the archive to the website, starts a Node.js build with `BUILD_OPTIONS` and the message `Mission Kit MCP <version>, built from tag v<version>`;
    5. waits for the build (60 polls, 5 s apart), fails on `failed` or timeout;
    6. smoke test: `initialize` returns `serverInfo.version` equal to the tag, `tools/list` is not empty and every tool has `readOnlyHint: true` (12 attempts, 10 s apart). (code)
-3. **`publish-mcp-registry`** (public origin). Refuses when `mcp/server.json` differs from the tag; skips when the registry already lists that version; requires `MCP_PRIVATE_KEY`; waits up to 30 minutes (60 polls, 30 s apart) for the live server to serve the tag version; downloads `mcp-publisher` (version pinned in `MCP_PUBLISHER_VERSION`), verifies it with cosign, logs in with DNS auth on `missionkit.io` and runs `mcp-publisher publish` from `mcp/`. (code)
+3. **`publish-mcp-registry`** (public origin). Refuses when `mcp/server.json` differs from the tag; skips when the registry already lists that version; requires `MCP_PRIVATE_KEY`; waits for the live server to serve the tag version (60 polls, 30 s apart; each prints the HTTP status, the curl exit code, the address and the timings), and stops after 10 polls in a row without an HTTP answer; downloads `mcp-publisher` (version pinned in `MCP_PUBLISHER_VERSION`), verifies it with cosign, logs in with DNS auth on `missionkit.io` and runs `mcp-publisher publish` from `mcp/`. (code)
 
 The registry entry is therefore published only after the live server serves the same version.
 
@@ -74,6 +74,7 @@ The release is consistent when the tag, `mcp/server.json` at the tag, the live `
 | `deploy-mcp`: `live check failed` | the build completed but the endpoint does not serve the tag version or a tool lost `readOnlyHint` | read the endpoint by hand (step 2 above) before any rerun |
 | `publish-mcp-registry`: `mcp/server.json is A, the tag is vB` | the stamp did not run | no publish; fix forward |
 | `publish-mcp-registry`: `did not serve X within 30 minutes` | `deploy-mcp` failed or is still running on the private run | once step 2 above returns the tag version, rerun the failed job of the public tag run (operator yes: it publishes) |
+| `publish-mcp-registry`: `This runner got no HTTP answer` | that runner cannot reach the endpoint; the server can be fine | read step 2 above from another machine; when it returns the tag version, rerun the failed job of the public tag run (operator yes: it publishes), which gets another runner. Keep the last poll line: `connect 0.000000s` means that TCP never connected |
 | `publish-mcp-registry`: `MCP_PRIVATE_KEY is not configured` | the public secret is missing | operator sets it (ledger row) and reruns |
 | `publish-mcp-registry`: `check-release: registry latest is A, the tag is B` | the publish ran but the registry does not show the tag as latest yet, or a newer version is latest | read step 3 above; a rerun of an older tag's job fails this step by design once a newer release is latest, so it is not a reason to rerun |
 
@@ -91,4 +92,5 @@ Both change production: they need the operator's yes for that action.
 ## Known history
 
 - 6.33.0 was deployed by hand from the public tag `v6.33.0` (Hostinger build `01a2921b-0ac3-7574-a334-b7f5e08676d3`) and is not on the registry: the tag jobs were added after that tag. (measured 2026-12-20)
+- 6.36.0, 6.37.0 and 6.38.1: `publish-mcp-registry` failed on the first attempt and passed on a rerun, on another runner. All 60 polls of each failed attempt ran into the 15 s curl limit. (measured 2026-12-25, from the time between polls) The network cause is not known.
 - 6.34.0 is the first release through both jobs: `deploy-mcp` and `publish-mcp-registry` green on the tag runs, Hostinger build `01a29383-2d77-7639-9e65-e2545d766fdb` completed 2026-12-20T12:53:05Z, registry latest 6.34.0 published 2026-12-20T12:53:22Z. (measured 2026-12-20)

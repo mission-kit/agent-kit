@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { KIT_VERSION } from "../lifecycle/version.js";
 import { acquireDirLock, refreshLockOwner, releaseDirLock } from "../utils/dir-lock.js";
 import { fileExists } from "../utils/fs.js";
 import { readKitEnv } from "../utils/kit-env.js";
@@ -27,7 +28,38 @@ const releaseCacheLock = releaseDirLock;
 export { acquireCacheLock, refreshLockOwner, releaseCacheLock };
 
 export const DEFAULT_REGISTRY_URL = "https://github.com/mission-kit/agent-kit";
-export const DEFAULT_REGISTRY_REF = "main";
+
+/** Public branch with the files of the last release, and the one with those of the last prerelease. */
+const RELEASE_REF = "main";
+const PRERELEASE_REF = "next";
+
+/**
+ * The branch this CLI reads. A prerelease CLI reads the prerelease files: with those of `main`
+ * it would install the last release and record it as the prerelease.
+ */
+export function registryRefFor(version: string): string {
+  return version.includes("-") ? PRERELEASE_REF : RELEASE_REF;
+}
+
+export const DEFAULT_REGISTRY_REF = registryRefFor(KIT_VERSION);
+
+/** The ref to read when none was given. A fork need not have the prerelease branch. */
+export function defaultRefOf(url: string, version: string = KIT_VERSION): string {
+  return isDefaultRegistryUrl(url) ? registryRefFor(version) : RELEASE_REF;
+}
+
+/**
+ * The ref to read for the `registry` a manifest recorded. In the default registry the two
+ * branches above follow the CLI and are no choice of the user: a repository that tried a
+ * prerelease goes back to releases with the first release CLI, and the other way round.
+ */
+export function recordedRegistryRef(
+  { url = DEFAULT_REGISTRY_URL, ref }: { url?: string; ref?: string },
+  version: string = KIT_VERSION,
+): string | undefined {
+  const follows = isDefaultRegistryUrl(url) && (ref === RELEASE_REF || ref === PRERELEASE_REF);
+  return follows ? registryRefFor(version) : ref;
+}
 
 /**
  * Pre-transfer URLs of the default registry. The public repo moved from the
@@ -148,6 +180,16 @@ async function refreshCache(cacheDir: string, ref: string): Promise<void> {
   }
 }
 
+/** True when {@link resolveRegistryRoot} reads a local folder, so `registryRef` is not used. */
+export async function usesLocalRegistry(options: {
+  cwd: string;
+  registryPath?: string;
+}): Promise<boolean> {
+  return Boolean(
+    options.registryPath || readKitEnv("REGISTRY") || (await hasRegistryIndex(options.cwd)),
+  );
+}
+
 /**
  * Resolve where registry files live.
  * Order: --registry flag → AGENT_KIT_REGISTRY → cwd (if has registry/) → remote cache.
@@ -186,7 +228,7 @@ export async function resolveRegistryRoot(options: {
   }
 
   const url = options.registryUrl ?? DEFAULT_REGISTRY_URL;
-  const ref = options.registryRef ?? DEFAULT_REGISTRY_REF;
+  const ref = options.registryRef ?? defaultRefOf(url);
   assertSafeRegistrySource(url, ref);
   const dest = path.join(homedir(), ".cache", "agent-kit", "registry", cacheKey(url, ref));
 

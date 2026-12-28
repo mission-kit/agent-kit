@@ -26,7 +26,7 @@ function findShippedPersonaRepoRoot(): string | null {
   }
 }
 
-/** Core persona packs live under `registry/**`, which public-sync excludes (public-owned SoT). */
+/** Core persona packs live under `registry/**`; a checkout without that folder skips these tests. */
 const shippedPersonaRepoRoot = findShippedPersonaRepoRoot();
 
 async function writePersona(

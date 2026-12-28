@@ -1,8 +1,8 @@
 ---
 name: sql-postgres
 description: Write and review Postgres SQL (DDL, DML, indexes, constraints). Use for .sql, schemas, or Postgres mentions.
-version: 0.1.0
-category: dados
+version: 0.1.1
+category: data
 ---
 
 # SQL (Postgres)

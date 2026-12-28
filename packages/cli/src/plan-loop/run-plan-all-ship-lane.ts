@@ -29,12 +29,7 @@ export type ShipAuth = "per-plan-release" | "plans-only";
 export type ReleaseBump = "patch" | "minor" | "stop-breaking";
 
 export type ShipLaneAction =
-  | "skip"
-  | "wait-ci"
-  | "dispatch-ci-fix"
-  | "ship-patch"
-  | "ship-minor"
-  | "stop";
+  "skip" | "wait-ci" | "dispatch-ci-fix" | "ship-patch" | "ship-minor" | "stop";
 
 export type ShipLaneInput = {
   auth: ShipAuth;

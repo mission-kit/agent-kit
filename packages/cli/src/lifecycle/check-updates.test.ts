@@ -29,9 +29,30 @@ describe("compareSemver / normalizeSemver", () => {
     expect(compareSemver("5.0.0", "4.9.9")).toBe(1);
   });
 
-  it("normalizes leading v and strips prerelease for core", () => {
+  it("orders prereleases as semver.org does, below their release", () => {
+    const order = [
+      "6.38.1",
+      "7.0.0-alpha",
+      "7.0.0-alpha.1",
+      "7.0.0-alpha.beta",
+      "7.0.0-beta",
+      "7.0.0-rc.2",
+      "7.0.0-rc.10",
+      "7.0.0",
+      "7.0.1-rc.1",
+    ];
+    for (const [i, a] of order.entries()) {
+      for (const [j, b] of order.entries()) {
+        expect(compareSemver(a, b), `${a} vs ${b}`).toBe(Math.sign(i - j));
+      }
+    }
+    expect(compareSemver("7.0.0+abc", "7.0.0")).toBe(0);
+  });
+
+  it("normalizes leading v and build part, and keeps the prerelease", () => {
     expect(normalizeSemver("v4.7.2")).toBe("4.7.2");
-    expect(normalizeSemver("4.7.2-beta.1")).toBe("4.7.2");
+    expect(normalizeSemver("4.7.2+build.5")).toBe("4.7.2");
+    expect(normalizeSemver("v7.0.0-rc.1")).toBe("7.0.0-rc.1");
     expect(normalizeSemver("not-a-version")).toBeNull();
   });
 });
@@ -65,6 +86,7 @@ describe("pickLatestSemverTag", () => {
       "def\trefs/tags/v4.7.2",
       "def\trefs/tags/v4.7.2^{}",
       "ghi\trefs/tags/v4.7.1",
+      "jkl\trefs/tags/v5.0.0-rc.1",
       "jkl\trefs/tags/not-semver",
     ].join("\n");
     expect(pickLatestSemverTag(stdout)).toBe("4.7.2");

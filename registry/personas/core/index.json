@@ -1,0 +1,20 @@
+{
+  "builtinIds": ["autopilot", "night-shift", "ghost-runner"],
+  "packs": [
+    {
+      "id": "autopilot",
+      "path": "registry/personas/core/autopilot/persona.json",
+      "defaultFor": ["continue-plan"]
+    },
+    {
+      "id": "night-shift",
+      "path": "registry/personas/core/night-shift/persona.json",
+      "defaultFor": ["run-plan"]
+    },
+    {
+      "id": "ghost-runner",
+      "path": "registry/personas/core/ghost-runner/persona.json",
+      "defaultFor": ["cli-run-plan"]
+    }
+  ]
+}

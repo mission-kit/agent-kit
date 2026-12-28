@@ -57,7 +57,10 @@ describe("detectStack — one-level subdirectory scan (defect 2)", () => {
     // The purpose cascade (detectPurpose's `stack.hasProjectFiles` -> "application")
     // is exactly what was broken: root has no manifest, so this must flip true.
     expect(result.hasProjectFiles).toBe(true);
-    expect(result.testCommands.sort()).toEqual(["dart test", "flutter test"]);
+    expect(result.testCommands.sort()).toEqual([
+      "(cd app && flutter test)",
+      "(cd core && dart test)",
+    ]);
     expect(result.packageManagerEvidence).toEqual(
       expect.arrayContaining([
         { source: "file", value: "core/pubspec.yaml" },
@@ -77,7 +80,7 @@ describe("detectStack — one-level subdirectory scan (defect 2)", () => {
     expect(result.language).toBe("node");
     expect(result.workspaces).toBe(true);
     expect(result.hasProjectFiles).toBe(true);
-    expect(result.testCommands).toEqual(["npm run test"]);
+    expect(result.testCommands).toEqual(["(cd service && npm run test)"]);
   });
 
   it("does not scan subdirectories when the root already has a manifest", async () => {
@@ -101,14 +104,98 @@ describe("detectStack — one-level subdirectory scan (defect 2)", () => {
     expect(result.hasProjectFiles).toBe(false);
   });
 
-  it("stays language unknown but flips hasProjectFiles for an unmapped marker (e.g. Gemfile)", async () => {
+  it("names Ruby one level down and gives no test command without a test setup", async () => {
     const root = await tmpRoot("agent-kit-gemfile-subdir-");
     await mkdir(path.join(root, "api"));
     await writeFile(path.join(root, "api", "Gemfile"), "source 'https://rubygems.org'\n");
     const result = await detectStack(root);
-    expect(result.language).toBe("unknown");
+    expect(result.language).toBe("ruby");
     expect(result.workspaces).toBe(true);
     expect(result.hasProjectFiles).toBe(true);
+    expect(result.testCommands).toEqual([]);
+  });
+});
+
+describe("detectStack — tools and members", () => {
+  async function repo(files: Record<string, string>): Promise<string> {
+    const root = await tmpRoot("agent-kit-stack-");
+    for (const [name, content] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+      await writeFile(path.join(root, name), content);
+    }
+    return root;
+  }
+
+  it("reads uv, pytest, ruff and mypy from pyproject.toml", async () => {
+    const result = await detectStack(
+      await repo({
+        "uv.lock": "",
+        "pyproject.toml":
+          '[project]\nname = "api"\n[dependency-groups]\ndev = ["pytest>=8"]\n[tool.ruff]\nline-length = 100\n[tool.mypy]\nstrict = true\n',
+      }),
+    );
+    expect(result.packageManager).toBe("uv");
+    expect(result.testCommands).toEqual(["uv run pytest"]);
+    expect(result.validationCommands).toEqual(["uv run ruff check .", "uv run mypy ."]);
+  });
+
+  it("knows a requirements.txt project, and that a pytest plugin is not pytest", async () => {
+    const withTests = await detectStack(await repo({ "requirements.txt": "flask==3.0\npytest\n" }));
+    expect(withTests.language).toBe("python");
+    expect(withTests.testCommands).toEqual(["pytest"]);
+    const plugin = await detectStack(await repo({ "requirements.txt": "pytest-cov\n" }));
+    expect(plugin.testCommands).toEqual([]);
+  });
+
+  it("uses manage.py for Django without pytest", async () => {
+    const result = await detectStack(
+      await repo({ "requirements.txt": "Django\n", "manage.py": "" }),
+    );
+    expect(result.testCommands).toEqual(["python manage.py test"]);
+  });
+
+  it("ignores the failing test script that npm init writes", async () => {
+    const test = 'echo "Error: no test specified" && exit 1';
+    const result = await detectStack(
+      await repo({ "package.json": JSON.stringify({ scripts: { test, build: "tsc" } }) }),
+    );
+    expect(result.testCommands).toEqual([]);
+    expect(result.validationCommands).toEqual(["npm run build"]);
+  });
+
+  it("adds the commands of members in another language, run from the root", async () => {
+    const result = await detectStack(
+      await repo({
+        "package.json": JSON.stringify({ workspaces: ["apps/*"], scripts: { test: "vitest run" } }),
+        "pnpm-lock.yaml": "",
+        "apps/web/package.json": JSON.stringify({ scripts: { test: "vitest run" } }),
+        "services/api/go.mod": "module api\n",
+      }),
+    );
+    expect(result.members).toEqual([
+      { path: "apps/web", language: "node" },
+      { path: "services/api", language: "go" },
+    ]);
+    expect(result.testCommands).toEqual(["pnpm test", "(cd services/api && go test ./...)"]);
+  });
+
+  it("gives no command for a folder name that a shell would interpret", async () => {
+    const result = await detectStack(
+      await repo({ "a $(id)/go.mod": "module a\n", "b c/go.mod": "module b\n" }),
+    );
+    expect(result.members).toHaveLength(2);
+    expect(result.testCommands).toEqual(['(cd "b c" && go test ./...)']);
+  });
+
+  it("uses make test only when nothing else names a test command", async () => {
+    const makefile = "test:\n\t./run-tests.sh\n";
+    expect((await detectStack(await repo({ Makefile: makefile }))).testCommands).toEqual([
+      "make test",
+    ]);
+    const go = await detectStack(await repo({ Makefile: makefile, "go.mod": "module x\n" }));
+    expect(go.testCommands).toEqual(["go test ./..."]);
+    const variable = await detectStack(await repo({ Makefile: "test := 1\n" }));
+    expect(variable.testCommands).toEqual([]);
   });
 });
 

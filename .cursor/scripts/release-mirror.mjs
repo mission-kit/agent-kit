@@ -17,6 +17,8 @@
  * condensed post (Threads in pt-BR); LinkedIn gets the one pt-BR post. LinkedIn and Substack
  * have no compose link that takes text, so their text goes on the clipboard. The ledger under .cursor/comms-drafts/mirror/
  * (gitignored) records each posted URL, so a re-run prints the next link, never a repeat.
+ * When each network gets its post is release-cadence.mjs (amendment 2026-12-25), which reads
+ * the --slot recorded here.
  *
  * Thread file: { product, version, install, releaseUrl, site?, posts: string[], condensed?,
  * ptBr?: { post, condensed } }. Post 1 and every condensed post open with "<product> v<version>".
@@ -166,6 +168,8 @@ export function parseArgs(argv) {
     account: null,
     via: null,
     scheduled: null,
+    slot: null,
+    cancelled: null,
     help: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -189,6 +193,8 @@ export function parseArgs(argv) {
     else if (flag === "--account") out.account = value();
     else if (flag === "--via") out.via = value();
     else if (flag === "--scheduled") out.scheduled = value();
+    else if (flag === "--slot") out.slot = value();
+    else if (flag === "--cancelled") out.cancelled = value();
   }
   return out;
 }
@@ -259,7 +265,7 @@ export function xWeightedLength(text) {
   return weight - links;
 }
 
-function namesVersion(text, version) {
+export function namesVersion(text, version) {
   const escaped = version.replaceAll(".", "\\.");
   return new RegExp(`(^|[^0-9.])${escaped}($|[^0-9.]|\\.(?![0-9]))`).test(text);
 }
@@ -506,9 +512,35 @@ function sameAccount(a, b) {
 }
 
 /**
- * Validate the thread, record a pasted URL, a scheduled draft, a draft error or a skip when
- * asked, and return one line per network in registry order: the next compose link, `posted`,
- * `scheduled`, `skipped`, `gated` or `not connected`. `next` lists the pending compose pages
+ * The written thread of a closed CHANGELOG version, checked. Throws with every reason when the
+ * version is not closed or the thread is not ready.
+ */
+export function loadThread({ repoRoot, version, threadPath, changelogPath }) {
+  if (!VERSION_RE.test(version ?? "")) throw new Error("--version X.Y.Z is required");
+  if (!threadPath) throw new Error("--thread <file.json> is required (the written release thread)");
+  const changelogFile = changelogPath ?? join(repoRoot, CHANGELOG_PATH);
+  if (!existsSync(changelogFile)) throw new Error(`no changelog at ${changelogFile}`);
+  const changelog = readFileSync(changelogFile, "utf8");
+  if (!closedSection(changelog, version))
+    throw new Error(
+      `${changelogFile} has no closed section [${version}]; only a released version gets a release post`,
+    );
+  if (!existsSync(threadPath)) throw new Error(`no thread file at ${threadPath}`);
+  let thread;
+  try {
+    thread = JSON.parse(readFileSync(threadPath, "utf8"));
+  } catch (err) {
+    throw new Error(`thread file is not valid JSON: ${err.message}`);
+  }
+  const errors = validateThread(thread, version);
+  if (errors.length > 0) throw new Error(`thread not ready:\n- ${errors.join("\n- ")}`);
+  return { thread, changelog };
+}
+
+/**
+ * Validate the thread, record a pasted URL, a scheduled draft, a cancelled draft, a draft error
+ * or a skip when asked, and return one line per network in registry order: the next compose
+ * link, `posted`, `scheduled`, `cancelled`, `skipped`, `gated` or `not connected`. `next` lists the pending compose pages
  * in that order (what --open opens, one per run).
  */
 export function releasePosts({
@@ -523,6 +555,8 @@ export function releasePosts({
   account,
   via,
   scheduled,
+  slot,
+  cancelled,
   draftError,
   operatorYes,
   networks = NETWORKS,
@@ -561,25 +595,19 @@ export function releasePosts({
     throw new Error("--draft-error needs --network <key[,key...]> and --via <connector>");
   if (draftError && (posted || skip || scheduled))
     throw new Error("--draft-error does not go with --posted, --skip or --scheduled");
-  if (via && !scheduled && !posted && !draftError)
-    throw new Error("--via needs --scheduled <draft id>, --posted <url> or --draft-error <reason>");
+  if (cancelled && (!onlyKeys || !via))
+    throw new Error("--cancelled needs --network <key[,key...]> and --via <connector>");
+  if (cancelled && (posted || skip || scheduled || draftError))
+    throw new Error("--cancelled does not go with --posted, --skip, --scheduled or --draft-error");
+  if (slot && !scheduled) throw new Error("--slot goes with --scheduled");
+  if (slot && Number.isNaN(Date.parse(slot))) throw new Error(`--slot is not a date: ${slot}`);
+  if (via && !scheduled && !posted && !draftError && !cancelled)
+    throw new Error(
+      "--via needs --scheduled <draft id>, --posted <url>, --draft-error <reason> or --cancelled <reason>",
+    );
   for (const k of [...(onlyKeys ?? []), ...(connectedKeys ?? []), ...yesKeys])
     if (!networks.some((n) => n.key === k)) throw new Error(`unknown network ${k}`);
-  const changelogFile = changelogPath ?? join(repoRoot, CHANGELOG_PATH);
-  if (!existsSync(changelogFile)) throw new Error(`no changelog at ${changelogFile}`);
-  if (!closedSection(readFileSync(changelogFile, "utf8"), version))
-    throw new Error(
-      `${changelogFile} has no closed section [${version}]; only a released version gets a release post`,
-    );
-  if (!existsSync(threadPath)) throw new Error(`no thread file at ${threadPath}`);
-  let thread;
-  try {
-    thread = JSON.parse(readFileSync(threadPath, "utf8"));
-  } catch (err) {
-    throw new Error(`thread file is not valid JSON: ${err.message}`);
-  }
-  const errors = validateThread(thread, version);
-  if (errors.length > 0) throw new Error(`thread not ready:\n- ${errors.join("\n- ")}`);
+  const { thread } = loadThread({ repoRoot, version, threadPath, changelogPath });
 
   const ledger = readLedger(repoRoot, thread.product, version);
   const total = thread.posts.length;
@@ -592,7 +620,7 @@ export function releasePosts({
     if (onlyKeys && !onlyKeys.includes(n.key)) continue;
     const tag = `release-post v${version} ${n.key}:`;
     if (n.gate) {
-      if (posted || scheduled || draftError) failed += 1;
+      if (posted || scheduled || draftError || cancelled) failed += 1;
       lines.push(`${tag} gated: ${n.gate}`);
       continue;
     }
@@ -641,6 +669,11 @@ export function releasePosts({
         lines.push(`${tag} failed: already posted; nothing to schedule`);
         continue;
       }
+      if (entry.status === "cancelled") {
+        failed += 1;
+        lines.push(`${tag} failed: cancelled (${entry.error}); nothing to schedule`);
+        continue;
+      }
       if (!n.connectorAuth && !yesKeys.includes(n.key)) {
         failed += 1;
         lines.push(
@@ -652,6 +685,7 @@ export function releasePosts({
       entry.status = "scheduled";
       entry.via = via;
       entry.draft = String(scheduled);
+      if (slot) entry.slot = new Date(slot).toISOString();
       entry.at = stamp();
       ledger.networks[n.key] = entry;
       dirty = true;
@@ -660,11 +694,24 @@ export function releasePosts({
         entry.status = entry.posts.length > 0 ? "in_progress" : "pending";
         entry.error = `${via} draft ${entry.draft}: ${draftError}`;
         delete entry.draft;
+        delete entry.slot;
         entry.at = stamp();
         ledger.networks[n.key] = entry;
         dirty = true;
       }
-    } else if (skip && entry.status !== "posted") {
+    } else if (cancelled) {
+      // Only a draft still waiting in the connector can be cancelled; a published post stays posted.
+      if (entry.status !== "scheduled") {
+        failed += 1;
+        lines.push(`${tag} failed: ${entry.status}, not scheduled; nothing to cancel`);
+        continue;
+      }
+      entry.status = "cancelled";
+      entry.error = `${via} draft ${entry.draft}: ${cancelled}`;
+      entry.at = stamp();
+      ledger.networks[n.key] = entry;
+      dirty = true;
+    } else if (skip && entry.status !== "posted" && entry.status !== "cancelled") {
       entry.status = "skipped";
       entry.at = stamp();
       ledger.networks[n.key] = entry;
@@ -692,8 +739,10 @@ export function releasePosts({
       lines.push(`${tag} posted ${done}/${done} ${entry.posts[0]}`);
     else if (entry.status === "scheduled")
       lines.push(
-        `${tag} scheduled via ${entry.via} draft ${entry.draft}; record the public URL with --via ${entry.via} --posted <url>`,
+        `${tag} scheduled via ${entry.via} draft ${entry.draft}${entry.slot ? ` for ${entry.slot}` : ""}; record the public URL with --via ${entry.via} --posted <url>`,
       );
+    else if (entry.status === "cancelled")
+      lines.push(`${tag} cancelled (${entry.error}); the next release post covers it`);
     else if (entry.status === "skipped")
       lines.push(`${tag} skipped (follow-up line in HANDOFF); to resume: ${link}`);
     else lines.push(`${tag} ${entry.error && done === 0 ? `(${entry.error}) ` : ""}${link}`);
@@ -723,7 +772,9 @@ const HELP = `release-mirror: compose links for the posts of an already-public r
   --via <connector>     the post went out through a connector (typefully), not a compose link;
                         with --scheduled <draft id> it records one draft on every --network,
                         with --posted <url> it records the published post as complete,
-                        with --draft-error <reason> it puts a scheduled network back to pending
+                        with --draft-error <reason> it puts a scheduled network back to pending,
+                        with --cancelled <reason> it records a draft the session deleted
+  --slot <ISO time>     with --scheduled: when the draft goes out (release-cadence.mjs prints it)
   --operator-yes <key,..> with --scheduled: the operator said yes in this session to a
                         connector post on these networks (rows without a standing authorization)
   --open                attended desktop only: copy the text of the next pending network when
@@ -753,6 +804,8 @@ export async function main(argv, repoRoot, cwd = process.cwd(), deps = {}) {
       account: opts.account,
       via: opts.via ?? undefined,
       scheduled: opts.scheduled ?? undefined,
+      slot: opts.slot ?? undefined,
+      cancelled: opts.cancelled ?? undefined,
       draftError: opts.draftError ?? undefined,
       operatorYes: opts.operatorYes ?? undefined,
     });

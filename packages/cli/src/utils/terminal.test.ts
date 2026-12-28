@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,8 @@ import {
   classifyInstallError,
   confirmProjectRoot,
   findNestedRepoChildren,
+  gitInit,
+  isNewProjectFolder,
   isNonInteractive,
   NESTED_REPO_AMBIGUITY_THRESHOLD,
   RootRefusedError,
@@ -414,6 +416,17 @@ describe("confirmProjectRoot", () => {
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ initialValue: false }));
   });
 
+  it("leaves a valid root to the caller's own question, and still warns about a doubtful one", async () => {
+    const { confirm } = await import("@clack/prompts");
+    const opts = { nonInteractive: false, command: "install", asksLater: true } as const;
+    expect(await confirmProjectRoot(validProject, opts)).toBe(path.resolve(validProject));
+    expect(confirm).not.toHaveBeenCalled();
+    vi.mocked(confirm).mockResolvedValueOnce(false);
+    await expect(confirmProjectRoot(await makeTempDir("ak-root-"), opts)).rejects.toThrow(
+      RootRefusedError,
+    );
+  });
+
   it("throws RootRefusedError when user declines", async () => {
     const { confirm } = await import("@clack/prompts");
     vi.mocked(confirm).mockResolvedValueOnce(false);
@@ -430,5 +443,28 @@ describe("confirmProjectRoot", () => {
     await expect(
       confirmProjectRoot(validProject, { nonInteractive: false, command: "install" }),
     ).rejects.toThrow(RootRefusedError);
+  });
+});
+
+describe("isNewProjectFolder and gitInit", () => {
+  it("is an empty folder outside every work tree, and git init ends that", async () => {
+    const root = await makeTempDir("ak-new-");
+    await writeFile(path.join(root, ".DS_Store"), "x");
+    expect(await isNewProjectFolder(root)).toBe(true);
+    await gitInit(root);
+    expect((await stat(path.join(root, ".git"))).isDirectory()).toBe(true);
+    expect(await isNewProjectFolder(root)).toBe(false);
+    const inside = path.join(root, "packages");
+    await mkdir(inside);
+    expect(await isNewProjectFolder(inside)).toBe(false);
+  });
+
+  it("is not a folder with files, a missing one, / or the home directory", async () => {
+    const root = await makeTempDir("ak-new-");
+    await writeFile(path.join(root, "notes.txt"), "x");
+    expect(await isNewProjectFolder(root)).toBe(false);
+    expect(await isNewProjectFolder(path.join(root, "missing"))).toBe(false);
+    expect(await isNewProjectFolder("/")).toBe(false);
+    expect(await isNewProjectFolder(homedir())).toBe(false);
   });
 });

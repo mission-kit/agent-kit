@@ -1,6 +1,6 @@
 ---
 name: cursor-skills-python
-description: Kit guidance for Python (Django, Flask, FastAPI, data work): pinned environment, type hints, pytest.
+description: "Kit guidance for Python (Django, Flask, FastAPI, data work): pinned environment, type hints, pytest."
 version: 0.2.0
 category: language
 ---

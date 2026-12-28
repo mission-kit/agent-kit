@@ -8,7 +8,7 @@
  *   command and shows the run state in pi's footer. No remote control. Never
  *   runs pi's `/share` (ADR 2026-11-28 pi surface, Amend 2026-12-21).
  * - codex: the Codex CLI with a pointer to the kit command file as its first
- *   prompt (codex loads no kit commands). No name, remote control or status
+ *   prompt (the kit's Codex skills exist only where `install --codex` wrote them). No name, remote control or status
  *   line at launch; the experimental `codex remote-control` daemon is not used.
  * - grok: the Grok Build TUI with `/run-plan` as its first prompt, read from
  *   the Claude Code command adapter in a folder Grok Build trusts (same
@@ -60,8 +60,7 @@ export interface LaunchTarget {
 }
 
 export type LaunchTargetResult =
-  | { ok: true; target: LaunchTarget }
-  | { ok: false; message: string };
+  { ok: true; target: LaunchTarget } | { ok: false; message: string };
 
 /** `foo`, `foo.plan.md` or `.cursor/plans/foo.plan.md` -> `foo.plan.md`; null when not a plan name. */
 export function normalizePlanArg(arg: string): string | null {
@@ -239,8 +238,7 @@ export function pointerLaunchPrompt(opts: {
 }
 
 export type PiLaunchPrompt =
-  | { ok: true; prompt: string; bridge: boolean; warning?: string }
-  | { ok: false; message: string };
+  { ok: true; prompt: string; bridge: boolean; warning?: string } | { ok: false; message: string };
 
 /**
  * First prompt for pi. With the kit pi extension in pi's user packages the
@@ -324,8 +322,7 @@ export function buildLaunchArgv(target: Pick<LaunchTarget, "label" | "slash">): 
 }
 
 export type LaunchVersionCheck =
-  | { ok: true; version: string | null; warning?: string }
-  | { ok: false; message: string };
+  { ok: true; version: string | null; warning?: string } | { ok: false; message: string };
 
 /** Floor check for the launcher flags; an unreadable version warns and continues. */
 export function checkLaunchVersion(raw: string | null): LaunchVersionCheck {

@@ -1,6 +1,6 @@
 ---
 name: cursor-skills-mobile
-description: Kit guidance for mobile (React Native, Expo, Flutter): platform wrappers, performance, offline states, release hygiene.
+description: "Kit guidance for mobile (React Native, Expo, Flutter): platform wrappers, performance, offline states, release hygiene."
 version: 0.2.0
 category: mobile
 ---

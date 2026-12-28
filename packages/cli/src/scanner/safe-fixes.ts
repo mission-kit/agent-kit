@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { CONTEXT_CONFIG_REL, contextConfigPath } from "../lifecycle/context-config.js";
+import { cliCommand } from "../lifecycle/npx-run.js";
 import { isRealWriteTargetContained } from "../lifecycle/paths.js";
 import type {
   OnboardingState,
@@ -12,7 +13,7 @@ import type {
   ScanResult,
 } from "../types.js";
 import { ensureDir, fileExists, readJson, replaceFile, writeJson } from "../utils/fs.js";
-import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
+import { KIT_DIR, KIT_PATHS, NEXT_ROOT } from "../utils/kit-paths.js";
 import { detectGitDirty } from "./detect-git.js";
 import { KIT_OWNED_IGNORE_PATTERNS, REQUIRED_SECRET_PATTERNS } from "./detect-repository.js";
 import { REPOSITORY_PROFILE_REL } from "./paths.js";
@@ -59,7 +60,8 @@ function relativeEvidence(relativePath: string, detail: string): string[] {
   return [`${relativePath}: ${detail}`];
 }
 
-function createProfile(
+/** The profile a scan gives; what `.cursor/agent-kit.config.json` starts from. */
+export function createProfile(
   scan: ScanResult,
   report: ReadinessReport,
   generatedAt: string,
@@ -202,14 +204,18 @@ function preferenceDefaults(onboarding: OnboardingState, onboarded: unknown): Js
   };
 }
 
-function mergeIgnorePatterns(existing: string, patterns: readonly string[]): string {
+function missingIgnorePatterns(existing: string, patterns: readonly string[]): string[] {
   const activeLines = new Set(
     existing
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter((line) => line && !line.startsWith("#")),
   );
-  const missing = patterns.filter((pattern) => !activeLines.has(pattern));
+  return patterns.filter((pattern) => !activeLines.has(pattern));
+}
+
+function mergeIgnorePatterns(existing: string, patterns: readonly string[]): string {
+  const missing = missingIgnorePatterns(existing, patterns);
   if (missing.length === 0) return existing;
   const prefix = existing.length === 0 ? "" : existing.endsWith("\n") ? existing : `${existing}\n`;
   return `${prefix}${missing.join("\n")}\n`;
@@ -219,11 +225,37 @@ function mergeSecretIgnores(existing: string): string {
   return mergeIgnorePatterns(existing, REQUIRED_SECRET_PATTERNS);
 }
 
+/**
+ * The kit lines the root `.gitignore` must have. None in the 7 layout when the kit folder has
+ * its own ignore file (ADR 2026-12-22_neutral-layout-missionkit-folder, point 1): that file
+ * also keeps what the repository tracked, so a line in the root would change it.
+ */
+async function rootIgnorePatterns(rootDir: string): Promise<readonly string[]> {
+  const inFolder = path.join(rootDir, KIT_DIR, GITIGNORE_REL);
+  if (KIT_DIR === NEXT_ROOT && (await fileExists(inFolder))) return [];
+  return KIT_OWNED_IGNORE_PATTERNS;
+}
+
+export const GITIGNORE_REL = ".gitignore";
+
 /** Byte for byte: a line of the user may name a file in an encoding that is not UTF-8. */
 const GITIGNORE_ENCODING = "latin1";
 
-function mergeKitOwnedIgnores(existing: string): string {
-  return mergeIgnorePatterns(existing, KIT_OWNED_IGNORE_PATTERNS);
+/**
+ * Append the kit's own ignore lines that `.gitignore` lacks, creating the file when there is
+ * none (`update`; `install` and `doctor --fix-safe` do the same merge). Returns the added lines.
+ */
+export async function applyKitOwnedIgnores(rootDir: string): Promise<string[]> {
+  const file = path.join(rootDir, GITIGNORE_REL);
+  const existing = (await fileExists(file)) ? await readFile(file, GITIGNORE_ENCODING) : "";
+  const patterns = await rootIgnorePatterns(rootDir);
+  if (!(await isRealWriteTargetContained(rootDir, file))) return [];
+  const added = missingIgnorePatterns(existing, patterns);
+  if (added.length > 0) {
+    const merged = mergeIgnorePatterns(existing, patterns);
+    await replaceFile(file, Buffer.from(merged, GITIGNORE_ENCODING));
+  }
+  return added;
 }
 
 const LINKED_IGNORE = "is a symlink: not changed";
@@ -231,7 +263,7 @@ const LINKED_IGNORE = "is a symlink: not changed";
 /** What a person has to do when `.gitignore` is a link; null when it is not. */
 export function linkedIgnoreNote(changes: readonly SafeReadinessChange[]): string | null {
   return changes.some((change) => change.evidence.some((line) => line.endsWith(LINKED_IGNORE)))
-    ? "`.gitignore` is a symlink, which Git does not read, so the kit did not add its lines and files such as `.env` are not ignored. Replace the link with a file, then run `agent-kit doctor --fix-safe`."
+    ? `\`.gitignore\` is a symlink, which Git does not read, so the kit did not add its lines and files such as \`.env\` are not ignored. Replace the link with a file, then run \`${cliCommand("doctor --fix-safe")}\`.`
     : null;
 }
 
@@ -374,7 +406,7 @@ export async function executeSafeReadinessFixes(
     );
   }
 
-  const gitignoreRelativePath = ".gitignore";
+  const gitignoreRelativePath = GITIGNORE_REL;
   const gitignorePath = path.join(beforeScan.rootDir, gitignoreRelativePath);
   const existingGitignore = (await fileExists(gitignorePath))
     ? await readFile(gitignorePath, GITIGNORE_ENCODING)
@@ -383,7 +415,10 @@ export async function executeSafeReadinessFixes(
   const linked = !(await isRealWriteTargetContained(beforeScan.rootDir, gitignorePath));
   const gitignoreAfterSecrets = linked ? existingGitignore : mergeSecretIgnores(existingGitignore);
   const secretsChanged = gitignoreAfterSecrets !== existingGitignore;
-  const mergedGitignore = linked ? existingGitignore : mergeKitOwnedIgnores(gitignoreAfterSecrets);
+  const mergedGitignore = mergeIgnorePatterns(
+    gitignoreAfterSecrets,
+    linked ? [] : await rootIgnorePatterns(beforeScan.rootDir),
+  );
   const gitignoreChanged = mergedGitignore !== existingGitignore;
   const kitOwnedChanged = mergedGitignore !== gitignoreAfterSecrets;
   if (gitignoreChanged && !dryRun) {

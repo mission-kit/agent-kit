@@ -1,5 +1,6 @@
 import { assessEnvironment } from "../readiness/env-checks.js";
 import { resolveProjectHookCli } from "./kit-bin.js";
+import { cliCommand, isNpxRun } from "./npx-run.js";
 import { KIT_VERSION, pinnedCliSpec } from "./version.js";
 
 /**
@@ -24,22 +25,43 @@ export function buildHookCliCheck(projectRoot: string): () => Promise<boolean> {
 }
 
 /**
+ * The command that installs a CLI the hooks can find. From npx it is the form the user just
+ * ran; `setup-global` also moves an npm prefix that this user cannot write to.
+ */
+export function installCliCommand(
+  runtimeVersion: string = KIT_VERSION,
+  npmPrefixWritable = true,
+): string {
+  if (isNpxRun()) return cliCommand("setup-global");
+  const spec = pinnedCliSpec(runtimeVersion);
+  return npmPrefixWritable ? `npm i -g ${spec}` : `npx -y ${spec} setup-global`;
+}
+
+/** The same news in one line, for a run that ends on the next step (`install`). */
+export function formatHooksOffLine(
+  npmPrefixWritable: boolean,
+  runtimeVersion: string = KIT_VERSION,
+): string {
+  return `Hooks are off (no session context, no shell guard) until the CLI is installed: ${installCliCommand(runtimeVersion, npmPrefixWritable)}`;
+}
+
+/**
  * The boxed notice printed last when no CLI resolves for the hooks, so a run never
  * ends on output that reads as a working guard (public issue #172).
  */
 export function formatHooksOffBlock(
   mergeAllowWithoutCli: readonly string[],
   runtimeVersion: string = KIT_VERSION,
-  { qwen = false }: { qwen?: boolean } = {},
+  { alsoHooked = [] }: { alsoHooked?: readonly string[] } = {},
 ): string[] {
   const spec = pinnedCliSpec(runtimeVersion);
   const divider = "─".repeat(60);
   const lines = [
     divider,
     "Hooks are off: no `missionkit` or `agent-kit` CLI for them to run",
-    ...(qwen
+    ...(alsoHooked.length > 0
       ? [
-          "The Claude Code, Grok Build and Qwen Code hooks call the Agent Kit CLI,",
+          `The ${["Claude Code", "Grok Build", ...alsoHooked].join(", ").replace(/, ([^,]*)$/, " and $1")} hooks call the Agent Kit CLI,`,
           "and none resolves in this project (npx leaves nothing behind). Until one does,",
         ]
       : [
@@ -56,7 +78,7 @@ export function formatHooksOffBlock(
   }
   lines.push(
     "Fix it with either one:",
-    `  npm i -g ${spec}`,
+    `  ${installCliCommand(runtimeVersion)}`,
     `  npm i -D ${spec}   (this project only)`,
     divider,
   );

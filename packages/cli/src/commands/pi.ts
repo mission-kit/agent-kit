@@ -12,10 +12,13 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { defineCommand } from "citty";
+import { cliCommand } from "../lifecycle/npx-run.js";
 import { KIT_PACKAGE_NAME, KIT_VERSION } from "../lifecycle/version.js";
+import { resolveBinOnPath } from "../readiness/env-checks.js";
 
 export interface PiRunResult {
   /** null when the process could not start (`missing` tells why). */
@@ -221,6 +224,26 @@ export async function runPiInstall(options: PiCommandOptions): Promise<PiCommand
   }
   lines.push(`Remove with: ${removeLine(name, options.local)}`);
   return { exitCode: 0, lines };
+}
+
+/**
+ * One line for `install` when pi is on PATH and loads no Agent Kit package yet, else null. The
+ * bridge is a package in the person's own pi settings, so `install` names the command and does
+ * not run it (ADR 2026-11-28). Reads files only; pi is not started.
+ */
+export async function piInstallHint(
+  projectRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string | null> {
+  if (!(await resolveBinOnPath("pi", env, platform).catch(() => null))) return null;
+  const agentDir = env.PI_CODING_AGENT_DIR || path.join(env.HOME || homedir(), ".pi", "agent");
+  if (existsSync(path.join(agentDir, "extensions", "agent-kit.ts"))) return null;
+  for (const dir of [agentDir, path.join(projectRoot, ".pi")]) {
+    const settings = await readFile(path.join(dir, "settings.json"), "utf8").catch(() => "");
+    if (/npm:(@dadado\/agent-kit-cli|missionkit)\b/.test(settings)) return null;
+  }
+  return `pi is on PATH and does not load the kit yet. Run \`${cliCommand("pi install")}\` once: it adds the Agent Kit package to your own pi settings, for every repository with a kit.`;
 }
 
 /** Body of `agent-kit pi remove`. Idempotent: nothing configured is exit 0. */

@@ -2,7 +2,7 @@
  * What shows that Qwen Code is in use, and whether the kit's files for it are here
  * (ADR 2026-08-13_claude-cli-kit-load-bootstrap.md, Amend 2026-12-23). Read-only.
  */
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { QWEN_ADAPTER_MARKER, QWEN_COMMANDS_DIR_REL } from "../generator/qwen-command-adapters.js";
 import {
@@ -10,22 +10,12 @@ import {
   QWEN_SETTINGS_LEDGER_REL,
   QWEN_SETTINGS_REL,
 } from "../generator/qwen-settings.js";
-import { isRealWriteTargetContained, resolveContained } from "../lifecycle/paths.js";
-import { isProtectedPath } from "../lifecycle/protected.js";
-import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { resolveBinOnPath } from "../readiness/env-checks.js";
-import { fileExists } from "../utils/fs.js";
 import { stripKitSettings } from "./claude-remove.js";
+import { folderEntries, refusePointerHarness } from "./pointer-harness.js";
 import type { HarnessDetection, HarnessDetectOptions, HarnessRefusal } from "./types.js";
 
 const QWEN_DIR = ".qwen";
-/** Desktop metadata, never written by Qwen Code or its users on purpose. */
-const IGNORED_ENTRIES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
-
-async function entries(rootDir: string, rel: string): Promise<string[]> {
-  const names = await readdir(path.join(rootDir, rel)).catch(() => []);
-  return names.filter((name) => !IGNORED_ENTRIES.has(name)).sort();
-}
 
 const text = (rootDir: string, rel: string) =>
   readFile(path.join(rootDir, rel), "utf8").catch(() => "");
@@ -45,10 +35,10 @@ function hasOwnSettings(raw: string): boolean {
 
 /** First `.qwen/` entry that is not one of the kit's files. */
 async function projectSignal(rootDir: string): Promise<string | null> {
-  for (const name of await entries(rootDir, QWEN_DIR)) {
+  for (const name of await folderEntries(rootDir, QWEN_DIR)) {
     const rel = `${QWEN_DIR}/${name}`;
     if (rel === QWEN_COMMANDS_DIR_REL) {
-      for (const command of await entries(rootDir, rel)) {
+      for (const command of await folderEntries(rootDir, rel)) {
         const commandRel = `${rel}/${command}`;
         if (!(await text(rootDir, commandRel)).includes(QWEN_ADAPTER_MARKER)) return commandRel;
       }
@@ -78,42 +68,25 @@ export async function detectQwen(
   return (await qwenOnPath(options)) ? { source: "`qwen` is on PATH" } : null;
 }
 
-/** The two refusals of a run without `--qwen`; the rules are those of `refuseClaude`. */
-export async function refuseQwen(
+export function refuseQwen(
   rootDir: string,
-  { protectedGlobs = [] }: HarnessDetectOptions,
+  options: HarnessDetectOptions,
 ): Promise<HarnessRefusal | undefined> {
-  const commands = await entries(rootDir, QWEN_COMMANDS_DIR_REL);
-  const targets = [
-    QWEN_SETTINGS_REL,
-    QWEN_SETTINGS_LEDGER_REL,
-    `${QWEN_COMMANDS_DIR_REL}/run-plan.md`,
-    ...commands.map((name) => `${QWEN_COMMANDS_DIR_REL}/${name}`),
-  ];
-  for (const rel of targets) {
-    if (await isRealWriteTargetContained(rootDir, resolveContained(rootDir, rel))) continue;
-    return {
-      warn: true,
-      reason: `${rel} is a symlink or resolves outside the project: its commands and hooks were not written.`,
-    };
-  }
-  if (
-    isProtectedPath(QWEN_SETTINGS_REL, protectedGlobs) &&
-    !(await fileExists(path.join(rootDir, QWEN_SETTINGS_LEDGER_REL)))
-  ) {
-    return {
-      warn: false,
-      reason: `${QWEN_SETTINGS_REL} is protected in ${MANIFEST_RELATIVE_PATH}: its commands and hooks were not written. Use --qwen to add them.`,
-    };
-  }
-  return undefined;
+  const spec = {
+    id: "qwen" as const,
+    pointerNoun: "commands",
+    pointersDirRel: QWEN_COMMANDS_DIR_REL,
+    settingsRel: QWEN_SETTINGS_REL,
+    ledgerRel: QWEN_SETTINGS_LEDGER_REL,
+  };
+  return refusePointerHarness(spec, `${QWEN_COMMANDS_DIR_REL}/run-plan.md`, rootDir, options);
 }
 
 /** A command pointer or a hook of the kit is here. */
 export async function hasQwenKitFiles(rootDir: string): Promise<boolean> {
   const settings = await text(rootDir, QWEN_SETTINGS_REL);
   if (QWEN_HOOK_MARKERS.some((marker) => settings.includes(marker))) return true;
-  for (const name of await entries(rootDir, QWEN_COMMANDS_DIR_REL)) {
+  for (const name of await folderEntries(rootDir, QWEN_COMMANDS_DIR_REL)) {
     const rel = `${QWEN_COMMANDS_DIR_REL}/${name}`;
     if ((await text(rootDir, rel)).includes(QWEN_ADAPTER_MARKER)) return true;
   }

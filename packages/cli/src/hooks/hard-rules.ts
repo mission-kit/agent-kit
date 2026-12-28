@@ -42,6 +42,16 @@ This session runs in Qwen Code. Wherever these rules, a slash command, a skill o
 
 ${QWEN_NAMES_NOTE}`;
 
+/**
+ * HITL contract for a Codex session (`--format codex`), added after the hard rules. Codex offers
+ * its question tool in Plan mode only, and runs the kit's commands as skills.
+ */
+export const CODEX_HOST_HITL = `## Host: Codex (HITL)
+
+This session runs in Codex. Wherever these rules, a kit command, a skill or AGENTS.md say to confirm or ask through Ask questions, an Ask or a question tool, use \`request_user_input\` when this mode lets you call it, with the labels exactly as given. Otherwise print one line \`HITL_GATE: <ask-id> | <label 1> | <label 2> | ...\` immediately followed by the same labels as one numbered list, one list per message, then WAIT for the operator's answer (ask-id and labels: \`${KIT_PATHS.kit.skillsCore}/hitl-gates/SKILL.md\`). Skip or cancel means stop. Never \`/git-prod\` without the operator's explicit yes.
+
+The kit's slash commands are skills here: \`/handoff\` is \`$handoff\`. When you tell the operator to run one, write it with \`$\`.`;
+
 // EXT-202: hint stays unconditional; /dogfood is an L0 artifact (EXT-201), so
 // consumers receive the command file and the inbox copy is accurate without a
 // lane-conditional guard (EXT-212 documents that resolution).

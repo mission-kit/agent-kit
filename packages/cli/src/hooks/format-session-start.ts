@@ -24,14 +24,17 @@
  * `--format qwen` is plain text too: Qwen Code adds the plain stdout of a
  * SessionStart command hook to the model context. The hook in `.qwen/settings.json`
  * (`generator/qwen-settings.ts`) calls it, and the context gains
- * `QWEN_HOST_HITL` the same way.
+ * `QWEN_HOST_HITL` the same way. `--format codex` is the same for the hook in
+ * `.codex/hooks.json` (`generator/codex-hooks.ts`), with `CODEX_HOST_HITL`.
  */
 
-export type SessionStartHookFormat = "cursor" | "claude" | "pi" | "qwen";
+export type SessionStartHookFormat = "cursor" | "claude" | "pi" | "qwen" | "codex";
 
 /** Unknown/omitted values fall back to `cursor` (default unchanged). */
 export function resolveSessionStartFormat(value: unknown): SessionStartHookFormat {
-  return value === "claude" || value === "pi" || value === "qwen" ? value : "cursor";
+  return value === "claude" || value === "pi" || value === "qwen" || value === "codex"
+    ? value
+    : "cursor";
 }
 
 export function formatSessionStartOutput(

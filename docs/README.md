@@ -13,6 +13,7 @@
 - [Bootstrap](bootstrap.md) - install without nested `agent-kit/` folder
 - [Repository readiness onboarding](repository-readiness-onboarding.md) - install discovery, guided preparation, and handoff to `/start-project`
 - [Migrate consumer](migrate-consumer.md) - generic runbook to leave nested `agent-kit/` (`YOUR_PROJECT`)
+- [Move from 6.x to 7](migrate-to-7.md) - `.cursor/` to `.missionkit/`: before you start, the move, the way back (7.0.0 is not released yet)
 - [Multiple machines](multiple-machines.md) - what git does not carry (uncommitted plans, ignored HANDOFF, Claude auto-memory) and a read-only pull-then-curate procedure
 - [Ubuntu 24.04 bare-metal install](install-ubuntu24-bare-metal.md) - fresh server with no Node.js, non-interactive provisioning in front of the same CLI path
 
@@ -27,6 +28,7 @@
 - [Shell guard](shell-guard.md) - what the guard denies in every harness, what it does not cover, and which layer covers the rest
 - [Server-side staging merge](server-side-staging-merge.md) - opt-in: GitHub merges labeled PRs into `staging` with a GitHub App; GitLab asks you
 - [Qwen Code surface](qwen-code-surface.md) - `install --qwen`: kit commands, session context and shell guard in `.qwen/`, local model example, usage statistics off
+- [Codex surface](codex-surface.md) - `install --codex`: kit commands as skills in `.agents/skills/`, session context and shell guard in `.codex/hooks.json`
 
 ## Reference
 

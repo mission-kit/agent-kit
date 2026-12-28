@@ -1,5 +1,5 @@
 ---
-description: Kit guidance for the web front end (HTML, CSS, JS frameworks): semantics, accessibility, tokens, performance.
+description: "Kit guidance for the web front end (HTML, CSS, JS frameworks): semantics, accessibility, tokens, performance."
 globs: "**/*.html,**/*.css,**/*.scss,**/*.vue,**/*.jsx,**/*.svelte"
 alwaysApply: false
 ---

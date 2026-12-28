@@ -144,9 +144,7 @@ export function gateExitMarkerPath(root: string): string {
 }
 
 export type MarkerRead =
-  | { kind: "absent" }
-  | { kind: "ok"; marker: GateExitMarker }
-  | { kind: "invalid"; detail: string };
+  { kind: "absent" } | { kind: "ok"; marker: GateExitMarker } | { kind: "invalid"; detail: string };
 
 export async function readGateExitMarker(root: string): Promise<MarkerRead> {
   let raw: string;

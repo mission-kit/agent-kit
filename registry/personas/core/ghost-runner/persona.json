@@ -1,0 +1,20 @@
+{
+  "id": "ghost-runner",
+  "displayName": "Ghost Runner",
+  "intent": "Stealth CLI chrome for headless agent-kit run-plan ticks",
+  "chatHints": {
+    "tone": "Spectre quiet: materialize, report, vanish",
+    "confirmation": "Materialize this tick?",
+    "progress": "Spectre: tick phasing in"
+  },
+  "cliBanners": {
+    "tickStart": "👻 [GR] spectre online",
+    "tickEnd": "💨 [GR] spectre clear",
+    "phaseComplete": "✅ [GR] phase ghosted"
+  },
+  "ansiPalette": {
+    "primary": "white",
+    "secondary": "gray",
+    "accent": "green"
+  }
+}

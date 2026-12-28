@@ -103,7 +103,7 @@ Factory-only counting policy: inventories that describe the **consumer/L0** surf
 
 ---
 
-## Skills (.cursor/skills/ - 20 SKILL.md)
+## Skills (.cursor/skills/ - 21 SKILL.md)
 
 **20** `SKILL.md` files (12 core + 7 community + 1 domain), without the factory-only one. The plugin manifests point `skills` at `.cursor/skills/core`, so all 12 core skills are discoverable from a plugin install. L0 overlay ships a subset of those plus one-hop `procedure.md` pages (SoT: `packages/cli/src/lifecycle/l0.ts`).
 
@@ -121,8 +121,9 @@ Factory-only counting policy: inventories that describe the **consumer/L0** surf
 - `plan-review-triage` - Steps 1-6 triage walk (plugin `SKILL.md`; L0 overlay ships only `procedure.md`)
 - `qa` - Playbook for `/qa`: claim matrix, install journey, tests, hygiene (L0; invoke via `/qa`; do not auto-load)
 
-### Domain skills (1)
+### Domain skills (2)
 - `llm-security-ops` - OWASP LLM map, mitigation patterns, local lab ops (not L0 overlay)
+- `motion-product-mockup` - Looping video of real product screens in device mockups, with a loop check and a credit guard (not L0 overlay)
 
 ### Community skills (7)
 - `clickup` - ClickUp task management via MCP
@@ -306,7 +307,7 @@ Update notification system introduced in 4.8.0. `agent-kit update --check` with 
 CLI dashboard packaging: Mission Control `dashboard/**` ships inside `@dadado/agent-kit-cli` from **4.8.2** onward (verified in artifact ledger for 4.8.2–4.8.4). Multi-workspace isolation with stable ports, bundled asset discovery, and kit-host fallbacks for older pins.
 
 ### Repository readiness
-Comprehensive onboarding system introduced in 4.5.0. `/agent-kit-onboard` namespaced journey with essential/non-essential pillar checks, evidence-based personalization, and merge-safe profile management. CLI doctor integration with hooks health and installation diagnostics.
+Comprehensive onboarding system introduced in 4.5.0. `/agent-kit-onboard` namespaced journey with essential/non-essential pillar checks, evidence-based personalization, and merge-safe profile management. CLI doctor integration with hooks health and installation diagnostics. Two advisory checks for dependency updates and vulnerability reporting, with opt-in files for GitHub and GitLab (`doctor --security-files`).
 
 ### Consumer overlay protection
 Hash-based content preservation system introduced in [Unreleased]. Managed-content ledger (`.cursor/agent-kit.managed-hashes.json`) preserves customized agents/skills/commands/hooks/scripts during updates while refreshing unedited kit files. L0 overlay golden rule scoped to those trees (hooks and scripts joined after a consumer lost a committed widening of the pre-commit secrets hook to a no-op `update`).
@@ -323,7 +324,7 @@ Size-pinned contract files introduced in [Unreleased]. Numeric bytes/lines/longe
 | Slash commands | 25 | 31 | +`/dogfood`, later L0 slashes including `/qa` |
 | Rules | 25 | 25 | Matches estimate |
 | Named agents | 13 | 13 | Matches estimate |
-| Skills (`SKILL.md`) | 9 | 20 | +`hitl-gates`, `dashboard-broadcast`, `llm-security-ops`, `/qa`, `agent-kit-onboard`, `backlog-add`, `field-report-resolve`, `plan-external-review`, `plan-review-triage`, `forge-roadmap-sync` |
+| Skills (`SKILL.md`) | 9 | 21 | +`hitl-gates`, `dashboard-broadcast`, `llm-security-ops`, `/qa`, `agent-kit-onboard`, `backlog-add`, `field-report-resolve`, `plan-external-review`, `plan-review-triage`, `forge-roadmap-sync`, `motion-product-mockup` |
 | Cursor-native hooks | - | 5 | Not estimated |
 | Git hooks | - | 3 | Not estimated |
 | CLI commands | 13 | 18 | Higher than estimate |
@@ -384,10 +385,10 @@ Enumerated identity literals and publication routes from `scripts/public-sync.ma
 | `docs/README.md` | 3 | **Mission Kit** is the product-family name on missionkit.io. **Agent Kit** is the technical install surface … HITL framework for AI-assisted IDEs … | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
 | `docs/getting-started.md` | 3 | **Mission Kit** (marketing / missionkit.io) ships as **Agent Kit** on install … keeps your AI coding agent working against a plan … | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
 | `docs/CONTRIBUTING.md` | 3 | **Mission Kit** is the storefront name; contributions land in the **Agent Kit** repository … HITL framework for AI-assisted IDEs. | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
-| `docs/github-about.md` | 8 | Mission Kit 5: development operations for Cursor and VS Code. HITL plans, handoff, memory, and staging→prod git … (Installs as Agent Kit.) | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
-| `docs/github-about.md` | 14 | HITL development operations for AI-assisted IDEs: plan → handoff → staging → prod (Agent Kit install / CLI). | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
-| `docs/github-about.md` | 20 | Harness human-in-the-loop para IDEs com IA: planos, handoff de contexto, memory loop e fluxo git staging→prod com confirmação explícita antes de produção. | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
-| `docs/github-about.md` | 25 | `ai-assisted-development` `cursor` `vscode` `windsurf` `developer-tools` `cli` `monorepo` `agent-kit` `prompt-engineering` `skills` `templates` `handoff` `context-management` `human-in-the-loop` | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
+| `docs/github-about.md` | 10 | Plan, build, review, and ship to the real world. Full opinionated harness with built-in Project Management and DevSecOps … | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
+| `docs/github-about.md` | 16 | Plan, build, review and ship harness for coding agents; Mission Control is its dashboard | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
+| `docs/github-about.md` | 20 | Agent Kit CLI is the building gear pack for AI coding agents: orchestrated plans with to-dos, human confirmation gates … | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
+| `docs/github-about.md` | 29 | `agent-kit` `ai-assisted-development` `cli` `context-management` `cursor` `developer-tools` … | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
 | `docs/cursor-native-audit.md` | 30 | HITL framework for AI-assisted IDEs (plan, handoff, staging→prod, memory loop) | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
 | `docs/public-launch-announcement.md` | 12 | Para resolver isso (e a falta de DevOps estruturado no fluxo do agente), existe o *Mission Kit 5*: development operations dentro do Cursor e do VS Code. Site: https://missionkit.io | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |
 | `docs/public-launch-announcement.md` | 14 | No GitHub, npm e CLI o projeto ainda se chama *Agent Kit* (pacote `@dadado/agent-kit-cli`, comando `agent-kit`, `/agent-kit-onboard`). Mesmo produto, dois nomes de propósito. 🛠️ | allowlist-synced (`docs/**` in `scripts/public-sync.manifest`) |

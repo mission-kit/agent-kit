@@ -4295,10 +4295,9 @@ function updateHeaderHomeChrome() {
   }
 }
 
-function showSection(id) {
+function showSection(id, { closeMenu = true } = {}) {
   activeSectionId = canonicalSectionId(id) || 'overview';
-  const menuWasOpen = isNavMoreOpen();
-  closeNavMore({ restoreFocus: menuWasOpen });
+  if (closeMenu) closeNavMore({ restoreFocus: isNavMoreOpen() });
 
   const tabs = document.querySelectorAll('.top-tab[data-section]');
   tabs.forEach((el) => {
@@ -10107,8 +10106,9 @@ function renderUnsafe() {
 
   updateTransportChrome();
 
-  // Restore the section the user had selected (Cockpit/overview on first paint)
-  showSection(activeSectionId || 'overview');
+  // Restore the section the user had selected (Cockpit/overview on first paint).
+  // The More menu is outside #content: a live update leaves it open, with its focus.
+  showSection(activeSectionId || 'overview', { closeMenu: false });
 
   // Keep expanded agent rows / focus / scroll across SSE snapshot refreshes
   restoreUiState(uiState);

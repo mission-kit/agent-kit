@@ -35,6 +35,7 @@ import {
   testCollectorStatus,
 } from "./lib/outcome-ledger.mjs";
 import { PIPELINE_CACHE_ENV, readCachedPipeline } from "./lib/pipeline-cache.mjs";
+import { planFrontmatter, planTodoRows, unquoteScalar } from "./lib/plan-todos.mjs";
 import { selectWorkspaceProcesses } from "./lib/processes.mjs";
 import { collectRunLogs } from "./lib/run-logs.mjs";
 import {
@@ -240,15 +241,14 @@ if (existsSync(plansDir)) {
   for (const file of files) {
     const content = readFileSync(join(plansDir, file), "utf-8");
     const stats = statSync(join(plansDir, file));
-    const todos = [];
+    let todos = [];
     let overview = "";
     let name = file.replace(/\.plan\.md$/, "");
     let agent = null;
 
     // Parse frontmatter
-    const fmMatch = content.match(/^---\n([\s\S]*?)\n---/);
-    if (fmMatch) {
-      const fm = fmMatch[1];
+    const fm = planFrontmatter(content);
+    if (fm !== null) {
       const nameMatch = fm.match(/^name:\s*(.+)$/m);
       if (nameMatch) name = nameMatch[1].trim();
       const overviewMatch = fm.match(/^overview:\s*"(.+)"$/m);
@@ -256,11 +256,13 @@ if (existsSync(plansDir)) {
       const agentMatch = fm.match(/^agent:\s*(.+)$/m);
       if (agentMatch) agent = agentMatch[1].trim().replace(/^"(.*)"$/, "$1");
 
-      // Parse todos
-      const todoRegex = /^\s*-\s+id:\s*(\S+)\s*\n\s*content:\s*"(.+)"\s*\n\s*status:\s*(\S+)/gm;
-      for (const m of fm.matchAll(todoRegex)) {
-        todos.push({ id: m[1], content: m[2], status: m[3] });
-      }
+      todos = planTodoRows(fm)
+        .filter((row) => row.status)
+        .map((row) => ({
+          id: row.id,
+          content: unquoteScalar(row.fields.content),
+          status: row.status,
+        }));
       // Structured delivery refs (`<repo>#<n>`, merge SHAs) from each to-do's
       // `evidence:` field (1.12.0). Refs only; the evidence prose never ships.
       attachTodoEvidenceRefs(fm, todos);

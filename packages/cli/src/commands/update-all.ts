@@ -29,11 +29,14 @@ import { checkRunningCliVsNpmLatest, compareSemver } from "../lifecycle/check-up
 import { NEXT_LAYOUT_COMMAND, usesNextLayout } from "../lifecycle/next-layout.js";
 import { MANAGED_HASHES_REL } from "../lifecycle/overlay.js";
 import { isProtectedPath, resolveProtectedGlobs } from "../lifecycle/protected.js";
+import { blockingPinnedRef, MOVE_PIN_COMMAND } from "../lifecycle/resolve-cli.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { loadAgentKitManifest } from "../manifest/index.js";
 import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { inspectQueueLease } from "../plan-loop/queue-lease.js";
 import { detectProvider } from "../scanner/detect-git.js";
+import { KIT_OWNED_IGNORE_PATTERNS } from "../scanner/detect-repository.js";
+import { GITIGNORE_REL } from "../scanner/safe-fixes.js";
 import { type OperatorTerminalProbe, operatorOnlyRefusal } from "../utils/agent-session.js";
 import { KIT_DIR } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
@@ -45,13 +48,16 @@ const execFileAsync = promisify(execFile);
 export const KIT_PATHSPECS = [
   KIT_DIR,
   ".claude",
-  // Qwen Code keeps files of its own in `.qwen/`: only what the kit writes counts.
+  // Qwen Code and Codex keep files of their own there: only what the kit writes counts.
   ".qwen/commands",
   ".qwen/settings.json",
+  ".agents/skills",
+  ".codex/hooks.json",
   "autogit",
   "git-hooks",
   "AGENTS.md",
   "CLAUDE.md",
+  GITIGNORE_REL,
 ] as const;
 
 export const UPDATE_ALL_COMMAND = "agent-kit update --all";
@@ -228,6 +234,8 @@ export interface PlanOptions {
   git?: GitRunner;
   /** Network reads (fetch, ls-remote). Off only in unit tests of the classifier. */
   fetch?: boolean;
+  /** `--registry` or `--ref` was passed: the manifest's pinned ref does not choose the files. */
+  ignorePinnedRef?: boolean;
 }
 
 function kitBranchName(version: string): string {
@@ -251,20 +259,28 @@ export function parsePorcelainZ(out: string): string[] {
     .map((entry) => /^[ MTADRCU?!]{1,2} (.+)$/s.exec(entry)?.[1] ?? entry);
 }
 
+/**
+ * Changed tracked files and untracked files under the kit pathspecs. An untracked file on the
+ * kit's own ignore list is not dirt: this update is what adds its line to `.gitignore`.
+ */
 async function kitStatusPaths(git: GitRunner, root: string): Promise<string[]> {
-  const out = await git(
+  const tracked = await git(
+    ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", "--", ...KIT_PATHSPECS],
+    root,
+  );
+  const untracked = await git(
     [
-      "status",
-      "--porcelain",
+      "ls-files",
       "-z",
-      "--no-renames",
-      "--untracked-files=all",
+      "--others",
+      "--exclude-standard",
+      ...KIT_OWNED_IGNORE_PATTERNS.map((pattern) => `--exclude=${pattern}`),
       "--",
       ...KIT_PATHSPECS,
     ],
     root,
   );
-  return parsePorcelainZ(out);
+  return [...parsePorcelainZ(tracked), ...untracked.split("\0").filter(Boolean)];
 }
 
 async function resolvePreProd(
@@ -367,6 +383,17 @@ export async function planRow(installPath: string, options: PlanOptions = {}): P
     row.skip = "manifest has no version (run agent-kit update in it by hand)";
     return row;
   }
+  const manifest = await loadAgentKitManifest(installPath);
+  // Before the version comparison: an earlier CLI recorded its own version over a pinned tag's
+  // files, and such a repository reads as current.
+  const pinned =
+    manifest && !options.ignorePinnedRef
+      ? await blockingPinnedRef({ cwd: installPath, manifest, version: target })
+      : null;
+  if (pinned) {
+    row.skip = `pinned to ${pinned} (run ${MOVE_PIN_COMMAND} in it)`;
+    return row;
+  }
   let cmp: number;
   try {
     cmp = compareSemver(record.kitVersion, target);
@@ -445,7 +472,6 @@ export async function planRow(installPath: string, options: PlanOptions = {}): P
     }
   }
 
-  const manifest = await loadAgentKitManifest(installPath);
   const protectedGlobs = resolveProtectedGlobs(manifest);
   row.dirtyKitFiles = (await kitStatusPaths(git, installPath)).filter(
     (p) => !isProtectedPath(p, protectedGlobs),
@@ -623,6 +649,7 @@ export async function executeRow(row: PlanRow, options: ExecuteOptions = {}): Pr
       ...result.claudeWritten,
       MANIFEST_RELATIVE_PATH,
       MANAGED_HASHES_REL,
+      ...(result.ignoreLines.length > 0 ? [GITIGNORE_REL] : []),
     ]);
     const changed = (await newDirt()).filter((p) => candidates.has(p));
     if (changed.length === 0) {
@@ -665,6 +692,11 @@ export async function executeRow(row: PlanRow, options: ExecuteOptions = {}): Pr
       `Agent Kit v${result.fromVersion} → v${result.toVersion}, opened by \`${UPDATE_ALL_COMMAND}\`.`,
       "",
       `Only kit-managed paths are committed (${changed.length} file(s)); L3 protected paths are untouched.`,
+      ...(result.ignoreLines.length > 0
+        ? [
+            `\`${GITIGNORE_REL}\` gains ${result.ignoreLines.length} line(s) for the kit's own local files.`,
+          ]
+        : []),
       "Review and merge it yourself; nothing was merged.",
     ].join("\n");
     const argv = forgeCreateArgv(row.remote, { head: branch, base: preProd, title: message, body });
@@ -800,6 +832,7 @@ export async function runUpdateAll(options: UpdateAllOptions = {}): Promise<Upda
         includeWorktrees: options.includeWorktrees,
         inspect: options.inspect,
         git: options.git,
+        ignorePinnedRef: Boolean(options.applyOptions?.registry || options.applyOptions?.ref),
       }),
     );
   }

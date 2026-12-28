@@ -14,8 +14,9 @@ describe("resolveSessionStartFormat", () => {
     expect(resolveSessionStartFormat("pi")).toBe("pi");
   });
 
-  it("resolves 'qwen' explicitly", () => {
+  it("resolves 'qwen' and 'codex' explicitly", () => {
     expect(resolveSessionStartFormat("qwen")).toBe("qwen");
+    expect(resolveSessionStartFormat("codex")).toBe("codex");
   });
 
   it("defaults to 'cursor' for 'cursor', undefined, unknown strings, and non-strings", () => {
@@ -47,7 +48,7 @@ describe("formatSessionStartOutput", () => {
     expect(() => JSON.parse(out)).toThrow();
   });
 
-  it.each(["pi", "qwen"] as const)(
+  it.each(["pi", "qwen", "codex"] as const)(
     "%s format is plain text passthrough like claude, no JSON wrapper",
     (format) => {
       const context = '## Section\n\nSome *markdown* content with "quotes".';

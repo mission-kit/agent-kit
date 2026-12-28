@@ -85,12 +85,7 @@ type BroadcastProbe = {
   lanReachable?: boolean | null;
 };
 type BroadcastListenerKind =
-  | "free"
-  | "self-broadcast"
-  | "self-other-mode"
-  | "foreign"
-  | "token-gated"
-  | "unknown";
+  "free" | "self-broadcast" | "self-other-mode" | "foreign" | "token-gated" | "unknown";
 export function classifyBroadcastListener(
   info: BroadcastProbe,
   repoRoot: string,

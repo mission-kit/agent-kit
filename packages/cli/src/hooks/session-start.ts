@@ -57,6 +57,7 @@ import {
   PI_HANDOFF_EXCERPT_MAX_BYTES,
 } from "./handoff-excerpt.js";
 import {
+  CODEX_HOST_HITL,
   COLONY_HOST_HINT,
   CURSOR_AWARENESS_NUDGE,
   DOGFOOD_INBOX_HINT,
@@ -213,6 +214,26 @@ function unresolvedReadinessChecks(data: Record<string, unknown>): {
   return { essential, nonessential };
 }
 
+/**
+ * Optional checks that stay out of the session: the owner decides about them in
+ * `/agent-kit-onboard` and `doctor`, and a line here would cost tokens in every session.
+ */
+const OWNER_CHECKS = ["safety.dependency-updates", "safety.disclosure"];
+
+/** Ids that the user put off in onboarding. */
+async function deferredCheckIds(root: string): Promise<string[]> {
+  try {
+    const config = JSON.parse(
+      await readFile(path.join(root, KIT_PATHS.contract.config), "utf8"),
+    ) as { onboarding?: { deferredItems?: Array<{ checkId?: unknown }> } };
+    return (config.onboarding?.deferredItems ?? []).flatMap((item) =>
+      typeof item?.checkId === "string" ? [item.checkId] : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
 async function readinessSection(root: string): Promise<string | null> {
   const snapshotPath = path.join(root, READINESS_SNAPSHOT_RELATIVE_PATH);
   let data: Record<string, unknown>;
@@ -228,13 +249,16 @@ async function readinessSection(root: string): Promise<string | null> {
     const [actionId, recommendation] = labeled;
     return `## Repository readiness\n\nUnresolved essential check: \`${actionId}\`. ${recommendation} Run \`/agent-kit-onboard\` before \`/start-project\`. An active plan or HANDOFF remains the current work and is not replaced.`;
   }
-  if (nonessential[0]) {
-    const labeled = checkLabelAndRecommendation(nonessential[0]);
+  const silent = new Set<unknown>([...OWNER_CHECKS, ...(await deferredCheckIds(root))]);
+  const optional = nonessential.find((check) => !silent.has(check.id));
+  if (optional) {
+    const labeled = checkLabelAndRecommendation(optional);
     if (!labeled) return null;
     const [actionId, recommendation] = labeled;
     return `## Repository readiness\n\nOptional readiness item: \`${actionId}\`. ${recommendation} This does not block \`/start-project\` or active plan work. Resume later with \`/agent-kit-onboard\` if useful.`;
   }
-  const actions = data.pendingActions;
+  if (Array.isArray(data.pillars)) return null;
+  const actions = data.pendingActions; // A snapshot without pillars.
   if (!Array.isArray(actions) || !actions[0] || typeof actions[0] !== "object") return null;
   const first = actions[0] as Record<string, unknown>;
   if (typeof first.id !== "string" || typeof first.recommendation !== "string") return null;
@@ -1009,6 +1033,7 @@ export async function factoryCliDistSection(
 function compactHostHitl(host: SessionStartHookFormat | undefined): string | null {
   if (host === "pi") return PI_HOST_HITL;
   if (host === "qwen") return QWEN_HOST_HITL;
+  if (host === "codex") return CODEX_HOST_HITL;
   return null;
 }
 
@@ -1026,7 +1051,7 @@ export async function buildSessionStartAdditionalContext(
     liveRoster?: (root: string) => Promise<LiveRoster>;
     /** Seams for the machine update notice (tests: env, fetch, files, now). */
     updateNotice?: UpdateNoticeOptions;
-    /** Consumer host; `pi` and `qwen` add their HITL section after the hard rules. */
+    /** Consumer host; `pi`, `qwen` and `codex` add their HITL section after the hard rules. */
     host?: SessionStartHookFormat;
     /** Running CLI script (default `process.argv[1]`); null skips the factory dist check. */
     cliScript?: string | null;
@@ -1059,7 +1084,8 @@ export async function buildSessionStartAdditionalContext(
   const handoffFull = await readFull(handoffPath);
   // pi re-sends this context with every turn's system prompt: smaller excerpt, plan
   // lists left to the Pending plans index, and a compact index. Qwen Code gets the same
-  // cut: it often runs a local model with a small context window.
+  // cut: it often runs a local model with a small context window. So does Codex, which
+  // cuts a long hook answer to a preview.
   const compact = hostHitl !== null;
   const excerptMaxBytes = compact ? PI_HANDOFF_EXCERPT_MAX_BYTES : HANDOFF_EXCERPT_MAX_BYTES;
   const handoff = compact
@@ -1199,7 +1225,7 @@ async function stampSectionAttempts(
   }
 }
 
-/** Open non-active plans the pi and qwen hosts list by name before the "…and N more" line. */
+/** Open non-active plans the pi, qwen and codex hosts list by name before the "…and N more" line. */
 export const PI_PLAN_INDEX_MAX_LISTED = 12;
 
 async function pendingPlansSection(

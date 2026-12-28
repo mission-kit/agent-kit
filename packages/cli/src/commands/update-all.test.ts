@@ -333,7 +333,7 @@ describe("update --all over three fixture repos", () => {
     const files = git(behind, "show", "--name-only", "--format=", `chore/kit-${KIT_VERSION}`)
       .split("\n")
       .sort();
-    expect(files).toEqual([".cursor/agent-kit.json", KIT_FILE]);
+    expect(files).toEqual([".cursor/agent-kit.json", KIT_FILE, ".gitignore"]);
     const subject = git(behind, "log", "-1", "--format=%s", `chore/kit-${KIT_VERSION}`);
     expect(subject).toBe(`chore(agent-kit): update kit to v${KIT_VERSION}`);
     expect(git(behind, "status", "--porcelain")).toBe("");
@@ -356,6 +356,43 @@ describe("update --all over three fixture repos", () => {
     expect(behindRow?.skip).toMatch(/already exists/);
     expect(again.confirm).not.toHaveBeenCalled();
     expect(again.forge).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("updates a repo whose only untracked file is one the kit writes and ignores", async () => {
+    const fleet = await makeFleet();
+    const { behind } = fleet.repos;
+    const health = path.join(behind, ".cursor", "context", "install-health.json");
+    await mkdir(path.dirname(health), { recursive: true });
+    await writeFile(health, "{}\n", "utf8");
+
+    const result = await runUpdateAll(fleetOptions(fleet));
+
+    const row = result.results.find((r) => r.row.path === behind);
+    expect(row?.row.skip).toBeNull();
+    expect(row?.outcome).toMatchObject({ status: "opened" });
+    const branch = `chore/kit-${KIT_VERSION}`;
+    const files = git(behind, "show", "--name-only", "--format=", branch).split("\n");
+    expect(files).toContain(".gitignore");
+    expect(files).not.toContain(".cursor/context/install-health.json");
+    expect(git(behind, "show", `origin/${branch}:.gitignore`).split("\n")).toContain(
+      ".cursor/context/install-health.json",
+    );
+    expect(await readFile(health, "utf8")).toBe("{}\n");
+  }, 60_000);
+
+  it("skips a repo with an uncommitted .gitignore or an untracked file of its own", async () => {
+    const fleet = await makeFleet();
+    const { behind, dirty } = fleet.repos;
+    await writeFile(path.join(behind, ".gitignore"), "mine\n", "utf8");
+    git(dirty, "checkout", "--quiet", "HEAD", "--", KIT_FILE);
+    await writeFile(path.join(dirty, ".cursor", "rules", "mine.mdc"), "mine\n", "utf8");
+
+    const result = await runUpdateAll(fleetOptions(fleet));
+
+    const row = (repo: string) => result.rows.find((r) => r.path === repo);
+    expect(row(behind)?.dirtyKitFiles).toEqual([".gitignore"]);
+    expect(row(dirty)?.dirtyKitFiles).toEqual([".cursor/rules/mine.mdc"]);
+    expect(await readFile(path.join(behind, ".gitignore"), "utf8")).toBe("mine\n");
   }, 60_000);
 
   it("skips a repo on the Mission Kit 7 layout, reports it and updates the others", async () => {

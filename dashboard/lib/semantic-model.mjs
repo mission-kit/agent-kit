@@ -3,6 +3,7 @@
 
 import { truncateStr } from "./guards.mjs";
 import { KIT_DIR, KIT_PATHS } from "./kit-paths.mjs";
+import { planTodoRows, unquoteScalar } from "./plan-todos.mjs";
 import { hasTriageHeading, TRIAGE_HEADING_RE } from "./triage-heading.mjs";
 
 /** Durable triage heading SoT (shared with CLI `monitors --untriaged`). */
@@ -914,10 +915,6 @@ export function cadenceWindowIdFromNow(now = Date.now()) {
   return `w-${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
 }
 
-/** One `- id:` to-do row in plan frontmatter. */
-const FRONTMATTER_TODO_ID_RE = /^\s*-\s+id:\s*(\S+)\s*$/;
-/** `evidence:` key inside a to-do row. */
-const FRONTMATTER_EVIDENCE_RE = /^\s*evidence:\s*(.*)$/;
 /** Structured PR ref: `<repo>#<n>` with no space (`agent-kit-dev#1484`, `colony#125`). */
 const EVIDENCE_STRUCTURED_PR_RE = /(?<![\w#/.-])([A-Za-z][A-Za-z0-9._-]*)#(\d+)\b/g;
 /** Prose fallback PR ref: a bare `#<n>` (older plans: `PR #1361`, `Colony #114`). */
@@ -930,48 +927,18 @@ const MAX_OWED_EVIDENCE_LINE = 160;
 /** Cap on per-plan evidence rows carried by the cadence attention item. */
 const MAX_CADENCE_PLAN_EVIDENCE = 50;
 
-function unquoteYamlScalar(raw) {
-  const v = String(raw || "").trim();
-  if (v.startsWith('"') && v.endsWith('"') && v.length >= 2) {
-    try {
-      return JSON.parse(v);
-    } catch {
-      return v.slice(1, -1);
-    }
-  }
-  if (v.startsWith("'") && v.endsWith("'") && v.length >= 2) {
-    return v.slice(1, -1).replace(/''/g, "'");
-  }
-  return v;
-}
-
 /**
  * Per-to-do `evidence:` strings from plan frontmatter, keyed by to-do id.
- * Single-line scalars only (double-quoted, single-quoted or plain); a missing
- * or empty value is omitted.
+ * A missing or empty value is omitted.
  * @param {string} frontmatter - text between the `---` fences
  * @returns {Map<string, string>}
  */
 export function parseTodoEvidenceFromFrontmatter(frontmatter) {
   const out = new Map();
   if (typeof frontmatter !== "string" || !frontmatter) return out;
-  let current = null;
-  for (const line of frontmatter.split("\n")) {
-    const idMatch = FRONTMATTER_TODO_ID_RE.exec(line);
-    if (idMatch) {
-      current = idMatch[1];
-      continue;
-    }
-    if (!current) continue;
-    if (/^\S/.test(line)) {
-      current = null;
-      continue;
-    }
-    const ev = FRONTMATTER_EVIDENCE_RE.exec(line);
-    if (ev && !out.has(current)) {
-      const value = unquoteYamlScalar(ev[1]);
-      if (value) out.set(current, value);
-    }
+  for (const { id, fields } of planTodoRows(frontmatter)) {
+    const value = unquoteScalar(fields.evidence);
+    if (value && !out.has(id)) out.set(id, value);
   }
   return out;
 }

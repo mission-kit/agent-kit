@@ -4,9 +4,7 @@ import type { TurnResult } from "./hitl-relay.js";
 const SENTINEL_RE = /LOOP_TICK_RESULT:\s*(continue|stop(?:\s*[—-].*)?)/i;
 
 export type TickSentinel =
-  | { kind: "continue" }
-  | { kind: "stop"; reason: string }
-  | { kind: "missing" };
+  { kind: "continue" } | { kind: "stop"; reason: string } | { kind: "missing" };
 
 function takeFromText(text: string): TickSentinel | null {
   if (!text) return null;

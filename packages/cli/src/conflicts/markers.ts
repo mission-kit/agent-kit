@@ -27,8 +27,7 @@ export interface ConflictHunk {
 }
 
 export type ConflictSegment =
-  | { kind: "text"; text: string }
-  | { kind: "hunk"; hunk: ConflictHunk; raw: string };
+  { kind: "text"; text: string } | { kind: "hunk"; hunk: ConflictHunk; raw: string };
 
 export interface ParsedConflictFile {
   /** The dominant line ending (CRLF when most lines end with it). */
@@ -40,8 +39,7 @@ export interface ParsedConflictFile {
 }
 
 export type ParseConflictResult =
-  | { ok: true; file: ParsedConflictFile }
-  | { ok: false; reason: string };
+  { ok: true; file: ParsedConflictFile } | { ok: false; reason: string };
 
 type MarkerKind = "open" | "base" | "sep" | "close";
 

@@ -12,14 +12,17 @@ import type {
 } from "../types.js";
 import { fileExists, listDirectory, readJson } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
+import { hasUserCursorFiles } from "./detect-ide.js";
 import { REPOSITORY_PROFILE_REL } from "./paths.js";
+
+const CURSOR_RULES = "Cursor rules";
 
 const CONTEXT_PATHS: Array<[string, string]> = [
   ["README.md", "README"],
   ["README", "README"],
   ["AGENTS.md", "agent guidance"],
   ["CLAUDE.md", "agent guidance"],
-  [".cursor/rules", "Cursor rules"], // Cursor's own folder, not the kit's
+  [".cursor/rules", CURSOR_RULES], // Cursor's own folder, not the kit's
   ["docs/architecture.md", "architecture"],
   ["docs/adr", "architecture decisions"],
   ["docs/runbooks", "runbooks"],
@@ -45,7 +48,14 @@ async function existingEvidence(
 }
 
 export async function detectContext(rootDir: string): Promise<ContextDetection> {
-  const sources = await existingEvidence(rootDir, CONTEXT_PATHS);
+  const found = await existingEvidence(rootDir, CONTEXT_PATHS);
+  // The kit writes rules there too; they say nothing about this repository.
+  const kitRulesOnly =
+    (await fileExists(path.join(rootDir, MANIFEST_RELATIVE_PATH))) &&
+    !(await hasUserCursorFiles(rootDir));
+  const sources = found.filter(
+    (item) => !(kitRulesOnly && item.value.endsWith(`:${CURSOR_RULES}`)),
+  );
   const paths = sources.map((item) => item.value.split(":")[0]);
   return {
     sources,
@@ -53,7 +63,7 @@ export async function detectContext(rootDir: string): Promise<ContextDetection> 
     hasArchitecture: sources.some((item) => item.value.includes("architecture")),
     hasRunbooks: sources.some((item) => item.value.includes("runbooks")),
     hasAgentGuidance: sources.some(
-      (item) => item.value.includes("agent guidance") || item.value.includes("Cursor rules"),
+      (item) => item.value.includes("agent guidance") || item.value.includes(CURSOR_RULES),
     ),
   };
 }

@@ -17,15 +17,7 @@ import { renderStreamEvent, type StreamSink } from "../plan-loop/stream-render.j
 import { type InputLine, ScrollRegion } from "./render.js";
 
 export type LiveLogKind =
-  | "text"
-  | "tool"
-  | "result"
-  | "hook"
-  | "rate_limit"
-  | "prompt"
-  | "hitl"
-  | "note"
-  | "error";
+  "text" | "tool" | "result" | "hook" | "rate_limit" | "prompt" | "hitl" | "note" | "error";
 
 export interface LiveLogLine {
   kind: LiveLogKind;

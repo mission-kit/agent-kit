@@ -18,14 +18,7 @@ export interface RegistryPackSummary {
 }
 
 export type RegistryArtifactKind =
-  | "rule"
-  | "skill"
-  | "agent"
-  | "command"
-  | "hook"
-  | "template"
-  | "script"
-  | "documentation";
+  "rule" | "skill" | "agent" | "command" | "hook" | "template" | "script" | "documentation";
 
 export interface RegistryArtifact {
   kind: RegistryArtifactKind;

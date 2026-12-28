@@ -47,11 +47,7 @@ export interface SourceCommand {
 }
 
 export type ClaudeCommandAdapterStatus =
-  | "applied"
-  | "unchanged"
-  | "refreshed"
-  | "preserved-customized"
-  | "skipped-symlink";
+  "applied" | "unchanged" | "refreshed" | "preserved-customized" | "skipped-symlink";
 
 export interface ClaudeCommandAdapterResult {
   relativePath: string;
@@ -185,6 +181,8 @@ export interface CommandAdapterTarget {
   /** Repository path of an adapter. */
   relPath(commandName: string): string;
   render(command: SourceCommand): string;
+  /** Limits the pass to some commands; all of them without it. */
+  includes?(commandName: string): boolean;
 }
 
 const CLAUDE_ADAPTERS: CommandAdapterTarget = {
@@ -204,12 +202,14 @@ export function generateClaudeCommandAdapters(
   return generateCommandAdapters(rootDir, CLAUDE_ADAPTERS);
 }
 
-/** The same pass for any coding agent that reads one Markdown file per command. */
+/** The same pass for any coding agent that reads one file per command. */
 export async function generateCommandAdapters(
   rootDir: string,
   target: CommandAdapterTarget,
 ): Promise<ClaudeCommandAdapterResult[]> {
-  const commands = await discoverInstalledCommands(rootDir);
+  const commands = (await discoverInstalledCommands(rootDir)).filter(
+    ({ name }) => target.includes?.(name) ?? true,
+  );
   if (commands.length === 0) return [];
 
   const ledger = await loadManagedHashLedger(rootDir);

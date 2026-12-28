@@ -9,13 +9,7 @@ export const MAX_TEST_RESULTS: number;
 export const MAX_RECENT_ENTRIES: number;
 
 export type OutcomeKind =
-  | "todo"
-  | "test"
-  | "ci"
-  | "releaseCut"
-  | "plan"
-  | "review"
-  | "releasePublished";
+  "todo" | "test" | "ci" | "releaseCut" | "plan" | "review" | "releasePublished";
 export type OutcomeResource = "logic" | "compute" | "rare";
 export const OUTCOME_KINDS: Readonly<Record<OutcomeKind, OutcomeResource>>;
 

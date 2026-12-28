@@ -34,7 +34,7 @@ describe("capability-inventory skills counts", () => {
     const skillMd = listSkillMdFiles(join(repoRoot, ".cursor/skills")).filter(
       (file) => !FACTORY_ONLY_SKILLS.includes(file),
     );
-    expect(skillMd.length).toBe(20);
+    expect(skillMd.length).toBe(21);
     expect(skillMd).toContain(".cursor/skills/core/hitl-gates/SKILL.md");
     expect(skillMd).toContain(".cursor/skills/core/qa/SKILL.md");
     expect(skillMd).toContain(".cursor/skills/core/dashboard-broadcast/SKILL.md");
@@ -44,6 +44,7 @@ describe("capability-inventory skills counts", () => {
     expect(skillMd).toContain(".cursor/skills/core/plan-external-review/SKILL.md");
     expect(skillMd).toContain(".cursor/skills/core/plan-review-triage/SKILL.md");
     expect(skillMd).toContain(".cursor/skills/domain/llm-security-ops/SKILL.md");
+    expect(skillMd).toContain(".cursor/skills/domain/motion-product-mockup/SKILL.md");
 
     const inventory = readFileSync(join(repoRoot, "docs/capability-inventory.md"), "utf8");
     expect(inventory).toContain(`## Skills (.cursor/skills/ - ${skillMd.length} SKILL.md)`);
@@ -56,6 +57,7 @@ describe("capability-inventory skills counts", () => {
     expect(inventory).toContain("`plan-external-review`");
     expect(inventory).toContain("`plan-review-triage`");
     expect(inventory).toContain("`llm-security-ops`");
+    expect(inventory).toContain("`motion-product-mockup`");
     expect(inventory).not.toMatch(/## Skills \(\.cursor\/skills\/ - 14\)/);
     expect(inventory).not.toMatch(/### Core skills with SKILL\.md \(5\)/);
   });

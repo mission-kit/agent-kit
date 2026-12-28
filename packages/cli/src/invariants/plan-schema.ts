@@ -1,4 +1,5 @@
 /** Lightweight plan frontmatter checks (advisory). */
+import { planFrontmatter, planTodoRows } from "../../../../dashboard/lib/plan-todos.mjs";
 import { KIT_PATHS } from "../utils/kit-paths.js";
 
 export interface PlanWarning {
@@ -11,8 +12,8 @@ const CITE = `agent-kit validate plan (${KIT_PATHS.kit.templates}/plan.md)`;
 
 export function validatePlanFrontmatterText(text: string): PlanWarning[] {
   const warnings: PlanWarning[] = [];
-  const match = text.match(/^---\n([\s\S]*?)\n---/);
-  if (!match?.[1]) {
+  const block = planFrontmatter(text);
+  if (!block) {
     warnings.push({
       code: "missing-frontmatter",
       message: "Plan file has no YAML frontmatter block.",
@@ -20,7 +21,6 @@ export function validatePlanFrontmatterText(text: string): PlanWarning[] {
     });
     return warnings;
   }
-  const block = match[1];
   if (!/^todos:\s*$/m.test(block) && !/^todos:\s*\[/m.test(block)) {
     // Allow todos: with list items under it
     if (!/^todos:/m.test(block)) {
@@ -46,6 +46,17 @@ export function validatePlanFrontmatterText(text: string): PlanWarning[] {
     warnings.push({
       code: "empty-todos",
       message: "Plan frontmatter `todos:` has no `- id:` items.",
+      cite: CITE,
+    });
+  }
+  // A row that no reader can count is dropped without a trace, so it is named here.
+  const unread = planTodoRows(block)
+    .filter((row) => !row.status)
+    .map((row) => row.id);
+  if (unread.length > 0) {
+    warnings.push({
+      code: "todo-without-status",
+      message: `To-dos without \`status:\` are not counted by the CLI or Mission Control: ${unread.join(", ")}.`,
       cite: CITE,
     });
   }

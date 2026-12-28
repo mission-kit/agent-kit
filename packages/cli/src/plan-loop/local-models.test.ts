@@ -7,6 +7,7 @@ import {
   type FetchFn,
   getLoopbackJson,
   isLoopbackUrl,
+  localModelsNextSteps,
   renderLocalModels,
 } from "./local-models.js";
 import { ROLE_MODEL_ID } from "./model-roles.js";
@@ -97,11 +98,7 @@ const LLAMACPP_MODELS = {
 };
 
 type Route =
-  | { json: unknown }
-  | { body: string }
-  | { status: number }
-  | { error: unknown }
-  | "hang";
+  { json: unknown } | { body: string } | { status: number } | { error: unknown } | "hang";
 
 function refused(): unknown {
   return Object.assign(new TypeError("fetch failed"), {
@@ -436,6 +433,41 @@ describe("agent-kit models", () => {
     expect(renderLocalModels({ ...report, models: [], pi: { found: false } }).split("\n")[0]).toBe(
       "No local text models found.",
     );
+  });
+
+  it("says how to start a server and get pi when nothing is there, in the text only", async () => {
+    const deps = {
+      whichFn: which([]),
+      execFn: execOk({}),
+      fetchFn: fakeFetch({}),
+      timeoutMs: 50,
+    };
+    const { stdout } = await runModelsCommand(false, deps);
+    expect(stdout).toContain("Next: start one model server on this machine");
+    expect(stdout).toMatch(/Ollama\s+OLLAMA_CONTEXT_LENGTH=64000 ollama serve/);
+    expect(stdout).toMatch(/LM Studio\s+lms server start --port 1234/);
+    expect(stdout).toMatch(/llama\.cpp\s+llama-server --jinja --port 8080 -m <file\.gguf>/);
+    expect(stdout).toContain("Next: install pi");
+    expect((await runModelsCommand(true, deps)).stdout).not.toContain("Next:");
+  });
+
+  it("asks for a model when a server answers empty, and nothing once a model is listed", async () => {
+    const report = await discoverLocalModels({
+      whichFn: which(["pi"]),
+      execFn: execOk({}),
+      fetchFn: fakeFetch({ "http://127.0.0.1:11434/api/tags": { json: { models: [] } } }),
+      timeoutMs: 50,
+    });
+    expect(localModelsNextSteps(report)).toEqual([
+      "Next: a server answered with no text model; download one with it.",
+    ]);
+    const listed = await discoverLocalModels({
+      whichFn: which(["pi"]),
+      execFn: execOk({}),
+      fetchFn: fakeFetch({ "http://127.0.0.1:11434/api/tags": { json: OLLAMA_TAGS } }),
+      timeoutMs: 50,
+    });
+    expect(localModelsNextSteps(listed)).toEqual([]);
   });
 
   it("is listed in the SETUP help group", () => {

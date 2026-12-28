@@ -1,5 +1,5 @@
 ---
-description: Agent output hygiene, chat is not a versioned artifact. Forbids meta-language, internal reasoning, gossip, and personal context in commits, docs, HANDOFF, memory, and code. Product docs: see also docs-professional-standard.
+description: "Agent output hygiene, chat is not a versioned artifact. Forbids meta-language, internal reasoning, gossip, and personal context in commits, docs, HANDOFF, memory, and code. Product docs: see also docs-professional-standard."
 alwaysApply: true
 ---
 

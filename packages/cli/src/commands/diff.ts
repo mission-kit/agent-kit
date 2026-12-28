@@ -1,5 +1,9 @@
 import { defineCommand } from "citty";
+import { GENERATED_FILES } from "../generator/personalization.js";
+import { HARNESSES, harnessesById } from "../harness/registry.js";
+import type { HarnessId } from "../harness/types.js";
 import { diffAgainstRegistry, summarizeDiff } from "../lifecycle/diff.js";
+import { splitProtected } from "../lifecycle/protected.js";
 import { REGISTRY_CLI_ARGS, resolveRegistryFromCli } from "../lifecycle/resolve-cli.js";
 import { loadAgentKitManifest } from "../manifest/index.js";
 import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
@@ -55,13 +59,23 @@ export const diffCommand = defineCommand({
       );
 
       const rows = args.all ? entries : entries.filter((e) => e.status !== "match");
-      if (rows.length === 0) {
-        logger.success("No drift (matches only).");
-        return;
-      }
       for (const e of rows) {
         console.log(`${e.status.padEnd(18)} ${e.path}`);
       }
+      // The files for coding agents are generated, not copied from the registry.
+      const harnesses = harnessesById((manifest.harnesses ?? []) as HarnessId[]);
+      const reports = await Promise.all(harnesses.map((h) => h.report(args.cwd)));
+      // A lead advisory is about this machine (no CLI for the hooks), not about the files.
+      const advisories = reports.flat().filter((advisory) => !advisory.lead);
+      for (const { text } of advisories) logger.warn(text);
+
+      const { yours, kit } = splitProtected(manifest, [
+        ...GENERATED_FILES,
+        ...HARNESSES.flatMap((harness) => harness.owns),
+      ]);
+      const own = yours.length > 0 ? `${yours.length} by you (${yours.join(", ")})` : "0 by you";
+      console.log(`Protected in ${MANIFEST_RELATIVE_PATH}: ${own}, ${kit.length} by the kit.`);
+      if (rows.length === 0 && advisories.length === 0) logger.success("No drift (matches only).");
     } finally {
       await registry.unlock?.();
     }

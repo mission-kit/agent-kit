@@ -1,5 +1,5 @@
 ---
-description: Structured Git flow (staging -> prod), Agent Kit's DevOps spine. Base: autogit/gitupdate.md. Tied to handoff and memory-loop.
+description: "Structured Git flow (staging -> prod), Agent Kit's DevOps spine. Base: autogit/gitupdate.md. Tied to handoff and memory-loop."
 alwaysApply: true
 globs: 
 ---

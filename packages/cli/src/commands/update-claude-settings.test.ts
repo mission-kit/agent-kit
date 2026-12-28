@@ -296,7 +296,7 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
       return map;
     }
 
-    it("generates adapters on a dirty tree; only .claude/** and the shared ledgers change", async () => {
+    it("generates adapters on a dirty tree; only .claude/**, the shared ledgers and .gitignore change", async () => {
       const root = await fixture();
       await addSource(root, "run-plan");
       await addSource(root, "handoff");
@@ -314,6 +314,7 @@ describe("update --claude (opt-in ledger-aware merge)", { timeout: 30_000 }, () 
         rel.startsWith(".claude/") ||
         rel === ".cursor/agent-kit.managed-hashes.json" ||
         rel === LEDGER ||
+        rel === ".gitignore" ||
         rel === ".cursor/agent-kit.json";
       for (const [rel, content] of after) {
         if (before.get(rel) === content) continue;

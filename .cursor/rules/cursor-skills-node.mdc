@@ -1,5 +1,5 @@
 ---
-description: Kit guidance for Node.js (Express, NestJS, Next.js): repo tooling first, strict types, validated config, thin handlers.
+description: "Kit guidance for Node.js (Express, NestJS, Next.js): repo tooling first, strict types, validated config, thin handlers."
 globs: "**/*.js,**/*.ts,**/*.tsx,**/*.mjs,**/*.cjs"
 alwaysApply: false
 ---

@@ -1,17 +1,24 @@
+import { KIT_PATHS } from "../utils/kit-paths.js";
 import type { AgentKitManifest, AgentKitManifestOverride } from "./types.js";
-import { MANIFEST_SCHEMA_VERSION } from "./types.js";
+import { MANIFEST_RELATIVE_PATH, MANIFEST_SCHEMA_VERSION } from "./types.js";
 
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const KEBAB_ID = /^[a-z][a-z0-9-]*$/;
 
+/**
+ * The file is the problem, not the code: the message names each entry to change, and there is
+ * no stack trace, because the CLI prints an uncaught error as it is.
+ */
 export class ManifestValidationError extends Error {
-  constructor(
-    message: string,
-    readonly issues: string[],
-  ) {
-    super(message);
-    this.name = "ManifestValidationError";
+  declare readonly issues: string[];
+
+  constructor(message: string, issues: string[]) {
+    super([message, ...issues.map((issue) => `  - ${issue}`)].join("\n"));
+    this.stack = this.message;
+    // Not enumerable: the printed error shows the message only.
+    Object.defineProperty(this, "name", { value: "ManifestValidationError" });
+    Object.defineProperty(this, "issues", { value: issues });
   }
 }
 
@@ -46,6 +53,29 @@ function assertKebabIdArray(label: string, value: unknown, issues: string[]): st
     }
   }
   return arr;
+}
+
+/**
+ * The skill ids. Manifests of about 6.30 can hold `{ id, path, origin }` objects (dogfood
+ * 2026-12-21). An object for a registry skill becomes its id. One for a skill of the project
+ * leaves the list: `update` looks every id up in the registry, and the files stay as they are.
+ */
+function parseSkills(value: unknown, issues: string[], notes: string[]): string[] | undefined {
+  if (!Array.isArray(value)) return assertKebabIdArray("skills", value, issues);
+  const ids = value.flatMap((item: unknown) => {
+    if (!isPlainObject(item) || typeof item.id !== "string") return [item];
+    const own =
+      item.origin === "project" ||
+      (typeof item.path === "string" && item.path.includes(`${KIT_PATHS.kit.skillsDomain}/`));
+    notes.push(
+      own
+        ? `skills: \`${item.id}\` is a skill of this project, not of the kit: \`update\` takes it off the list, and its files stay`
+        : `skills: \`${item.id}\` is an object: \`update\` writes its id instead`,
+    );
+    return own ? [] : [item.id];
+  });
+  const parsed = assertKebabIdArray("skills", ids, issues);
+  return parsed && [...new Set(parsed)];
 }
 
 function parseOverrides(value: unknown, issues: string[]): AgentKitManifestOverride[] | undefined {
@@ -91,8 +121,13 @@ function parseOverrides(value: unknown, issues: string[]): AgentKitManifestOverr
  * Unknown top-level fields (e.g. written by a newer CLI) are kept in
  * `unknownFields` so a save round-trips them, and reported through `warnings`,
  * so an older CLI still reads the file without deleting what it cannot parse.
+ * `notes` gets one line per entry converted from an older form.
  */
-export function parseAgentKitManifest(raw: unknown, warnings: string[] = []): AgentKitManifest {
+export function parseAgentKitManifest(
+  raw: unknown,
+  warnings: string[] = [],
+  notes: string[] = [],
+): AgentKitManifest {
   const issues: string[] = [];
   if (!isPlainObject(raw)) {
     throw new ManifestValidationError("Manifest must be a JSON object", ["root must be object"]);
@@ -116,7 +151,7 @@ export function parseAgentKitManifest(raw: unknown, warnings: string[] = []): Ag
   }
 
   const packs = assertKebabIdArray("packs", rest.packs, issues);
-  const skills = assertKebabIdArray("skills", rest.skills, issues);
+  const skills = parseSkills(rest.skills, issues, notes);
   const harnesses = assertKebabIdArray("harnesses", rest.harnesses, issues);
   const protectedPaths = assertStringArray("protected", rest.protected, issues);
   const overrides = parseOverrides(rest.overrides, issues);
@@ -191,7 +226,10 @@ export function parseAgentKitManifest(raw: unknown, warnings: string[] = []): Ag
   }
 
   if (issues.length > 0) {
-    throw new ManifestValidationError(`Invalid agent-kit.json (${issues.length} issue(s))`, issues);
+    throw new ManifestValidationError(
+      `${MANIFEST_RELATIVE_PATH} has ${issues.length} invalid entr${issues.length === 1 ? "y" : "ies"}. Correct the file and run the command again:`,
+      issues,
+    );
   }
 
   const manifest: AgentKitManifest = {

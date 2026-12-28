@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { planFrontmatter, planTodoRows } from "../../../../dashboard/lib/plan-todos.mjs";
 import { ensureDir } from "../utils/fs.js";
 import { ensurePathIgnored, gitAt } from "../utils/git-local-exclude.js";
 import { HANDOFF_REL, KIT_PATHS } from "../utils/kit-paths.js";
@@ -132,46 +133,17 @@ export function parsePlanFrontmatter(raw: string): {
   name?: string;
   todos: PlanFrontmatterTodo[];
 } {
-  const match = raw.replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---/);
-  if (!match?.[1]) return { todos: [] };
-  const block = match[1];
+  const block = planFrontmatter(raw);
+  if (block === null) return { todos: [] };
   const name = block.match(/^name:\s*(.+)$/m)?.[1]?.trim();
   const todos: PlanFrontmatterTodo[] = [];
-  let currentId: string | undefined;
-  let currentContent: string | undefined;
-  // `max_ticks` may sit before or after `status`, where the to-do is pushed.
-  const maxTicks = new Map<string, number>();
-  let maxTicksId: string | undefined;
-  for (const line of block.split("\n")) {
-    const idMatch = line.match(/^\s*- id:\s*(\S+)/);
-    if (idMatch?.[1]) {
-      currentId = idMatch[1].replace(/^["']|["']$/g, "");
-      currentContent = undefined;
-      maxTicksId = currentId;
-      continue;
-    }
-    const maxTicksMatch = line.match(/^\s+max_ticks:\s*["']?([1-9]\d*)["']?\s*(?:#.*)?$/);
-    if (maxTicksMatch?.[1] && maxTicksId) {
-      maxTicks.set(maxTicksId, Number(maxTicksMatch[1]));
-      continue;
-    }
-    const contentMatch = line.match(/^\s*content:\s*(.+)$/);
-    if (contentMatch?.[1] && currentId) {
-      currentContent = contentMatch[1].trim();
-      continue;
-    }
-    const statusMatch = line.match(/^\s*status:\s*(\S+)/);
-    if (statusMatch?.[1] && currentId) {
-      const todo: PlanFrontmatterTodo = { id: currentId, status: statusMatch[1] };
-      if (currentContent !== undefined) todo.content = currentContent;
-      todos.push(todo);
-      currentId = undefined;
-      currentContent = undefined;
-    }
-  }
-  for (const todo of todos) {
-    const limit = maxTicks.get(todo.id);
-    if (limit !== undefined) todo.maxTicks = limit;
+  for (const { id, status, fields } of planTodoRows(block)) {
+    if (!status) continue;
+    const todo: PlanFrontmatterTodo = { id, status };
+    if (fields.content) todo.content = fields.content;
+    const maxTicks = fields.max_ticks?.match(/^["']?([1-9]\d*)["']?\s*(?:#.*)?$/)?.[1];
+    if (maxTicks) todo.maxTicks = Number(maxTicks);
+    todos.push(todo);
   }
   return { name, todos };
 }

@@ -6,6 +6,7 @@ import { detectGit, listTrackedFiles } from "./detect-git.js";
 import { detectIde } from "./detect-ide.js";
 import { detectInfra } from "./detect-infra.js";
 import { detectAgentKit, detectContext, detectPurpose, detectSafety } from "./detect-repository.js";
+import { detectSecurityBaseline } from "./detect-security-baseline.js";
 import { detectServices } from "./detect-services.js";
 import { detectStack } from "./detect-stack.js";
 
@@ -41,6 +42,11 @@ export async function runScanner(rootDir: string): Promise<ScanResult> {
   // Outside a work tree nothing is tracked; inside one, a failed ls-files stays unknown.
   const safety = await detectSafety(normalizedRoot, git.mode === "none" ? [] : trackedFiles);
 
+  const securityBaseline = await detectSecurityBaseline(
+    normalizedRoot,
+    git.mode === "none" || !trackedFiles?.length ? entries : trackedFiles,
+  );
+
   const isGreenfield = isGreenfieldByEntries(entries) && purpose.value === "unknown";
 
   return {
@@ -55,6 +61,7 @@ export async function runScanner(rootDir: string): Promise<ScanResult> {
     context,
     agentKit,
     safety,
+    securityBaseline,
     quality: {
       testCommands: stack.testCommands,
       validationCommands: stack.validationCommands,

@@ -10,7 +10,65 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 
 ## [Unreleased]
 
+## [6.39.0] - 2026-12-27
+
+### Added
+
+- New skill `motion-product-mockup`: makes a looping video of real product screens inside a browser, phone or tablet, on your machine and without AI. It refuses to enlarge a small screen, measures whether the loop has a jump, and has a guard that stops a paid generation request when the account could buy credits by itself. Needs Python with Pillow, and ffmpeg. It is in `.cursor/skills/domain/` of the repository; `init` does not install it.
+
+- Choose who merges into `staging` during setup: `/agent-kit-onboard` asks whether a person or the agent merges, and writes your answer under `## Staging merge route` in `.cursor/project-context.md`. The question is optional, and a person merges unless you choose the agent. The kit still writes no permission row, and the choice never covers `main`, `master` or `prod`.
+- Use a local model on any Linux: when no model server answers, `agent-kit models` prints the command that starts Ollama, LM Studio or llama.cpp on the port the kit reads, and says when `pi` is missing. It never starts a server for you, and `--json` is unchanged. See [local models](docs/consumer-configuration.md#--backend-local-a-model-on-this-machine-through-pi).
+- Agent Kit in Codex: `agent-kit install --codex`, or a plain `install` when `codex` is on your PATH, writes the kit's commands as skills. Type `$run-plan` or `$handoff` in Codex. You also get the session context and the shell guard, once you approve the project hooks in Codex ([Codex surface](docs/codex-surface.md)). An existing repository gets them with `agent-kit update --codex`.
+- `agent-kit install` says how to load the kit in pi (`agent-kit pi install`) when `pi` is on your PATH and does not load it yet.
+
+- Dependency updates and vulnerability reporting, for GitHub and GitLab:
+  - `agent-kit doctor` names a missing Dependabot or Renovate configuration and a missing `SECURITY.md` in one advisory line. It never blocks.
+  - `/agent-kit-onboard` offers the files once, and `agent-kit doctor --security-files show` or `write` does it from a terminal. Files you have are never changed, and the kit changes no setting of your repository.
+
+### Changed
+
+- `/run-plan-all` no longer opens a second worker only to publish: when a worker stops with its change committed and checked, the orchestrator pushes the branch, opens the pull request and waits for CI itself. It does not merge. Each worker also receives the files and line ranges of its to-do, so it starts there.
+- `agent-kit install` asks less and says less:
+  - One question instead of two: the preview shows the folder, so the separate question about the path is gone.
+  - In a new, empty folder it offers `git init` as the first step of the same preview. Before, it refused.
+  - The output ends on one line with the next command. That is `/start-project` unless an essential readiness check is open; a missing `staging` branch alone no longer sends you to `/agent-kit-onboard`. The counters and file paths are behind `--verbose`.
+  - Without the CLI on your PATH, it offers to install it, also under `npx`. If you say no, or with `--yes`, one line says that the hooks are off and how to turn them on.
+- `install` and `doctor` no longer report missing Claude Code commands in a repository whose list of coding agents does not have Claude Code.
+- The repository scan knows more, and `project-context.md` says it (language, package manager, members, test and check commands):
+  - Python: `requirements.txt`, uv, Poetry, PDM, pytest, Django, ruff and mypy. Also Ruby, Java (Maven, Gradle), Elixir, PHPUnit and a `test` target in the `Makefile`.
+  - Folders with a manifest of their own are listed as members, also under `apps/`, `packages/`, `services/` and similar. Commands of a member run from the repository root, for example `(cd services/api && go test ./...)`. Before, they were recorded without the folder and could not run.
+  - The failing `test` script that `npm init` writes is no longer recorded as the test command.
+  - The rules that the kit installs are no longer listed as a source about your repository.
+  - A profile that already has a stack with commands keeps it.
+
+### Fixed
+
+- `install` and `update` from npm work again. Since 2026-12-27 19:44 UTC both stopped with "This CLI is v6.38.1, older than the registry it would apply (v6.38.2)": the kit files of 6.38.2 were public, and npm did not have that version. If you used `--ref v6.38.1` to get past it, run `agent-kit update --ref main` once after you upgrade the CLI.
+- The public catalog is complete again: `registry/registry.json` lists the current rules, skills, commands and hooks, no row names a file that does not exist, and the skills `jira`, `docs-repo`, `git-workflow`, `ide-guide` and `security-review` have a real description. The catalog now ships with each release. A pull request to `registry/` still opens on the public repository and, as for the other files, reaches `main` with a release.
+- JSON files of the kit are replaced whole on Ubuntu 25.10 and later. The code of 6.38.2 did not recognize the `ls` of those systems (uutils) and wrote over the file, so two kit commands that wrote it at the same moment could leave invalid JSON. The limit named under 6.38.2 stays, on every system, for a file with an access list, another owner or a hard link.
+- Rules and skills whose description holds a colon now open in tools that read their header with a YAML parser. The value was not in quotes in 11 rules and in the skills `cursor-skills-node` and `n8n-workflows`, and such a tool could refuse the file or the whole plugin. The text is the same.
+- `node scripts/build-registry.mjs` writes a quoted skill description to the catalog without its quotes. A test in the CLI suite now names each `.md` or `.mdc` file whose header a YAML parser rejects, also in a pull request that adds a skill.
+- `agent-kit update` no longer stops on a manifest whose `skills` holds objects, as some manifests of about 6.30 do. It turns them into ids and says so; a skill of your own leaves the list and its files stay. An invalid manifest now names each entry to change, without a stack trace.
+- `agent-kit diff` also reports the files for your coding agents that `update` would write, and says how many protected paths are yours and how many the kit listed. Before, it could print `protected=0` and "No drift" while both existed.
+- Run through `npx missionkit@latest`, `install` and `doctor` now name that same command in every hint, also for the step that turns the hooks on. A release candidate names `npx missionkit@next`.
+- An optional readiness item that you put off in `/agent-kit-onboard` no longer comes back in the context of every session.
+- `agent-kit install`, first run:
+  - The preview names the packs and skills chosen from your repository, says what asked for them and counts their files. Before, a repository with a CI file got files in `templates/` that the preview did not show.
+  - The next step no longer names the Grok Build desktop app only because the kit installed a rule from a pack. The VS Code files announced in the preview are now written in that case.
+  - `install`, `init` and `update` ask before they run `npm i -g`, and never run it with `--yes`.
+- Claude Code hooks in a clone that has `.claude/settings.json` but not `.cursor/`: on systems where `sh` is dash (Debian, Ubuntu), the shell guard stopped every Bash command without a message, and the session showed no notice. The guard now lets commands run, as documented, and the session start says that the kit's hooks are off. Run `agent-kit update --claude` to get the new hook lines.
+- Version checks follow the semver order of prereleases: `7.0.0-rc.1` is below `7.0.0`. No update notice of this version offers a prerelease.
+- A prerelease CLI installs the prerelease files, not those of the last release. The first release CLI that updates the repository goes back to the release files.
+
+- Mission Control shows every to-do the CLI sees. A plan with `status:` before `content:`, single quotes or other keys between them looked empty in Mission Control. Both now use one reader, and `agent-kit validate plan` names a to-do without `status:`, which neither counts (public issue 164).
+- `agent-kit install` and `init` over a manifest with `registry.ref` pinned to an older version tag refuse in the same way as `update` below, and `install --ref` records the version of the installed files.
+- `agent-kit update` no longer records a version it did not install. With `registry.ref` pinned to an older version tag, it wrote the CLI version over the files of that tag. It now refuses before it writes and names the command that moves the pin (`agent-kit update --ref main`), and `update --all` shows the pin as the skip reason, also in a repository that an earlier version marked as current. With an explicit `--ref`, the manifest records the version of the installed files.
+- `agent-kit update` adds the ignore lines for the kit's own local files that `.gitignore` lacks, prints them and keeps your lines, as `install` already did. `update --all` commits them in the same PR or MR, and it no longer skips a repository because of a file that the kit itself writes and ignores, such as `.cursor/context/install-health.json`. A `.gitignore` with uncommitted changes now counts as a dirty kit file. To keep `update` out of `.gitignore`, list it under `protected` in `.cursor/agent-kit.json`.
+- Mission Control: the More menu stays open, with its keyboard focus, when a live update arrives. Before, every update closed it.
+
 ## [6.38.2] - 2026-12-27
+
+Not published on npm: its public build failed. The next version has these changes.
 
 ### Fixed
 

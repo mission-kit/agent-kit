@@ -195,10 +195,13 @@ export function queueLeasePath(root: string): string {
 }
 
 /** The lease on disk: `null` when absent, `"corrupt"` when it does not parse. */
-export function readQueueLease(root: string): QueueLease | null | "corrupt" {
+export function readQueueLease(
+  root: string,
+  rel: string = QUEUE_LEASE_RELPATH,
+): QueueLease | null | "corrupt" {
   let text: string;
   try {
-    text = readFileSync(queueLeasePath(root), "utf8");
+    text = readFileSync(path.join(root, rel), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
     return "corrupt";
@@ -278,9 +281,9 @@ export interface QueueLeaseEnv {
 /** Read-only check (`agent-kit queue lease`): never writes the file. */
 export function inspectQueueLease(
   root: string,
-  env: QueueLeaseEnv & { callerSession?: string } = {},
+  env: QueueLeaseEnv & { callerSession?: string; rel?: string } = {},
 ): QueueLeaseVerdict {
-  return decideQueueLease(readQueueLease(root), {
+  return decideQueueLease(readQueueLease(root, env.rel), {
     host: env.host ?? hostname(),
     now: (env.now ?? Date.now)(),
     alive: env.alive ?? processAlive,

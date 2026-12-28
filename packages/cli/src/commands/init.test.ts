@@ -98,7 +98,7 @@ describe("initCommand project-root guard", () => {
       projectRoot: "/tmp/confirmed-project",
       manifestPath: "/tmp/confirmed-project/.cursor/agent-kit.json",
       stats: {},
-      readiness: { pendingActions: [] },
+      readiness: { pillars: [], pendingActions: [] },
       safeChanges: [],
     });
 
@@ -114,7 +114,7 @@ describe("initCommand project-root guard", () => {
       projectRoot: "/tmp/confirmed-project",
       manifestPath: "/tmp/confirmed-project/.cursor/agent-kit.json",
       stats: {},
-      readiness: { pendingActions: [] },
+      readiness: { pillars: [], pendingActions: [] },
       safeChanges: [],
     });
     mockAssessEnvironment.mockResolvedValue(makeEnvReport({ binOnPath: false }));
@@ -138,7 +138,7 @@ describe("initCommand project-root guard", () => {
       projectRoot: "/tmp/forced",
       manifestPath: "/tmp/forced/.cursor/agent-kit.json",
       stats: {},
-      readiness: { pendingActions: [] },
+      readiness: { pillars: [], pendingActions: [] },
       safeChanges: [],
     });
 

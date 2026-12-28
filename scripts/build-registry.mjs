@@ -10,14 +10,15 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { unquoteScalar } from "../dashboard/lib/plan-todos.mjs";
 import { generateL0Artifacts } from "./emit-l0-artifacts.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * The public repository owns its registry/ and still has these two values
- * (mission-kit/agent-kit#153). They warn, so the builder keeps working there.
- * Delete this list once #153 is fixed; a new entry loosens the check.
+ * The public registry has these two values (mission-kit/agent-kit#153) until the first sync that
+ * replaces it. They warn, so the builder keeps working there.
+ * Delete this list after that sync; a new entry loosens the check.
  */
 const PENDING_CATEGORIES = { "json-data-config": "dados", "sql-postgres": "dados" };
 
@@ -56,7 +57,7 @@ async function readSkillMeta(skillDir) {
   const get = (key) => {
     if (!fm) return "";
     const m = fm[1].match(new RegExp(`^${key}:\\s*(.*)$`, "m"));
-    return m ? m[1].trim() : "";
+    return m ? unquoteScalar(m[1]) : "";
   };
   const id = path.basename(skillDir);
   const meta = {

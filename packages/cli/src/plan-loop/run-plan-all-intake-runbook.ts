@@ -11,11 +11,7 @@
 import type { ShipConvergingRow } from "./run-plan-all-ship-lane.js";
 
 export type KnownShipRecovery =
-  | "ci_fix_once"
-  | "hold_path"
-  | "no_product_diff"
-  | "release_preflight"
-  | "converging_poll";
+  "ci_fix_once" | "hold_path" | "no_product_diff" | "release_preflight" | "converging_poll";
 
 /** Failures the ship lane / tick may classify when consulting the runbook. */
 export type ShipFailureKind =

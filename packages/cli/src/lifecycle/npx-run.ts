@@ -12,8 +12,18 @@
  * CLI started from an npx-run script would otherwise be mistaken for npx.
  */
 import path from "node:path";
+import { KIT_VERSION } from "./version.js";
+
+/**
+ * The npx command for the release channel of `version`. A release candidate is published under
+ * npm's `next` tag (`ci.yml`); `latest` would send its user back to the previous major.
+ */
+export function npxCliPrefix(version: string): string {
+  return `npx missionkit@${version.includes("-") ? "next" : "latest"}`;
+}
+
 /** Command prefix printed in hints when the CLI runs from npx. */
-export const NPX_CLI_PREFIX = "npx missionkit@latest";
+export const NPX_CLI_PREFIX = npxCliPrefix(KIT_VERSION);
 
 /** Binary names this CLI ships under. */
 export type CliBinName = "agent-kit" | "missionkit";

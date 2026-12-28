@@ -1,7 +1,7 @@
 ---
 name: Git Workflow
-description: Git Workflow skill.
-version: 0.1.0
+description: Promote changes local → staging → production with /git-staging and /git-prod, never straight to main. Use for git staging or git prod requests.
+version: 0.1.1
 category: core
 ---
 

@@ -13,6 +13,7 @@ describe("resolveGuardShellFormat", () => {
   it("resolves 'claude' explicitly", () => {
     expect(resolveGuardShellFormat("claude")).toBe("claude");
     expect(resolveGuardShellFormat("qwen")).toBe("qwen");
+    expect(resolveGuardShellFormat("codex")).toBe("codex");
   });
 
   it("defaults to 'cursor' for 'cursor', undefined, unknown strings, and non-strings", () => {

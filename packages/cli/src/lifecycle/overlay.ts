@@ -33,6 +33,7 @@ export const CONSUMER_OVERLAY_PREFIXES: readonly string[] = [
   `${KIT_PATHS.kit.commands}/`,
   ".claude/commands/",
   ".qwen/commands/",
+  ".agents/skills/",
   `${KIT_PATHS.kit.hooks}/`,
   `${KIT_PATHS.kit.scripts}/`,
 ];

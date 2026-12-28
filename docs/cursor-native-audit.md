@@ -202,8 +202,8 @@ Cursor loads Agent Skills when a `SKILL.md` is in a discovered skills path and t
 |------|--------------------|--------------|
 | `.cursor/skills/core/` | 3 (`clean-code`, `docs-repo`, `hitl-gates`) | L0 overlay. Plugin `skills` points here |
 | `.cursor/skills/community/` | 8 | `agent-kit add` |
-| `.cursor/skills/domain/` | 1 (`llm-security-ops`) | Project-owned; not contributeable upstream |
-| Manifest `skills[]` | 9 ids | Install index. Does not list L0 `hitl-gates` or domain `llm-security-ops` |
+| `.cursor/skills/domain/` | 2 (`llm-security-ops`, `motion-product-mockup`) | Project-owned; not contributeable upstream |
+| Manifest `skills[]` | 9 ids | Install index. Does not list L0 `hitl-gates` or the domain skills |
 
 Total `SKILL.md` files on disk: 12. Registry `core/` used to be two skills; `hitl-gates` is the third (L0, 2026-09-15).
 

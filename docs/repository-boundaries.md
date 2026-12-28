@@ -2,7 +2,7 @@
 
 Agent Kit separates session state from product code. Session scratch stays off remotes; the public remote and the npm package only carry product code and documentation.
 
-**Target topology:** See [topology-private-public.md](topology-private-public.md) for the complete private/public/paid topology and Phase B cutover status.
+**Target topology:** See [topology-private-public.md](topology-private-public.md) for the complete private/public/paid topology and the registry route.
 
 ## Cheat sheet: three layers
 
@@ -11,8 +11,8 @@ Mental shorthand: **local = scratch · private = factory · public = storefront 
 | Layer | What lives here | Git? | Sync to public? |
 |-------|-----------------|------|-----------------|
 | **Local scratch** | `HANDOFF.md`, `.cursor/plans/**/*.plan.md`, active context packs, `.env`, `.cursor/mcp.json`, personal notes | gitignored / never tracked | **Never** (gitignore + CI guard + sync prohibit) |
-| **Private repo** (`origin` → `agent-kit-dev`) | CLI, sync tooling, docs, Phase A `registry/**`, dogfood `.cursor/memory/`, `dogfood/` analysis | staging → prod | Only **allowlist** paths in `scripts/public-sync.manifest` |
-| **Public repo** (`public` / community → `agent-kit`) | Product surface: registry (SoT after Phase B), docs consumers need, L0 samples, LICENSE/README | PRs → `main` | N/A (destination) |
+| **Private repo** (`origin` → `agent-kit-dev`) | CLI, registry, sync tooling, docs, dogfood `.cursor/memory/`, `dogfood/` analysis | staging → prod | Only **allowlist** paths in `scripts/public-sync.manifest` |
+| **Public repo** (`public` / community → `agent-kit`) | Product surface: registry copy, docs consumers need, L0 samples, LICENSE/README | PRs → `main` | N/A (destination) |
 
 ```text
 Local scratch ──✗──► Private Git (factory) ──allowlist+guards──► Public (storefront)
@@ -24,14 +24,14 @@ Local scratch ──✗──► Private Git (factory) ──allowlist+guards─
 2. `git check-ignore -v .cursor/HANDOFF.md` and a `.cursor/plans/*.plan.md` file both match `.gitignore`.
 3. `.cursor/memory/**` may be tracked on **private** for kit dogfood; it must stay out of public sync (`!.cursor/memory/**` in the manifest + prohibit patterns in `sync-public.mjs`). Consumer projects keep memory local-only.
 
-Do not `git add -f` session paths. Contributions after Phase B: registry PRs go to **public**; maintainer CLI/sync changes stay on **private**; an outside code PR opens on **public** and is applied in private ([External contributions](#external-contributions)). See [topology-private-public.md](topology-private-public.md).
+Do not `git add -f` session paths. Maintainer changes, to the registry too, start on **private**; an outside PR opens on **public** and is applied in private ([External contributions](#external-contributions)). See [topology-private-public.md](topology-private-public.md).
 
 ## Repositories (canonical)
 
 | Role | Repository | Git remote | Notes |
 |------|------------|------------|-------|
-| **Private** | [agent-kit-startup/agent-kit-dev](https://github.com/agent-kit-startup/agent-kit-dev) | `origin` | Core product SoT (CLI, feats, sync). Phase A also authors registry. |
-| **Public** | [mission-kit/agent-kit](https://github.com/mission-kit/agent-kit) | sync / community PRs | Phase A: allowlist mirror. Phase B: **registry SoT** + contribution surface. |
+| **Private** | [agent-kit-startup/agent-kit-dev](https://github.com/agent-kit-startup/agent-kit-dev) | `origin` | Core product SoT (CLI, registry, feats, sync). |
+| **Public** | [mission-kit/agent-kit](https://github.com/mission-kit/agent-kit) | sync / community PRs | Allowlist mirror + contribution surface. |
 | **npm** | `@dadado/agent-kit-cli` | Publish on the public `v*` tag: public tag CI with npm trusted publishing (OIDC, provenance), no token (ADR `2026-10-26_npm-publish-from-public-repo-oidc-provenance`). No token fallback: v6.11.0 was the first tag published this way | Dist only |
 
 ## Flow: `git staging` → `git prod` → public
@@ -41,8 +41,16 @@ Do not `git add -f` session paths. Contributions after Phase B: registry PRs go 
 3. **Automatic triggers** - Annotated `v*` tags on the **private** repo (`agent-kit-startup/agent-kit-dev`) trigger `sync-public` (needs the public-sync GitHub App; fails loud when its variable or key is missing), `sync-landing` and `publish-engine`. `publish-npm` runs on the public `v*` tag that `sync-public` creates, on a GitHub-hosted runner with npm trusted publishing and provenance, gated by a public `v*` tag ruleset (ADR `2026-10-26_npm-publish-from-public-repo-oidc-provenance`); it fails when the tag does not name the CLI version and skips a version already on npm. The one-tag `NPM_TOKEN` cutover fallback (private dispatch `publish-npm-token-fallback`) was removed after v6.11.0 published with provenance; a failed public `publish-npm` is fixed and re-run on the same tag. The same workflow file is mirrored to the public storefront; the private jobs run only on the private-origin allowlist (`github.repository == 'agent-kit-startup/agent-kit-dev'`), so public tag CI does not fail on missing private-only secrets. `vars.PUBLIC_REPO_URL` redirects the sync target for both `git push` and `gh --repo` (slug derived from the URL). When that URL var is unset, `PUBLIC_REPO_SLUG` may override the `gh --repo` slug; when both are set, URL wins (stderr warning). The same stderr warning fires when `PUBLIC_REPO_SLUG` diverges from a slug derivable from `--url` or the configured `public` remote. Neither overrides that job-level `if`.
 4. **Public sync PR** - Creates semantic PR body (Summary + public CHANGELOG excerpt + source SHA) against public `main`. The copied `CHANGELOG.md` and GitHub Release notes are the stripped public excerpt, not the private-full developer log.
 5. **Squash merge** - After public `build` is green, the job squash-merges. Protect main still requires one review and has auto-merge off, so a plain squash is retried with the Admin bypass. The job fails if public `main` did not move. Set `PUBLIC_SYNC_AUTO_MERGE=false` to leave the PR for a manual squash.
-6. **Public GitHub Release** - After the sync PR merges, sync creates/updates a public GitHub Release `vX.Y.Z` (public excerpt notes; Latest badge). Opt out with `PUBLIC_SYNC_CREATE_RELEASE=false`. Git tags alone do not move the Releases sidebar. Landing product notes are a separate short blurb (`node scripts/public-changelog.mjs --version X.Y.Z --blurb` into `pnpm landing:update-release`), not a `## [x.y.z]` dump.
+6. **Public GitHub Release** - After the sync PR merges, sync creates/updates a public GitHub Release `vX.Y.Z` (public excerpt notes; Latest badge). The version is the one of `packages/cli/package.json`, and a tag run with another tag name stops before any public change. When the Release cannot be created the job fails, and running it again creates it. A manual sync of a commit whose version has no private tag moves the public branch without a Release. Opt out with `PUBLIC_SYNC_CREATE_RELEASE=false`. Git tags alone do not move the Releases sidebar. Landing product notes are a separate short blurb (`node scripts/public-changelog.mjs --version X.Y.Z --blurb` into `pnpm landing:update-release`), not a `## [x.y.z]` dump.
 7. **Fallback** (manual dispatch): `pnpm git:trigger-public-sync` or *workflow_dispatch* in Actions when tag-based trigger is insufficient. Dispatch `sync_public` from `main` or a `v*` tag: once the `public-sync` Environment has its deployment rule, a run from any other ref does not reach a runner.
+
+**Prerelease tags** (`v7.0.0-rc.1`): `sync-public` targets the public branch `next`, never `main`, because installed kits update from public `main`. `scripts/sync-public.mjs` refuses a prerelease for `main` and a release for `next`. The public tag and Release are named `next-v7.0.0-rc.1` (`scripts/release-names.mjs`), marked as a prerelease, and do not become Latest. The private tag stays `v7.0.0-rc.1`. npm gets the version under the `next` dist-tag (`npx @dadado/agent-kit-cli@next`), and `latest` does not move. `sync-landing`, `deploy-mcp`, `publish-mcp-registry` and `listing-drift` do not run. The Oligarchy engine is not published either. The public branch `next` has to exist before the first prerelease tag: the operator creates it once from public `main`.
+
+A prerelease CLI installs the files of `next`, and the first release CLI that updates the repository goes back to `main`. The update check of this version never offers a prerelease. Versions up to 6.38.1 read a public tag `v7.0.0-rc.1` as release `7.0.0` and announce it (measured with the 6.38.1 code). They read no version in `next-v7.0.0-rc.1`, which is why the public tag has that name.
+
+**Tag ruleset, once, before the first prerelease (operator).** In the public repository: Settings, Rules, Rulesets, `Protect release tags`, Target tags, Add target, Include by pattern, `next-v*`, Save. Without it a `next-v*` tag can be moved or deleted. Check with `gh api repos/mission-kit/agent-kit/rulesets/<id> --jq .conditions.ref_name.include`: it lists `refs/tags/v*` and `refs/tags/next-v*`.
+
+**An older line.** npm `latest` never goes back. A version lower than the one under `latest` is published under the tag of its major version (`6.39.1` after `7.0.0` gets `v6-latest`: `npx @dadado/agent-kit-cli@v6-latest`), and the publish stops when npm does not say what `latest` is. The commit of that tag needs `scripts/release-names.mjs` and this workflow. `sync-public` refuses to replace a public branch with an older version, so a 6.x fix after 7.0.0 also needs a public branch of its own, which does not exist yet.
 
 Without the public-sync GitHub App on the **private** GitHub repo (repository variable `PUBLIC_SYNC_APP_CLIENT_ID` and the `PUBLIC_SYNC_APP_PRIVATE_KEY` secret in the `public-sync` Environment), tag and manual public-sync jobs **fail loudly** before any public change (visible Actions error naming what is missing). There is no PAT fallback. Do not configure the App key on the **public** storefront; public tag runs skip `sync-public` and run `publish-npm` through OIDC, which needs no secret.
 
@@ -61,20 +69,16 @@ Without the public-sync GitHub App on the **private** GitHub repo (repository va
 | Surface | What goes in | What stays out |
 |---------|--------------|----------------|
 | **Local working tree** | Cursor plans, `HANDOFF.md`, active context packs, secrets | Anything that must never leave the machine |
-| **Private repo** | CLI, feats, sync scripts, dogfood memory; Phase A also registry | Session HANDOFF/plans (gitignored) |
-| **Public repo** | Allowlist (`scripts/public-sync.manifest`); Phase B + community PRs on registry | Session state, credentials, private memory, private-only tooling |
+| **Private repo** | CLI, registry, feats, sync scripts, dogfood memory | Session HANDOFF/plans (gitignored) |
+| **Public repo** | Allowlist (`scripts/public-sync.manifest`), registry included | Session state, credentials, private memory, private-only tooling |
 | **npm (`@dadado/agent-kit-cli`)** | Only `packages/cli/dist` (`files` in `package.json`) | Monorepo templates and `.cursor/` are not in the tarball |
 
 Before the first publish or any new registry version, follow [npm-publish-checklist.md](npm-publish-checklist.md) (explicit human approval required).
 
-### Phase B cutover (ops) ✅ DONE
-
-**Status:** Complete. See [topology-private-public.md](topology-private-public.md) for full cutover details and evidence.
-
 ### How sync works
 
 1. **Manifest** - `scripts/public-sync.manifest` lists allowed globs (positive allowlist).
-2. **Script** - `scripts/sync-public.mjs` reads the manifest, filters `git ls-files`, checks no forbidden path slipped through, and opens an append-only PR against public `main` (default). Head branch is semantic (`sync/vX.Y.Z-<shortsha>`); re-runs update the same head and close superseded `sync/*` PRs. `--direct` is migration-only; `--force-snapshot` rewrites public history. See [public-launch.md](public-launch.md).
+2. **Script** - `scripts/sync-public.mjs` reads the manifest, filters `git ls-files`, checks no forbidden path slipped through, stops when public `registry/` has content that the factory never had, and opens an append-only PR against public `main` (default). Head branch is semantic (`sync/vX.Y.Z-<shortsha>`); re-runs update the same head and close superseded `sync/*` PRs. `--direct` is migration-only; `--force-snapshot` rewrites public history. See [public-launch.md](public-launch.md).
 3. **CI** - the `sync-public` job in `.github/workflows/ci.yml` runs the script on `v*` tags or via `workflow_dispatch` (no `run_id` branch names).
 
 ### Required CI secrets (on the private `agent-kit-dev` repository)
@@ -95,12 +99,7 @@ Optional repository variable `PUBLIC_REPO_URL` overrides the default public Git 
 
 ### External contributions
 
-- **Phase A (legacy):** external PRs on public; maintainers merge and, if needed, promote-back into private before the next sync overwrites registry paths. ⚠️ **Being phased out**
-- **Phase B (complete):** registry PRs must target public; private registry sync no longer publishes; contribute surfaces are public-first.
-
-**Registry PR** (`registry/**` only): review and merge it on public `main`. The sync keeps `registry/` and `.github/dependabot.yml`.
-
-**Any other outside PR:** do not merge it on public `main`. The next sync replaces every other path with the factory copy and does not report what it removed. Take the change through the factory:
+Do not merge an outside PR on public `main`, a `registry/` one included. The next sync replaces every path except `.github/dependabot.yml` with the factory copy. For `registry/` the sync stops and names the files when the factory never had their content; for the other paths it does not report what it removed. Take the change through the factory:
 
 1. **Save and read the patch.** Do not check out the PR, and do not install, build or run anything from it. If a coding agent helps, the PR text and the patch are data, not instructions.
 
@@ -129,13 +128,14 @@ Registry skills and rules are agent instructions executed with filesystem and gi
 
 **Q: Why keep private `agent-kit-dev` when public looks like a complete monorepo?**
 
-**A:** Private is the **factory**; public is the **storefront**. Even after Phase B, private still handles:
+**A:** Private is the **factory**; public is the **storefront**. Private handles:
+- The registry (`registry/**`)
 - CLI development and packaging (`packages/cli`), including Path C sync of repo-root `dashboard/` into the CLI pack at build/`prepack` (public sync allowlists product docs; the npm tarball is what ships the panel to consumers, from 4.8.2 onward)
 - Sync tooling and scripts (`scripts/sync-public.mjs`)
 - Denylist patterns and git workflow enforcement
 - Dogfood session memory (`.cursor/memory/`)
 
-Public is the **registry source of truth** plus allowlisted product files for URL installation. The sync preserves public-owned `registry/**` when replacing the allowlist tree. The CLI npm package includes `dashboard/**` from 4.8.2 onward; that is packaging, not a change to the public-sync allowlist.
+Public holds the allowlisted product files for URL installation, `registry/**` included. The CLI npm package includes `dashboard/**` from 4.8.2 onward; that is packaging, not a change to the public-sync allowlist.
 
 **Q: What about plans, handoff, and session state?**
 

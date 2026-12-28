@@ -419,8 +419,7 @@ export interface DriverWorker {
 }
 
 export type ReadDriverWorkerResult =
-  | { ok: true; driver?: DriverWorker; warnings: string[] }
-  | { ok: false; error: string };
+  { ok: true; driver?: DriverWorker; warnings: string[] } | { ok: false; error: string };
 
 /**
  * Read the driver layer from the environment of a nested run-plan. Empty or

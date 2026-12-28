@@ -413,7 +413,11 @@ describe("plugin-ux-validation: narrow shell + a11y chrome", () => {
     expect(dashboardHtml).not.toContain('class="sidebar"');
     expect(dashboardHtml).toContain('data-section="plans"');
     expect(dashboardHtml).toContain('data-section="processes"');
-    expect(dashboardHtml).toContain("function showSection(id)");
+    expect(dashboardHtml).toContain("function showSection(id, { closeMenu = true } = {})");
+    // A live re-render must not close an open menu; scripts/mc-smoke.mjs drives it in a browser.
+    expect(dashboardHtml).toContain(
+      "showSection(activeSectionId || 'overview', { closeMenu: false });",
+    );
     expect(dashboardHtml).toContain("onclick=\"return showSection('plans')\"");
     // Home is the first More-menu item and returns to Overview.
     expect(dashboardHtml).toMatch(

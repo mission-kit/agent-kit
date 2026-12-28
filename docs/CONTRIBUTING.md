@@ -6,10 +6,7 @@ Thanks for helping. Three kinds of contributions land well here: a skill, a docs
 
 The public repo is `agent-kit`. Open PRs against **`main`**. There is no long-lived `staging` branch on the public repo; that branch topology belongs to the private factory, and you do not need it.
 
-What happens next depends on the files you change:
-
-- **Only `registry/`** (skills, personas, packs): the public repo owns this folder. An accepted PR is merged there.
-- **Everything else** (CLI, Mission Control, docs, templates): each release replaces these files on public `main` with the factory's copy, so a merge there would be lost. A maintainer reads your PR on GitHub and, if it is accepted, applies the change in the factory. It reaches public `main` with a release. Your PR is then closed, not merged; that does not mean it was refused.
+Each release replaces the files on public `main` with the factory's copy, `registry/` (skills, personas, packs) included, so a merge there would be lost. A maintainer reads your PR on GitHub and, if it is accepted, applies the change in the factory. It reaches public `main` with a release. Your PR is then closed, not merged; that does not mean it was refused.
 
 To make this work well:
 
@@ -60,7 +57,7 @@ Participation is covered by the [Code of Conduct](../.github/CODE_OF_CONDUCT.md)
 
 ## What belongs in Git (vs local-only)
 
-See [repository-boundaries.md](repository-boundaries.md): daily Git targets the **private** repo (`agent-kit-dev`); the **public** repo is updated only via the allowlist sync after release. Registry contributions now flow to the **public** repo since Phase B - the public registry is canonical. Cursor plans and `HANDOFF.md` must not be committed; CI blocks the workflow if they are tracked.
+See [repository-boundaries.md](repository-boundaries.md): daily Git targets the **private** repo (`agent-kit-dev`); the **public** repo is updated only via the allowlist sync after release. Contributions, to `registry/` too, start as a PR on the **public** repo and are applied in the private one. Cursor plans and `HANDOFF.md` must not be committed; CI blocks the workflow if they are tracked.
 
 ## Registry contributions (marketplace catalog)
 
@@ -98,6 +95,8 @@ category: integrations
 ---
 ```
 
+Put the description in double quotes when it holds a colon followed by a space (`description: "Kit guidance for APIs: contract first."`). A YAML parser rejects the unquoted form, and a CLI test fails on it.
+
 Then:
 
 ```bash
@@ -124,7 +123,7 @@ pnpm --filter @dadado/agent-kit-cli start -- contribute \
   --registry /path/to/agent-kit
 ```
 
-See [contribute-upstream.md](contribute-upstream.md). Registry contributions now target the **public** repo as Phase B is complete - [topology-private-public.md](topology-private-public.md).
+See [contribute-upstream.md](contribute-upstream.md). Open the PR on the **public** repo; what happens next is in [Where your PR goes](#where-your-pr-goes).
 
 ## Contributor funnel (issues to PR to upstream)
 

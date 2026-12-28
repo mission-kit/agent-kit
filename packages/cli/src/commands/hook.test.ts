@@ -63,6 +63,7 @@ describe("runSessionStartHook (flag matrix: cursor default, claude opt-in, fail-
       ["cursor", "cursor"],
       ["claude", "claude"],
       ["qwen", "qwen"],
+      ["codex", "codex"],
       ["bogus", "cursor"],
     ] as const) {
       const spy = vi.fn(buildContext);

@@ -22,7 +22,7 @@ Use `@latest` so npx does not reuse a stale cached CLI. Pin a version when you n
 
 **Project-root guard:** before any write, `install`, `update`, and `init` refuse `/` and the home directory, a folder with neither `.git` nor `.cursor/agent-kit.json`, and a folder that has `.git` but also contains two or more child repositories (parent-of-repos). Interactive terminals get a `Proceed anyway?` prompt defaulting to **no**; `--yes` / CI refuses outright with exit 1 and no files written. `--force-root` is the explicit bypass and skips every root check - confirm the absolute path first. Details: [docs/getting-started.md](docs/getting-started.md#project-root-guard).
 
-**Starting from an empty folder:** an empty directory hits that guard. Three sanctioned paths, all printed by the refusal: `git init` here and re-run (recommended), re-run with `--force-root`, or answer **yes** to the interactive `Proceed anyway?` prompt. Installing without Git is supported - `/agent-kit-onboard` owns the Git pillar afterwards (`Keep repository without Git` / `Initialize local Git`). The CLI never runs `git init` for you. Details: [docs/getting-started.md](docs/getting-started.md#starting-from-an-empty-folder).
+**Starting from an empty folder:** in an interactive terminal, `install` in an empty folder outside any Git repository shows `git init` as the first step of its preview, and one yes runs both. Without a terminal (`--yes`, CI) the guard refuses: run `git init` and re-run (recommended), or use `--force-root`. In a folder that has files but no `.git`, an interactive run asks `Proceed anyway?`. Installing without Git is supported - `/agent-kit-onboard` owns the Git pillar afterwards (`Keep repository without Git` / `Initialize local Git`). The CLI never runs `git init` without a yes. Details: [docs/getting-started.md](docs/getting-started.md#starting-from-an-empty-folder).
 
 Claude Code plugin (optional, core skills only; it does not replace the install above, which writes the slash commands, `CLAUDE.md` and `.cursor/agent-kit.json`):
 
@@ -243,7 +243,7 @@ Use **Ask questions** one decision at a time when scanner evidence cannot resolv
 
 **Fallback:** if Ask questions is unavailable, present the same concrete options as a numbered list and accept a number, label, or custom answer.
 
-**Note:** CLI setup uses terminal prompts where needed. Its Next block points at `/agent-kit-onboard` when readiness has pending actions.
+**Note:** CLI setup uses terminal prompts where needed. Its last line names the first command: `/agent-kit-onboard` while an essential readiness check is open, otherwise `/start-project`.
 
 ### 7. Migrate old copy
 

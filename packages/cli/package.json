@@ -1,6 +1,6 @@
 {
   "name": "@dadado/agent-kit-cli",
-  "version": "6.38.2",
+  "version": "6.39.0",
   "description": "Agent Kit CLI: HITL framework install and tooling for AI-assisted IDEs (rules, skills, plan/handoff, context). Part of the Mission Kit suite (missionkit.io).",
   "keywords": [
     "pi-package",
@@ -62,7 +62,7 @@
     "@types/node": "^22.20.8",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "yaml": "^2.9.0"
   }

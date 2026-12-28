@@ -1,6 +1,7 @@
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatHooksOffLine } from "../lifecycle/hook-cli.js";
 import { KIT_VERSION, pinnedCliSpec } from "../lifecycle/version.js";
 import type { EnvironmentReport } from "../readiness/env-checks.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
@@ -49,7 +50,7 @@ vi.mock("../lifecycle/resolve-cli.js", async (importOriginal) => {
 });
 
 describe("post-install next-step copy", () => {
-  it("points at /agent-kit-onboard when readiness has pending actions", () => {
+  it("points at /agent-kit-onboard while an essential check is open", () => {
     expect(nextStepAfterInstall(3)).toContain("/agent-kit-onboard");
   });
 
@@ -69,7 +70,7 @@ describe("post-install next-step copy", () => {
 describe("post-install next step names the IDE that was installed for", () => {
   it("names no single app when no agent was detected (issue #172)", () => {
     expect(nextStepAfterInstall(3)).toBe(
-      "Next: run /agent-kit-onboard in your coding agent to resolve the first pending action. The Grok Build desktop app has it now; Claude Code gets it after `update --claude`.",
+      "Next: run /agent-kit-onboard in your coding agent to answer what the kit could not find out about this repository. The Grok Build desktop app has it now; the others get it after `update` with `--claude`, `--qwen` or `--codex`.",
     );
     expect(nextStepAfterInstall(0)).toContain("/start-project in your coding agent when");
   });
@@ -93,15 +94,22 @@ describe("post-install next step names the IDE that was installed for", () => {
 
   it("keeps the Grok Build-only line unchanged", () => {
     expect(nextStepAfterInstall(3, { cursor: true })).toBe(
-      "Next: run /agent-kit-onboard in the Grok Build desktop app to resolve the first pending action.",
+      "Next: run /agent-kit-onboard in the Grok Build desktop app to answer what the kit could not find out about this repository.",
     );
   });
 });
 
 describe("resolveNextStepOptions", () => {
-  const readiness = (pending: number, ide: string) =>
+  const readiness = (open: number, ide: string) =>
     ({
-      pendingActions: Array.from({ length: pending }, () => ({})),
+      pillars: [
+        {
+          checks: [
+            { essential: false, status: "needs_choice" },
+            ...Array.from({ length: open }, () => ({ essential: true, status: "manual" })),
+          ],
+        },
+      ],
       scan: { ide: { ide, plan: "default" } },
     }) as unknown as Parameters<typeof resolveNextStepOptions>[0]["readiness"];
 
@@ -318,6 +326,25 @@ describe("printInstallEpilogue", () => {
     for (const line of lines) {
       expect(line).not.toMatch(ansiEscape);
     }
+  });
+
+  it("prints only the npx form the user ran when it runs from npx", () => {
+    const argv1 = process.argv[1];
+    process.argv[1] = "/home/u/.npm/_npx/abc/node_modules/@dadado/agent-kit-cli/dist/index.js";
+    try {
+      const lines: string[] = [];
+      printInstallEpilogue(makeEnvReport({ binOnPath: false }), {
+        color: false,
+        print: (line) => lines.push(line),
+      });
+      expect(lines).toContain("     npx missionkit@latest <subcommand>");
+      expect(lines).toContain("     npx missionkit@latest setup-global");
+      expect(formatHooksOffLine(true)).toMatch(/: npx missionkit@latest setup-global$/);
+      expect(formatHooksOffLine(false)).toMatch(/: npx missionkit@latest setup-global$/);
+    } finally {
+      process.argv[1] = argv1 as string;
+    }
+    expect(formatHooksOffLine(true, "1.2.3")).toMatch(/: npm i -g @dadado\/agent-kit-cli@1\.2\.3$/);
   });
 
   it("emits ANSI escape codes when color is enabled", () => {

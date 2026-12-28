@@ -470,6 +470,8 @@ test("parseArgs", () => {
       account: null,
       via: null,
       scheduled: null,
+      slot: null,
+      cancelled: null,
       help: false,
     },
   );

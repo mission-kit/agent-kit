@@ -30,9 +30,12 @@
     "context-guardian.mdc",
     "memory-loop.mdc",
     "hooks.json",
-    "session-plan-guard.py",
-    "stop-phase-guard.py",
-    "precompact-handoff.py",
+    "session-start.sh",
+    "pre-compact.sh",
+    "guard-shell.sh",
+    "after-edit-schema.sh",
+    "secrets-prompt.sh",
+    "resolve-agent-kit.sh",
     "HANDOFF.md"
   ]
 }

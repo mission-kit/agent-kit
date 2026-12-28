@@ -3,19 +3,20 @@
  * temp-dir hygiene guard.
  *
  * For the whole run, TMPDIR/TMP/TEMP point at a private root
- * `<os.tmpdir()>/agent-kit-vitest-XXXXXX`; test workers and the CLI children
+ * `<os.tmpdir()>/agent-kit-vitest-<pid>-XXXXXX`; test workers and the CLI children
  * they spawn inherit it, so every `os.tmpdir()` dir of the run lands there.
  * At teardown the run fails when the root still holds an entry, naming each
- * one; the root is removed either way, so a leak never outlives the run.
+ * one; the root is removed either way, so a leak never outlives the run. The
+ * root of a run that was killed is removed by a later run (`makeRunRoot`).
  * Counting inside a private root instead of diffing the shared `/tmp` keeps
  * the guard deterministic next to other suites on the same host.
  *
  * Tests create temp dirs through `makeTempDir`/`makeTempDirSync`
  * (`./temp-dir.ts`), which removes them at file end.
  */
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import path from "node:path";
+import { makeRunRoot } from "./run-temp-root.mjs";
 
 const TMP_ENV_KEYS = ["TMPDIR", "TMP", "TEMP"] as const;
 
@@ -46,7 +47,7 @@ export function formatTempLeak(root: string, entries: string[]): string {
 
 export default function setup(): () => void {
   const saved = new Map(TMP_ENV_KEYS.map((key) => [key, process.env[key]]));
-  const root = mkdtempSync(path.join(tmpdir(), "agent-kit-vitest-"));
+  const root = makeRunRoot(tmpdir(), "agent-kit-vitest-");
   for (const key of TMP_ENV_KEYS) process.env[key] = root;
 
   return function teardown(): void {

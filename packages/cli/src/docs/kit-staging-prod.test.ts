@@ -118,6 +118,14 @@ describe("docs-contract: kit-staging / kit-prod wrap native git", () => {
       expect(body).toMatch(/\*\*Quota out or draft failed \(no Ask\)\.\*\*/);
       expect(body).toMatch(/--connected <keys> --open/);
       expect(body).toMatch(/a patch release gets no post of its own/);
+      // Cadence, 2026-12-25: one send per network per hour, checks instead of an Ask.
+      expect(body).toMatch(
+        /release-cadence\.mjs --version X\.Y\.Z --thread <file> --connected <keys> --quota <remaining>/,
+      );
+      expect(body).toMatch(/release-cadence\.mjs --review/);
+      expect(body).toMatch(/--via typefully --cancelled/);
+      expect(body).toMatch(/one network per hour from 09:00 Brasília on the next business day/);
+      expect(body).not.toMatch(/15 minutes ahead/);
       expect(body).toMatch(/Ask `release-post-networks`/);
       expect(body).toMatch(/--operator-yes <keys>/);
       expect(body).toMatch(/never `publish_at: "now"`/);
@@ -127,7 +135,8 @@ describe("docs-contract: kit-staging / kit-prod wrap native git", () => {
       // 2026-12-20: -> 168, the connector path in the same paragraph).
       expect(body).toMatch(/^### Colony engine range$/m);
       expect(body).toMatch(/pnpm check:colony-engine-range/);
-      expect(body.split("\n").length).toBeLessThan(170);
+      // Public tree gate, one bullet, 2026-12-25: -> 170 after the split.
+      expect(body.split("\n").length).toBeLessThan(171);
     },
   );
 

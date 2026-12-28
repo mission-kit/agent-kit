@@ -81,6 +81,7 @@ describe("syncPathCliToRuntime", () => {
     const result = await syncPathCliToRuntime({
       runtimeVersion: "5.8.0",
       autoInstall: true,
+      confirmImpl: async () => true,
       npmInstallImpl,
       env: makeEnv({
         binOnPath: true,
@@ -92,6 +93,20 @@ describe("syncPathCliToRuntime", () => {
     expect(npmInstallImpl).toHaveBeenCalledWith("@dadado/agent-kit-cli@5.8.0");
     expect(result.upgraded).toBe(true);
     expect(result.status).toBe("current");
+  });
+
+  it("installs nothing without a yes", async () => {
+    const npmInstallImpl = vi.fn(async () => ({ ok: true }));
+    const result = await syncPathCliToRuntime({
+      runtimeVersion: "5.8.0",
+      autoInstall: true,
+      confirmImpl: async () => false,
+      npmInstallImpl,
+      env: makeEnv(),
+    });
+    expect(npmInstallImpl).not.toHaveBeenCalled();
+    expect(result.upgraded).toBe(false);
+    expect(result.status).toBe("missing");
   });
 
   it("is missing when PATH has no agent-kit", () => {
@@ -154,16 +169,24 @@ describe("syncPathCliToRuntime: npx run", () => {
     process.argv[1] = argv1;
   });
 
-  it("does not install globally by default when running from npx", async () => {
+  it("asks when running from npx, and never with --yes", async () => {
     process.argv[1] = "/home/u/.npm/_npx/0a81/node_modules/@dadado/agent-kit-cli/dist/index.js";
     const npmInstallImpl = vi.fn(async () => ({ ok: true }));
-    const result = await syncPathCliToRuntime({
-      runtimeVersion: "5.8.0",
-      npmInstallImpl,
-      env: makeEnv({ npxRun: true }),
-    });
+    const confirmImpl = vi.fn(async () => true);
+    const run = (autoInstall: boolean) =>
+      syncPathCliToRuntime({
+        runtimeVersion: "5.8.0",
+        autoInstall,
+        confirmImpl,
+        npmInstallImpl,
+        env: makeEnv({ npxRun: true }),
+        assessEnvironmentImpl: async () => makeEnv({ npxRun: true }),
+      });
+    expect((await run(false)).status).toBe("missing");
+    expect(confirmImpl).not.toHaveBeenCalled();
     expect(npmInstallImpl).not.toHaveBeenCalled();
-    expect(result.status).toBe("missing");
-    expect(result.upgraded).toBe(false);
+    await run(true);
+    expect(confirmImpl).toHaveBeenCalledWith("@dadado/agent-kit-cli@5.8.0");
+    expect(npmInstallImpl).toHaveBeenCalledTimes(1);
   });
 });
