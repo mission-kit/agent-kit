@@ -4,6 +4,7 @@ import { feedInstallsRegistry } from "../installs/index.js";
 import { refuseNextLayout } from "../lifecycle/next-layout.js";
 import { syncPathCliToRuntime } from "../lifecycle/path-cli.js";
 import { logApplyStats, SkippedSymlinkError } from "../lifecycle/report.js";
+import { PinnedRefError } from "../lifecycle/resolve-cli.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { assessEnvironment } from "../readiness/env-checks.js";
 import { logger } from "../utils/logger.js";
@@ -18,6 +19,7 @@ import {
   hooksNeedCliBlock,
   type InstallResult,
   nextStepAfterInstall,
+  openEssentialChecks,
   performInstall,
   printInstallEpilogue,
 } from "./install.js";
@@ -77,12 +79,16 @@ export const initCommand = defineCommand({
 
     try {
       const result = await withCliProgress("init", () => runInitCompatibility(projectRoot));
-      const pending = result.readiness.pendingActions.length;
+      const pending = openEssentialChecks(result.readiness);
       logger.success(`L0 and readiness prepared in ${result.projectRoot}`);
       await feedInstallsRegistry(result.projectRoot);
       const nextStep = nextStepAfterInstall(pending);
       const env = await assessEnvironment();
-      const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION, env });
+      const sync = await syncPathCliToRuntime({
+        runtimeVersion: KIT_VERSION,
+        env,
+        ...(nonInteractive ? { autoInstall: false } : {}),
+      });
       for (const line of sync.lines) console.log(line);
       printInstallEpilogue(sync.env, { runtimeVersion: KIT_VERSION });
       const hooksBlock = await hooksNeedCliBlock(sync.env, result.projectRoot, {
@@ -97,6 +103,11 @@ export const initCommand = defineCommand({
     } catch (err) {
       if (err instanceof SkippedSymlinkError) {
         logApplyStats(err.stats);
+        logger.error(err.message);
+        process.exitCode = 1;
+        return;
+      }
+      if (err instanceof PinnedRefError) {
         logger.error(err.message);
         process.exitCode = 1;
         return;

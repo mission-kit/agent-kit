@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { SNAPSHOT_KIT_PATHS } from "../../../../dashboard/lib/semantic-model.mjs";
+import { kitPathAt } from "../migrate/mapping.js";
 import { importAtKitRoot, TESTED_KIT_ROOTS } from "../test-support/kit-root.js";
 import { makeTempDirSync } from "../test-support/temp-dir.js";
 
@@ -171,7 +172,7 @@ describe("dashboard.html kit paths", () => {
         // What an engine with this root sends: its rows and messages name the root too.
         const text = JSON.stringify(withoutKitPaths(snapshot)).replaceAll(".cursor", root);
         const shown = openPage().show({ ...JSON.parse(text), kitPaths });
-        expect(shown).toContain(`Session prefs in ${root}/context/config.json`);
+        expect(shown).toContain(`Session prefs in ${kitPathAt(root, "context/config.json")}`);
         expect(shown).toContain(`No plans under ${root}/plans/`);
         expect([...new Set(shown.match(/\.(?:cursor|missionkit)\b/g))]).toEqual([root]);
       }

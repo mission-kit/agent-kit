@@ -4,10 +4,11 @@
  */
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { confirm, isCancel } from "@clack/prompts";
 import { assessEnvironment, type EnvironmentReport } from "../readiness/env-checks.js";
 import { isNonInteractive } from "../utils/terminal.js";
 import { compareSemver, normalizeSemver } from "./check-updates.js";
-import { type CliBinName, isNpxRun } from "./npx-run.js";
+import type { CliBinName } from "./npx-run.js";
 import { KIT_VERSION, pinnedCliSpec } from "./version.js";
 
 export type PathCliStatus = "current" | "missing" | "behind" | "unknown";
@@ -15,13 +16,10 @@ export type PathCliStatus = "current" | "missing" | "behind" | "unknown";
 export interface PathCliSyncOptions {
   runtimeVersion?: string;
   env?: EnvironmentReport;
-  /**
-   * When false, never spawn npm i -g. Default: interactive TTY (not CI / --yes)
-   * and not an npx run. Under npx the PATH check used to see npx's own cache
-   * `.bin`, so this install never ran there; an npx run keeps printing the
-   * options instead of installing globally without being asked.
-   */
+  /** When false, never ask and never spawn npm i -g. Default: interactive TTY (not CI / --yes). */
   autoInstall?: boolean;
+  /** Asked before `npm i -g`; nothing is installed without a yes. */
+  confirmImpl?: (spec: string) => Promise<boolean>;
   npmInstallImpl?: (spec: string) => Promise<{ ok: boolean; error?: unknown }>;
   assessEnvironmentImpl?: () => Promise<EnvironmentReport>;
 }
@@ -94,9 +92,17 @@ export async function spawnNpmGlobalInstall(
   });
 }
 
+async function confirmGlobalInstall(spec: string): Promise<boolean> {
+  const answer = await confirm({
+    message: `Install the \`missionkit\` command for your user (npm i -g ${spec})? The kit's hooks need it.`,
+    initialValue: true,
+  });
+  return !isCancel(answer) && Boolean(answer);
+}
+
 /**
  * After npx install/update: never send the operator to a stale PATH binary.
- * Interactive + writable prefix: `npm i -g @dadado/agent-kit-cli@<running>`.
+ * Interactive + writable prefix: asks, then `npm i -g @dadado/agent-kit-cli@<running>`.
  * `--yes` / CI never mutate the global install; they print the pin instead.
  */
 export async function syncPathCliToRuntime(
@@ -105,7 +111,7 @@ export async function syncPathCliToRuntime(
   const runtimeVersion = options.runtimeVersion ?? KIT_VERSION;
   const assess = options.assessEnvironmentImpl ?? assessEnvironment;
   let env = options.env ?? (await assess());
-  const autoInstall = options.autoInstall ?? (!isNonInteractive() && !isNpxRun());
+  const autoInstall = options.autoInstall ?? !isNonInteractive();
   const lines: string[] = [];
 
   let status = pathCliStatus(env, runtimeVersion);
@@ -127,10 +133,6 @@ export async function syncPathCliToRuntime(
     return { status, env, upgraded: false, lines };
   }
 
-  if (status === "missing") {
-    lines.push("No bare `agent-kit` on PATH yet (npx is ephemeral).");
-  }
-
   if (!env.npmPrefixWritable) {
     lines.push(
       "npm's global prefix is not writable, so this process cannot upgrade PATH.",
@@ -140,6 +142,9 @@ export async function syncPathCliToRuntime(
   }
 
   const spec = pinnedCliSpec(runtimeVersion);
+  if (!(await (options.confirmImpl ?? confirmGlobalInstall)(spec))) {
+    return { status, env, upgraded: false, lines };
+  }
   const install = options.npmInstallImpl ?? spawnNpmGlobalInstall;
   lines.push(`Installing ${spec} into the writable npm prefix...`);
   const outcome = await install(spec);

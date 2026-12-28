@@ -29,7 +29,7 @@
 .claude/commands/start-project.md: sha256 81c92645d240265a7620fd1d4e1a7ca2b4c3a5eff041b323d3f97e053654e54a
 .claude/commands/summary.md: sha256 3b9e49934a9209c95f07844a8303be579a16dc79bcf2a0dc6e5ffbb149792e5d
 .claude/commands/update.md: sha256 b7c066db6041e3387adbece7425cedb22dceb3ce20df5ee27bfa30100d8198ce
-.claude/settings.json: sha256 77d37d61e2c20b1e44e522a467d960077e348db17d81b2c36fa4260aa3f6ba4f
+.claude/settings.json: sha256 3ae7bef15fed006f039df0ec0866d98f57736a1626c89cf3dd51442ec43f135b
 .cursor/agent-kit.claude-settings.json: sha256 928266dc845f8fc738bf37eeef4bbddd1c99600ad90d25360cc76054910c76d1
 .cursor/agent-kit.config.json: sha256 f02c924973bfba6ca321d2e95024c2a92802556e870542347bc917f6ba7676d9
 .cursor/agent-kit.json: sha256 c077333aa11dbc5631660f98f35f844ba40930192d62528d5973f3781f471b67
@@ -66,7 +66,7 @@
 .cursor/commands/summary.md: copy .cursor/commands/summary.md
 .cursor/commands/update.md: copy .cursor/commands/update.md
 .cursor/context/config.example.json: copy .cursor/context/config.example.json
-.cursor/context/config.json: sha256 6aebe802814940f3efdbcd69f218f5191a5dfbf05df3d2e1a390c65323543d89
+.cursor/context/config.json: sha256 d7d4f31e0a500de0acf4fc5e725edd20e54159a5df84f422e3ff2fb16edb3683
 .cursor/context/personalization.json: sha256 f57180b9c10a1c0a777567d86ebcb0a1d3b4ca38323193339235da510b872192
 .cursor/context/readiness.json: present
 .cursor/context/templates/adr.md: copy .cursor/context/templates/adr.md

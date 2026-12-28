@@ -23,11 +23,17 @@
  *   - `dashboard.html` gets paths from the snapshot, not from an import.
  */
 
-const SOURCE_ROOT = ".cursor";
-const TARGET_ROOT = ".cursor";
+/** The folder of the 6.x layout. Exported, like NEXT_ROOT, for the migration between the two. */
+export const OLD_ROOT = ".cursor";
+
+const SOURCE_ROOT = OLD_ROOT;
+const TARGET_ROOT = OLD_ROOT;
+
+/** The folder of the Mission Kit 7 layout, which also gives some files another name. */
+export const NEXT_ROOT = ".missionkit";
 
 /** Manifest of the Mission Kit 7 layout. The 6.x CLI only looks for it, to leave that repository alone. */
-export const NEXT_LAYOUT_MANIFEST_REL = ".missionkit/manifest.json";
+export const NEXT_LAYOUT_MANIFEST_REL = `${NEXT_ROOT}/manifest.json`;
 
 /** Files the kit ships, under either root. */
 function shippedPaths(root) {
@@ -44,8 +50,9 @@ function shippedPaths(root) {
     hooksAgent: `${root}/hooks/agent`,
     hooksPreCommit: `${root}/hooks/pre-commit`,
     hooksConfig: `${root}/hooks.json`,
-    templates: `${root}/context/templates`,
-    configExample: `${root}/context/config.example.json`,
+    templates: root === NEXT_ROOT ? `${root}/templates` : `${root}/context/templates`,
+    configExample:
+      root === NEXT_ROOT ? `${root}/config.example.json` : `${root}/context/config.example.json`,
   };
 }
 
@@ -56,6 +63,7 @@ function contractPaths(root) {
     managedHashes: `${root}/agent-kit.managed-hashes.json`,
     claudeSettingsLedger: `${root}/agent-kit.claude-settings.json`,
     qwenSettingsLedger: `${root}/agent-kit.qwen-settings.json`,
+    codexHooksLedger: `${root}/agent-kit.codex-hooks.json`,
     profile: `${root}/agent-kit.config.json`,
     config: `${root}/context/config.json`,
     personalization: `${root}/context/personalization.json`,
@@ -70,6 +78,21 @@ function contractPaths(root) {
     memoryErrors: `${root}/memory/errors`,
     gateExitTickets: `${root}/gate-exit`,
     context: `${root}/context`,
+  };
+}
+
+/** The same files in the 7 layout, for the ones with another name (ADR 2026-12-22, point 1). */
+function nextContractPaths(root) {
+  return {
+    ...contractPaths(root),
+    manifest: `${root}/manifest.json`,
+    managedHashes: `${root}/managed-hashes.json`,
+    claudeSettingsLedger: `${root}/claude-settings.json`,
+    qwenSettingsLedger: `${root}/qwen-settings.json`,
+    codexHooksLedger: `${root}/codex-hooks.json`,
+    profile: `${root}/profile.json`,
+    config: `${root}/config.json`,
+    personalization: `${root}/personalization.json`,
   };
 }
 
@@ -106,6 +129,16 @@ function localPaths(root) {
   };
 }
 
+/** The same state in the 7 layout: one folder, `local/`, which one ignore line covers. */
+function nextLocalPaths(root) {
+  return Object.fromEntries(
+    Object.entries(localPaths(root)).map(([key, value]) => [
+      key,
+      `${root}/local/${value.slice(value.lastIndexOf("/") + 1)}`,
+    ]),
+  );
+}
+
 /**
  * All exports of this module for one pair of roots. Production code uses the constants
  * below. Tests replace the constants with the result for another target root
@@ -113,14 +146,15 @@ function localPaths(root) {
  * variable for it.
  */
 export function kitLayout({ source = SOURCE_ROOT, target = TARGET_ROOT } = {}) {
+  const next = target === NEXT_ROOT;
   return {
     KIT_SOURCE_DIR: source,
     KIT_DIR: target,
     KIT_SOURCE_PATHS: Object.freeze(shippedPaths(source)),
     KIT_PATHS: Object.freeze({
       kit: Object.freeze(shippedPaths(target)),
-      contract: Object.freeze(contractPaths(target)),
-      local: Object.freeze(localPaths(target)),
+      contract: Object.freeze(next ? nextContractPaths(target) : contractPaths(target)),
+      local: Object.freeze(next ? nextLocalPaths(target) : localPaths(target)),
     }),
   };
 }

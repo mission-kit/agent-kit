@@ -1,6 +1,6 @@
 ---
 name: cursor-skills-php
-description: Kit guidance for PHP (Laravel, Symfony, WordPress): PSR, strict types, escaping on output, prepared statements.
+description: "Kit guidance for PHP (Laravel, Symfony, WordPress): PSR, strict types, escaping on output, prepared statements."
 version: 0.2.0
 category: language
 ---

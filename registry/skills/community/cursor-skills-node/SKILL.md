@@ -1,6 +1,6 @@
 ---
 name: cursor-skills-node
-description: Kit guidance for Node.js (Express, NestJS, Next.js): repo tooling first, strict types, validated config, thin handlers.
+description: "Kit guidance for Node.js (Express, NestJS, Next.js): repo tooling first, strict types, validated config, thin handlers."
 version: 0.2.0
 category: language
 ---

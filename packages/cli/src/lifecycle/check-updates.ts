@@ -18,7 +18,8 @@ import { KIT_PACKAGE_SPEC, KIT_PACKAGE_SPEC_RENAMED, KIT_VERSION } from "./versi
 
 const execFileAsync = promisify(execFile);
 
-const SEMVER_CORE = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/i;
+/** Core, prerelease (`-rc.1`) and build (`+abc`, which has no precedence). */
+const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?(?:\+.*)?$/i;
 const FACTORY_URL_MARKERS = ["agent-kit-dev"];
 const FACTORY_REFS = new Set(["staging", "homologacao", "develop", "dev"]);
 
@@ -124,31 +125,59 @@ function gitEnv(): NodeJS.ProcessEnv {
   return { ...process.env, GIT_ALLOW_PROTOCOL: "https" };
 }
 
-/** Compare two semver strings (optional leading v). Returns -1 / 0 / 1. */
+/**
+ * Compare two semver strings (optional leading v) by semver.org precedence: `7.0.0-rc.2` is
+ * above `7.0.0-rc.1` and below `7.0.0`. Returns -1 / 0 / 1.
+ */
 export function compareSemver(a: string, b: string): number {
-  const pa = parseSemverParts(a);
-  const pb = parseSemverParts(b);
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
   if (!pa || !pb) {
     throw new Error(`Invalid semver for compare: "${a}" vs "${b}"`);
   }
   for (let i = 0; i < 3; i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    const d = (pa.core[i] ?? 0) - (pb.core[i] ?? 0);
     if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return comparePrerelease(pa.prerelease, pb.prerelease);
+}
+
+function comparePrerelease(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  const [pa, pb] = [a.split("."), b.split(".")];
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const [x, y] = [pa[i], pb[i]];
+    if (x === y) continue;
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    const [nx, ny] = [/^\d+$/.test(x), /^\d+$/.test(y)];
+    if (nx && ny) return Number(x) < Number(y) ? -1 : 1;
+    if (nx !== ny) return nx ? -1 : 1; // A number is below a word.
+    return x < y ? -1 : 1;
   }
   return 0;
 }
 
-function parseSemverParts(version: string): [number, number, number] | null {
-  const m = SEMVER_CORE.exec(version.trim());
+function parseSemver(
+  version: string,
+): { core: [number, number, number]; prerelease: string | null } | null {
+  const m = SEMVER.exec(version.trim());
   if (!m) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
+  return { core: [Number(m[1]), Number(m[2]), Number(m[3])], prerelease: m[4] ?? null };
 }
 
-/** Normalize tag/version to X.Y.Z without leading v. */
+/** Normalize tag/version to X.Y.Z or X.Y.Z-prerelease, without leading v and build part. */
 export function normalizeSemver(version: string): string | null {
-  const parts = parseSemverParts(version);
-  if (!parts) return null;
-  return `${parts[0]}.${parts[1]}.${parts[2]}`;
+  const parsed = parseSemver(version);
+  if (!parsed) return null;
+  return parsed.core.join(".") + (parsed.prerelease ? `-${parsed.prerelease}` : "");
+}
+
+/** True for `7.0.0-rc.1`: a version that no check offers to anyone. */
+export function isPrerelease(version: string): boolean {
+  return Boolean(parseSemver(version)?.prerelease);
 }
 
 /**
@@ -164,7 +193,7 @@ export function isFactoryOrDevRegistry(url?: string | null, ref?: string | null)
   return false;
 }
 
-/** Pick highest semver among git ls-remote tag lines (refs/tags/vX.Y.Z). */
+/** Highest release among git ls-remote tag lines (refs/tags/vX.Y.Z); prereleases are left out. */
 export function pickLatestSemverTag(lsRemoteStdout: string): string | null {
   let best: string | null = null;
   for (const line of lsRemoteStdout.split("\n")) {
@@ -175,7 +204,7 @@ export function pickLatestSemverTag(lsRemoteStdout: string): string | null {
     if (ref.endsWith("^{}")) continue;
     const tag = ref.slice("refs/tags/".length);
     const norm = normalizeSemver(tag);
-    if (!norm) continue;
+    if (!norm || isPrerelease(norm)) continue;
     if (!best || compareSemver(norm, best) > 0) best = norm;
   }
   return best;
@@ -244,7 +273,9 @@ export async function fetchLatestNpmVersion(
     const body: unknown = await res.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) return null;
     const version = (body as { version?: unknown }).version;
-    return typeof version === "string" ? normalizeSemver(version) : null;
+    // A prerelease belongs under another dist-tag; if one is here by mistake, do not offer it.
+    if (typeof version !== "string" || isPrerelease(version)) return null;
+    return normalizeSemver(version);
   } catch {
     return null;
   }
@@ -658,12 +689,7 @@ export async function checkForUpdates(
 }
 
 export type RunningCliCheckStatus =
-  | "up-to-date"
-  | "behind"
-  | "ahead"
-  | "skipped-disabled"
-  | "skipped-interval"
-  | "error";
+  "up-to-date" | "behind" | "ahead" | "skipped-disabled" | "skipped-interval" | "error";
 
 export interface RunningCliCheckResult {
   status: RunningCliCheckStatus;

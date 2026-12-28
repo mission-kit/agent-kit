@@ -13,13 +13,7 @@ import { SPACE_MARKS, shouldUseVisualMotion, tipAt } from "./visual-kit.js";
 export const OWNER_COMMAND = "owner";
 
 export type HelpGroupId =
-  | "start"
-  | "setup"
-  | "mission"
-  | "dashboard"
-  | "integrity"
-  | "factory"
-  | "other";
+  "start" | "setup" | "mission" | "dashboard" | "integrity" | "factory" | "other";
 
 export interface HelpGroup {
   id: HelpGroupId;

@@ -48,6 +48,29 @@ describe("install preview", () => {
     ]);
   });
 
+  it("names the packs and skills chosen from the repository", async () => {
+    const additions = [{ kind: "pack", id: "devops", because: ".github/workflows/ci.yml" }];
+    const preview = await buildInstallPreview({
+      projectRoot: "/r",
+      targets: TARGETS,
+      additions,
+      existsImpl: async () => false,
+    });
+    expect(formatInstallPreview(preview)).toContain(
+      "  added     pack devops (found .github/workflows/ci.yml)",
+    );
+  });
+
+  it("says that git init runs first", async () => {
+    const preview = await buildInstallPreview({
+      projectRoot: "/r",
+      targets: TARGETS,
+      existsImpl: async () => false,
+    });
+    expect(formatInstallPreview(preview).join("\n")).not.toContain("git init");
+    expect(formatInstallPreview({ ...preview, gitInit: true })[1]).toContain("git init");
+  });
+
   it("names the .claude writes when --claude applies", async () => {
     const preview = await buildInstallPreview({
       projectRoot: "/r",

@@ -1,5 +1,5 @@
 ---
-description: Kit guidance for PHP (Laravel, Symfony, WordPress): PSR, strict types, escaping on output, prepared statements.
+description: "Kit guidance for PHP (Laravel, Symfony, WordPress): PSR, strict types, escaping on output, prepared statements."
 globs: "**/*.php"
 alwaysApply: false
 ---

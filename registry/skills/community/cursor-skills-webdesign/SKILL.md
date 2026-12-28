@@ -1,6 +1,6 @@
 ---
 name: cursor-skills-webdesign
-description: Kit guidance for the web front end (HTML, CSS, JS frameworks): semantics, accessibility, tokens, performance.
+description: "Kit guidance for the web front end (HTML, CSS, JS frameworks): semantics, accessibility, tokens, performance."
 version: 0.2.0
 category: web
 ---

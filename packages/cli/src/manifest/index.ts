@@ -6,13 +6,15 @@ import { MANIFEST_RELATIVE_PATH } from "./types.js";
 
 export async function loadAgentKitManifest(
   cwd: string,
-  options: { onWarning?: (message: string) => void } = {},
+  options: { onWarning?: (message: string) => void; rel?: string } = {},
 ): Promise<AgentKitManifest | null> {
-  const target = path.join(cwd, MANIFEST_RELATIVE_PATH);
+  const target = path.join(cwd, options.rel ?? MANIFEST_RELATIVE_PATH);
   const raw = await readJson<unknown>(target);
   if (raw === null) return null;
   const warnings: string[] = [];
-  const manifest = parseAgentKitManifest(raw, warnings);
+  const notes: string[] = [];
+  const manifest = parseAgentKitManifest(raw, warnings, notes);
+  for (const note of notes) options.onWarning?.(`${MANIFEST_RELATIVE_PATH}: ${note}`);
   for (const warning of warnings) {
     options.onWarning?.(
       `${MANIFEST_RELATIVE_PATH}: ${warning} (kept, but not understood by this CLI; newer CLI?)`,

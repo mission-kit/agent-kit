@@ -1,8 +1,6 @@
 /** What `doctor` says about the Qwen Code files. Read-only. */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { discoverInstalledCommands } from "../generator/claude-command-adapters.js";
-import { loadClaudeSettingsLedger } from "../generator/claude-settings-ledger.js";
 import {
   QWEN_ADAPTER_MARKER,
   QWEN_COMMANDS_DIR_REL,
@@ -15,58 +13,22 @@ import {
   QWEN_SETTINGS_LEDGER_REL,
   QWEN_SETTINGS_REL,
 } from "../generator/qwen-settings.js";
-import { cliCommand, NPX_CLI_PREFIX } from "../lifecycle/npx-run.js";
-import { contentHash, loadManagedHashLedger } from "../lifecycle/overlay.js";
+import { cliCommand } from "../lifecycle/npx-run.js";
 import { fileExists } from "../utils/fs.js";
-import { probeGuardHook } from "./guard-probe.js";
+import { qwenCommandName } from "../utils/qwen-commands.js";
+import { assessGuardCli, assessPointers, missingHookMarkers } from "./pointer-report.js";
 import { hasQwenKitFiles, qwenOnPath } from "./qwen-detect.js";
 import { qwenHome, readQwenHooksDecision } from "./qwen-user-state.js";
 import type { HarnessAdvisory } from "./types.js";
 import { updateWithHarness } from "./update-flags.js";
 
-/** Pointers that are not there, and unedited ones that no longer match their command. */
-async function assessPointers(root: string, update: string): Promise<string[]> {
-  const commands = await discoverInstalledCommands(root);
-  const ledger = await loadManagedHashLedger(root);
-  const missing: string[] = [];
-  const stale: string[] = [];
-  for (const command of commands) {
-    const rel = qwenAdapterRel(command.name);
-    const slash = `/${path.posix.basename(rel, ".md")}`;
-    const text = await readFile(path.join(root, rel), "utf8").catch(() => null);
-    if (text === null) missing.push(slash);
-    else if (
-      text.includes(QWEN_ADAPTER_MARKER) &&
-      text !== renderQwenCommandAdapter(command) &&
-      contentHash(text) === ledger.hashes[rel]
-    ) {
-      stale.push(slash);
-    }
-  }
-  const list = (names: string[]) =>
-    `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, +${names.length - 3} more` : ""}`;
-  const out: string[] = [];
-  if (missing.length > 0) {
-    out.push(
-      `Qwen Code commands missing in \`${QWEN_COMMANDS_DIR_REL}/\`: ${missing.length} of ${commands.length} (${list(missing)}). ${update} to write them.`,
-    );
-  }
-  if (stale.length > 0) {
-    out.push(
-      `Qwen Code commands out of date in \`${QWEN_COMMANDS_DIR_REL}/\`: ${stale.length} of ${commands.length} (${list(stale)}). ${update} to refresh them.`,
-    );
-  }
-  return out;
-}
-
 /** Whether the hooks are in the file, and whether this person lets Qwen Code run them. */
 async function assessHooks(root: string, update: string): Promise<string[]> {
   const settings = await readFile(path.join(root, QWEN_SETTINGS_REL), "utf8").catch(() => "");
-  const ledger = await loadClaudeSettingsLedger(root, QWEN_SETTINGS_LEDGER_REL).catch(() => null);
-  const missing = QWEN_HOOK_MARKERS.filter(
-    (marker) =>
-      !settings.includes(marker) && !ledger?.hookEntriesWritten.some((h) => h.marker === marker),
-  );
+  const missing = await missingHookMarkers(root, settings, {
+    ledgerRel: QWEN_SETTINGS_LEDGER_REL,
+    markers: QWEN_HOOK_MARKERS,
+  });
   const out: string[] = [];
   // On a machine without Qwen Code there is no decision to look for.
   const used = (await qwenOnPath()) !== null || (await fileExists(qwenHome()));
@@ -92,16 +54,7 @@ async function assessHooks(root: string, update: string): Promise<string[]> {
     );
   }
   if (settings.includes(QWEN_GUARD_MARKER)) {
-    const probe = await probeGuardHook(root, "qwen");
-    if (probe === "no-cli") {
-      out.push(
-        `Qwen Code hooks are installed but no \`missionkit\` or \`agent-kit\` CLI was found, so they do nothing. Install the CLI: \`${NPX_CLI_PREFIX} setup-global\`.`,
-      );
-    } else if (probe === "stale") {
-      out.push(
-        "Qwen Code shell guard: the CLI the hooks run is too old or a stale build and denies nothing; update the CLI / rebuild.",
-      );
-    }
+    out.push(...(await assessGuardCli(root, "Qwen Code", "qwen")));
   }
   return out;
 }
@@ -122,7 +75,15 @@ export async function reportQwen(rootDir: string): Promise<HarnessAdvisory[]> {
   const update = `Run \`${cliCommand(await updateWithHarness(root, "qwen"))}\``;
   const lines = [
     ...(await assessHooks(root, update)),
-    ...(await assessPointers(root, update)),
+    ...(await assessPointers(root, update, {
+      displayName: "Qwen Code",
+      pointerNoun: "commands",
+      pointersDirRel: QWEN_COMMANDS_DIR_REL,
+      adapterMarker: QWEN_ADAPTER_MARKER,
+      relPath: qwenAdapterRel,
+      render: renderQwenCommandAdapter,
+      typed: (name) => `/${qwenCommandName(name)}`,
+    })),
     ...(await assessExtension()),
   ];
   return lines.map((text) => ({ text }));

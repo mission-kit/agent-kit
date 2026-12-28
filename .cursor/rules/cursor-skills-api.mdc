@@ -1,5 +1,5 @@
 ---
-description: Kit guidance for APIs (REST, GraphQL, gRPC): contract first, versioning, one error envelope, contract tests.
+description: "Kit guidance for APIs (REST, GraphQL, gRPC): contract first, versioning, one error envelope, contract tests."
 globs: "**/api/**/*,**/*-api*,**/swagger.*,**/openapi.*,**/*.graphql,**/*.proto"
 alwaysApply: false
 ---

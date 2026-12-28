@@ -1,0 +1,20 @@
+{
+  "id": "night-shift",
+  "displayName": "Night Shift",
+  "intent": "Late-shift chat chrome for continuous /run-plan loops",
+  "chatHints": {
+    "tone": "Night shift: calm, cafe-pace, keep going",
+    "confirmation": "Still on shift for this tick?",
+    "progress": "Brewing: tick in flight"
+  },
+  "cliBanners": {
+    "tickStart": "🌅 [NS] shift tick on",
+    "tickEnd": "🌙 [NS] shift tick off",
+    "phaseComplete": "✅ [NS] shift phase done"
+  },
+  "ansiPalette": {
+    "primary": "magenta",
+    "secondary": "yellow",
+    "accent": "cyan"
+  }
+}

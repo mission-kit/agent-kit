@@ -46,11 +46,7 @@ export function miseToolEntry(packageName: string): string {
 }
 
 export type InstallHealthCheckId =
-  | "global-cli"
-  | "node-manager"
-  | "home-install"
-  | "registry-pin"
-  | "session-load";
+  "global-cli" | "node-manager" | "home-install" | "registry-pin" | "session-load";
 
 /** `info` = nothing to fix, but the check could not fully run (offline, no binary, …). */
 export type InstallHealthSeverity = "ok" | "warning" | "info";
@@ -186,14 +182,7 @@ export function assessGlobalCli(input: GlobalCliInput): InstallHealthCheck {
 // ── (b) per-version node managers ───────────────────────────────────────────
 
 export type NodeManager =
-  | "mise"
-  | "nvm"
-  | "nvm-windows"
-  | "fnm"
-  | "volta"
-  | "homebrew"
-  | "mise-shim"
-  | "other";
+  "mise" | "nvm" | "nvm-windows" | "fnm" | "volta" | "homebrew" | "mise-shim" | "other";
 
 export interface NodeManagerMatch {
   manager: NodeManager;

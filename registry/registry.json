@@ -5,41 +5,41 @@
       {
         "id": "clean-code",
         "title": "clean-code",
-        "description": "Remove AI code slop (redundant comments, noisy try/catch, any casts, deep nesting). Alias: code-deslop. Use after AI sessions or before review.",
+        "description": "Remove AI code slop (redundant comments, noisy try/catch, any casts, deep nesting), alias code-deslop. Use after AI sessions or before review.",
         "path": "registry/skills/core/clean-code",
         "version": "0.1.0",
         "category": "quality"
       },
       {
         "id": "docs-repo",
-        "title": "Docs & Repo",
-        "description": "Docs & Repo skill.",
+        "title": "docs-repo",
+        "description": "Keep README, runbooks, and ADRs current, professional, and verified against code. Use when behavior or architecture changes or when editing project docs.",
         "path": "registry/skills/core/docs-repo",
-        "version": "0.1.0",
+        "version": "0.1.2",
         "category": "core"
       },
       {
         "id": "git-workflow",
         "title": "Git Workflow",
-        "description": "Git Workflow skill.",
+        "description": "Promote changes local → staging → production with /git-staging and /git-prod, never straight to main. Use for git staging or git prod requests.",
         "path": "registry/skills/core/git-workflow",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "core"
       },
       {
         "id": "ide-guide",
         "title": "IDE Guide",
-        "description": "IDE Guide skill.",
+        "description": "Prefer native IDE features (Cursor /resume, /worktree, /best-of-n, Agents Window) over custom rules. Use before writing a rule an IDE already covers.",
         "path": "registry/skills/core/ide-guide",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "core"
       },
       {
         "id": "security-review",
         "title": "Security Review",
-        "description": "Security Review skill.",
+        "description": "Review changes before merge for leaked secrets or tokens, auth gaps, PII in logs, and injection. Use before merging or when asked for a security review.",
         "path": "registry/skills/core/security-review",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "core"
       }
     ],
@@ -111,9 +111,9 @@
       {
         "id": "jira",
         "title": "Jira",
-        "description": "Jira skill.",
+        "description": "Manage Jira stories, subtasks, transitions, and release readiness. Use when the project's work is tracked in Jira.",
         "path": "registry/skills/community/jira",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "category": "community"
       },
       {
@@ -121,13 +121,13 @@
         "title": "json-data-config",
         "description": "Validate, format, and manipulate JSON (configs, payloads, n8n workflows, AI responses).",
         "path": "registry/skills/community/json-data-config",
-        "version": "0.1.0",
-        "category": "dados"
+        "version": "0.1.1",
+        "category": "data"
       },
       {
         "id": "n8n-workflows",
         "title": "n8n-workflows",
-        "description": "Workflows n8n — only when the project uses n8n (stack, not Core Pack). Edit workflow JSON or when the user mentions n8n.",
+        "description": "Workflows n8n: only when the project uses n8n (stack, not Core Pack). Edit workflow JSON or when the user mentions n8n.",
         "path": "registry/skills/community/n8n-workflows",
         "version": "0.1.0",
         "category": "integrations"
@@ -145,8 +145,8 @@
         "title": "sql-postgres",
         "description": "Write and review Postgres SQL (DDL, DML, indexes, constraints). Use for .sql, schemas, or Postgres mentions.",
         "path": "registry/skills/community/sql-postgres",
-        "version": "0.1.0",
-        "category": "dados"
+        "version": "0.1.1",
+        "category": "data"
       },
       {
         "id": "ux-message-flows",
@@ -204,7 +204,7 @@
     {
       "id": "quality",
       "title": "Quality",
-      "description": "Testing conventions, QA routines, and review checklists — not language runtimes.",
+      "description": "Testing conventions, QA routines, and review checklists, not language runtimes.",
       "version": "0.1.0",
       "path": "registry/packs/quality"
     }
@@ -260,15 +260,164 @@
     },
     {
       "kind": "rule",
+      "id": "hitl-ask-questions",
+      "path": ".cursor/rules/hitl-ask-questions.mdc",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "hitl-gates",
+      "path": ".cursor/skills/core/hitl-gates/SKILL.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "hitl-gates-procedures",
+      "path": ".cursor/skills/core/hitl-gates/procedures.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "run-plan-tick-contract",
+      "path": ".cursor/skills/core/hitl-gates/run-plan-tick-contract.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "start-project-intake",
+      "path": ".cursor/skills/core/hitl-gates/start-project-intake.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "run-plan-all-queue",
+      "path": ".cursor/skills/core/hitl-gates/run-plan-all-queue.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "run-plan-all-no-task",
+      "path": ".cursor/skills/core/hitl-gates/run-plan-all-no-task.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "pending-ticket",
+      "path": ".cursor/skills/core/hitl-gates/pending-ticket.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "promote-merge-wait",
+      "path": ".cursor/skills/core/hitl-gates/promote-merge-wait.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "qa-skill",
+      "path": ".cursor/skills/core/qa/SKILL.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "SKILL",
+      "path": ".cursor/skills/core/dashboard-broadcast/SKILL.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "forge-roadmap-sync",
+      "path": ".cursor/skills/core/forge-roadmap-sync/SKILL.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "procedure",
+      "path": ".cursor/skills/core/plan-review-triage/procedure.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "procedure",
+      "path": ".cursor/skills/core/plan-external-review/procedure.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "procedure",
+      "path": ".cursor/skills/core/agent-kit-onboard/procedure.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "procedure",
+      "path": ".cursor/skills/core/field-report-resolve/procedure.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "skill",
+      "id": "procedure",
+      "path": ".cursor/skills/core/backlog-add/procedure.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "rule",
       "id": "git-secrets-safety",
       "path": "registry/rules/git-secrets-safety.mdc",
-      "layer": "L0",
-      "pack": "cybersec"
+      "layer": "L0"
+    },
+    {
+      "kind": "rule",
+      "id": "config-secret-hygiene",
+      "path": ".cursor/rules/config-secret-hygiene.mdc",
+      "layer": "L0"
     },
     {
       "kind": "command",
       "id": "start-project",
       "path": ".cursor/commands/start-project.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "backlog-add",
+      "path": ".cursor/commands/backlog-add.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "backlog-edit",
+      "path": ".cursor/commands/backlog-edit.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "backlog-delete",
+      "path": ".cursor/commands/backlog-delete.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "backlog-cancel",
+      "path": ".cursor/commands/backlog-cancel.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "cancel-plan",
+      "path": ".cursor/commands/cancel-plan.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "archive-plan",
+      "path": ".cursor/commands/archive-plan.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "agent-kit-onboard",
+      "path": ".cursor/commands/agent-kit-onboard.md",
       "layer": "L0"
     },
     {
@@ -281,6 +430,18 @@
       "kind": "command",
       "id": "run-plan",
       "path": ".cursor/commands/run-plan.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "hotfix",
+      "path": ".cursor/commands/hotfix.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "run-plan-all",
+      "path": ".cursor/commands/run-plan-all.md",
       "layer": "L0"
     },
     {
@@ -309,8 +470,14 @@
     },
     {
       "kind": "command",
-      "id": "tips",
-      "path": ".cursor/commands/tips.md",
+      "id": "dashboard",
+      "path": ".cursor/commands/dashboard.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "dashboard-broadcast",
+      "path": ".cursor/commands/dashboard-broadcast.md",
       "layer": "L0"
     },
     {
@@ -326,39 +493,63 @@
       "layer": "L0"
     },
     {
-      "kind": "hook",
-      "id": "hooks.json",
-      "path": ".cursor/hooks.json",
+      "kind": "command",
+      "id": "plan-external-review",
+      "path": ".cursor/commands/plan-external-review.md",
       "layer": "L0"
     },
     {
-      "kind": "hook",
-      "id": "session-plan-guard",
-      "path": ".cursor/hooks/agent/session-plan-guard.py",
+      "kind": "command",
+      "id": "plan-review-triage",
+      "path": ".cursor/commands/plan-review-triage.md",
       "layer": "L0"
     },
     {
-      "kind": "hook",
-      "id": "precompact-handoff",
-      "path": ".cursor/hooks/agent/precompact-handoff.py",
+      "kind": "command",
+      "id": "field-report-resolve",
+      "path": ".cursor/commands/field-report-resolve.md",
       "layer": "L0"
     },
     {
-      "kind": "hook",
-      "id": "check-secrets",
-      "path": ".cursor/hooks/pre-commit/check-secrets.sh",
+      "kind": "command",
+      "id": "dogfood",
+      "path": ".cursor/commands/dogfood.md",
       "layer": "L0"
     },
     {
-      "kind": "skill",
-      "id": "git-workflow",
-      "path": "registry/skills/core/git-workflow",
+      "kind": "command",
+      "id": "review-pack",
+      "path": ".cursor/commands/review-pack.md",
       "layer": "L0"
     },
     {
-      "kind": "skill",
-      "id": "ide-guide",
-      "path": "registry/skills/core/ide-guide",
+      "kind": "command",
+      "id": "resolve-conflicts",
+      "path": ".cursor/commands/resolve-conflicts.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "cursor-update-awareness",
+      "path": ".cursor/commands/cursor-update-awareness.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "qa",
+      "path": ".cursor/commands/qa.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "update",
+      "path": ".cursor/commands/update.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "template",
+      "id": "plan-external-review-prompt",
+      "path": ".cursor/context/templates/plan-external-review-prompt.md",
       "layer": "L0"
     },
     {
@@ -369,9 +560,153 @@
     },
     {
       "kind": "template",
+      "id": "context-pack",
+      "path": ".cursor/context/templates/context-pack.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "template",
+      "id": "task-brief",
+      "path": ".cursor/context/templates/task-brief.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "template",
+      "id": "command-worker-prompt",
+      "path": ".cursor/context/templates/command-worker-prompt.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "template",
       "id": "handoff",
       "path": ".cursor/context/templates/handoff.md",
       "layer": "L0"
+    },
+    {
+      "kind": "template",
+      "id": "adr",
+      "path": ".cursor/context/templates/adr.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "template",
+      "id": "plan-monitor",
+      "path": ".cursor/context/templates/plan-monitor.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "template",
+      "id": "memory-entry",
+      "path": ".cursor/context/templates/memory-entry.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "template",
+      "id": "config-example",
+      "path": ".cursor/context/config.example.json",
+      "layer": "L0"
+    },
+    {
+      "kind": "script",
+      "id": "plan-external-review-launcher",
+      "path": ".cursor/scripts/plan-external-review.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "script",
+      "id": "field-report-cadence-bump",
+      "path": ".cursor/scripts/field-report-cadence-bump.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "script",
+      "id": "run-plan-all-consolidate-launcher",
+      "path": ".cursor/scripts/run-plan-all-consolidate.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "check-secrets",
+      "path": ".cursor/hooks/pre-commit/check-secrets.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "hooks.json",
+      "path": ".cursor/hooks.json",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "resolve-agent-kit",
+      "path": ".cursor/hooks/agent/resolve-agent-kit.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "session-start",
+      "path": ".cursor/hooks/agent/session-start.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "pre-compact",
+      "path": ".cursor/hooks/agent/pre-compact.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "guard-shell",
+      "path": ".cursor/hooks/agent/guard-shell.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "after-edit-schema",
+      "path": ".cursor/hooks/agent/after-edit-schema.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "secrets-prompt",
+      "path": ".cursor/hooks/agent/secrets-prompt.sh",
+      "layer": "L0"
+    },
+    {
+      "kind": "documentation",
+      "id": "git-workflow-spine",
+      "path": "autogit/gitupdate.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "documentation",
+      "id": "plan-routine",
+      "path": "autogit/plan-routine.md",
+      "layer": "L0"
+    },
+    {
+      "kind": "hook",
+      "id": "prepare-commit-msg",
+      "path": "git-hooks/prepare-commit-msg",
+      "layer": "L0"
+    },
+    {
+      "kind": "command",
+      "id": "tips",
+      "path": ".cursor/commands/tips.md",
+      "layer": "L2"
+    },
+    {
+      "kind": "skill",
+      "id": "git-workflow",
+      "path": "registry/skills/core/git-workflow",
+      "layer": "L2"
+    },
+    {
+      "kind": "skill",
+      "id": "ide-guide",
+      "path": "registry/skills/core/ide-guide",
+      "layer": "L2"
     },
     {
       "kind": "agent",

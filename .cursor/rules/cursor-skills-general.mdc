@@ -1,5 +1,5 @@
 ---
-description: Kit baseline for code and repository hygiene: small diffs, tests with the change, no secrets, repo conventions first.
+description: "Kit baseline for code and repository hygiene: small diffs, tests with the change, no secrets, repo conventions first."
 alwaysApply: true
 ---
 

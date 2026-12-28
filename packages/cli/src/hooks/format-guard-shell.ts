@@ -20,10 +20,10 @@ import type { ShellGuardResult } from "../invariants/shell-guard.js";
  *
  * Qwen Code's PreToolUse hook has the same input and the same answer. Its shell tools take an
  * optional `tool_input.directory`, the folder the command runs in, which the `cwd` of the
- * payload does not reflect.
+ * payload does not reflect. Codex sends the fields of Claude Code and takes the same answer.
  */
 
-export type GuardShellHookFormat = "cursor" | "claude" | "qwen";
+export type GuardShellHookFormat = "cursor" | "claude" | "qwen" | "codex";
 
 export interface GuardShellInput {
   command: string;
@@ -32,11 +32,11 @@ export interface GuardShellInput {
 
 /** Unknown/omitted values fall back to `cursor` (default unchanged). */
 export function resolveGuardShellFormat(value: unknown): GuardShellHookFormat {
-  return value === "claude" || value === "qwen" ? value : "cursor";
+  return value === "claude" || value === "qwen" || value === "codex" ? value : "cursor";
 }
 
 /**
- * claude and qwen: `tool_input.command` only. No fallback to a top-level `command`:
+ * claude, qwen and codex: `tool_input.command` only. No fallback to a top-level `command`:
  * PreToolUse never sends one, and falling back would let a crafted payload
  * shadow the command the agent is about to run.
  */

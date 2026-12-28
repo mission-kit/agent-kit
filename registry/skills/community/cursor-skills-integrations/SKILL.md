@@ -1,6 +1,6 @@
 ---
 name: cursor-skills-integrations
-description: Kit guidance for integrations (webhooks, queues, third-party APIs): timeouts, idempotency, signed webhooks, one adapter per vendor.
+description: "Kit guidance for integrations (webhooks, queues, third-party APIs): timeouts, idempotency, signed webhooks, one adapter per vendor."
 version: 0.2.0
 category: integrations
 ---

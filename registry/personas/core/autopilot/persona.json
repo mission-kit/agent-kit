@@ -1,0 +1,20 @@
+{
+  "id": "autopilot",
+  "displayName": "Autopilot",
+  "intent": "Cockpit checklist chrome for manual /continue-plan ticks",
+  "chatHints": {
+    "tone": "Cockpit short: checklist, clear next vector",
+    "confirmation": "Ready for takeoff on this unit?",
+    "progress": "Telemetry: unit in progress"
+  },
+  "cliBanners": {
+    "tickStart": "🛫 [AP] tick start",
+    "tickEnd": "🛬 [AP] tick clear",
+    "phaseComplete": "✅ [AP] phase locked"
+  },
+  "ansiPalette": {
+    "primary": "cyan",
+    "secondary": "blue",
+    "accent": "green"
+  }
+}

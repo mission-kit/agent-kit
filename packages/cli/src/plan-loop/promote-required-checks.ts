@@ -178,8 +178,7 @@ export function classifyRequiredChecks(
 }
 
 export type RequiredChecksRead =
-  | { ok: true; head: string; checks: RequiredCheckVerdict[] }
-  | { ok: false; note: string };
+  { ok: true; head: string; checks: RequiredCheckVerdict[] } | { ok: false; note: string };
 
 function failureNote(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code;

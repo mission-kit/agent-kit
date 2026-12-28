@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "quality",
   "title": "Quality",
-  "description": "Testing conventions, QA routines, and review checklists — not language runtimes.",
+  "description": "Testing conventions, QA routines, and review checklists, not language runtimes.",
   "version": "0.1.0",
   "members": [
     {

@@ -107,7 +107,7 @@ describe("install without a flag: Claude Code detection", { timeout: 60_000 }, (
       expect(await claudeFiles(root)).toEqual([path.join(".claude", "commands", "agent-kit.md")]);
       expect(out).not.toContain("Claude Code detected");
       expect(out).not.toContain("command adapters missing");
-      expect(out).toContain("only the kit core is installed. Add one with --qwen.");
+      expect(out).toContain("only the kit core is installed. Add one with --qwen or --codex.");
       expect(await recorded(root)).toEqual([]);
     },
   );
@@ -139,12 +139,15 @@ describe("install without a flag: Claude Code detection", { timeout: 60_000 }, (
     const optedOut = await consumer();
     const out = await runInstall(plain, "");
     expect(out).not.toContain("Claude Code detected");
-    expect(out).toContain("only the kit core is installed. Add one with --claude or --qwen.");
+    expect(out).toContain(
+      "only the kit core is installed. Add one with --claude or --qwen or --codex.",
+    );
     expect(process.exitCode).toBeUndefined();
     expect(await recorded(plain)).toEqual([]);
-    const hint = out.indexOf("command adapters missing");
-    expect(hint).toBeGreaterThan(out.indexOf("Next: run"));
-    expect(hint).toBeLessThan(out.indexOf("agent-kit` command won't work yet"));
+    // No advice for an agent that is not there, no counters, and the next step comes last.
+    expect(out).not.toContain("command adapters missing");
+    expect(out).not.toContain("Repository readiness");
+    expect(out.trimEnd().split("\n").at(-1)).toMatch(/^Next: run \/[a-z-]+ in /);
     await runInstall(optedOut, "", false);
     expect(await tree(plain)).toEqual(await tree(optedOut));
     await runInstall(plain, "");

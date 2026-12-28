@@ -75,8 +75,7 @@ export type ExecFileFn = (
 ) => void;
 
 export type SnapshotLoadResult =
-  | { ok: true; snapshot: Record<string, unknown> }
-  | { ok: false; error: string };
+  { ok: true; snapshot: Record<string, unknown> } | { ok: false; error: string };
 
 export async function loadDashboardSnapshot(opts: {
   dataScript: string;

@@ -30,7 +30,7 @@ export interface RepositoryPurposeDetection extends DetectedFact<RepositoryPurpo
   categories: RepositoryPurpose[];
 }
 
-export type PackageManager = "npm" | "pnpm" | "yarn" | "bun";
+export type PackageManager = "npm" | "pnpm" | "yarn" | "bun" | "uv" | "poetry" | "pdm";
 
 export type CiPlatform =
   | "github-actions"
@@ -59,12 +59,13 @@ export type ProjectManagementTool =
 export type IdeName = "cursor" | "vscode" | "windsurf" | "other" | "unknown";
 
 export type IdePlan =
-  | "cursor-free"
-  | "cursor-pro"
-  | "vscode-free"
-  | "vscode-pro"
-  | "windsurf"
-  | "default";
+  "cursor-free" | "cursor-pro" | "vscode-free" | "vscode-pro" | "windsurf" | "default";
+
+/** A folder of the repository with a manifest of its own. */
+export interface StackMember {
+  path: string;
+  language: string;
+}
 
 export interface StackDetection {
   language: string;
@@ -73,19 +74,17 @@ export interface StackDetection {
   packageManagerEvidence?: DetectionEvidence[];
   scripts?: Record<string, string>;
   workspaces: boolean;
+  /** Run from the repository root. */
   testCommands: string[];
+  /** Run from the repository root. */
   validationCommands: string[];
   hasProjectFiles: boolean;
+  members?: StackMember[];
 }
 
 export type GitRepositoryMode = "none" | "local-only" | "remote-hosted";
 export type GitProviderKind =
-  | "github"
-  | "gitlab-saas"
-  | "gitlab-self-hosted"
-  | "known-other"
-  | "custom"
-  | "unknown";
+  "github" | "gitlab-saas" | "gitlab-self-hosted" | "known-other" | "custom" | "unknown";
 
 export interface GitDetection {
   provider?: GitProvider;
@@ -159,6 +158,20 @@ export interface SafetyDetection {
   hasMainBranchGuard: boolean;
 }
 
+/** A Dependabot `package-ecosystem` and the folders that hold it, from the repository root. */
+export interface PackageEcosystem {
+  id: string;
+  directories: string[];
+}
+
+export interface SecurityBaselineDetection {
+  ecosystems: PackageEcosystem[];
+  /** The Dependabot or Renovate configuration that is there. */
+  updateConfig?: string;
+  /** The SECURITY.md that is there. */
+  disclosureFile?: string;
+}
+
 export interface QualityDetection {
   testCommands: string[];
   validationCommands: string[];
@@ -180,6 +193,8 @@ export interface ScanResult {
   context: ContextDetection;
   agentKit: AgentKitDetection;
   safety: SafetyDetection;
+  /** Absent in a scan that was not made by the scanner of this version. */
+  securityBaseline?: SecurityBaselineDetection;
   quality: QualityDetection;
 }
 

@@ -106,8 +106,7 @@ export function readTodoTierSignals(planText: string): TodoTierSignals | null {
 }
 
 export type TierChoice =
-  | { ok: true; tier: TierName; signal: string }
-  | { ok: false; error: string };
+  { ok: true; tier: TierName; signal: string } | { ok: false; error: string };
 
 /**
  * The tier of a to-do (ADR point 2). `files` is how many tracked files

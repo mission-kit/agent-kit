@@ -41,6 +41,11 @@ describe.skipIf(process.platform === "win32")("a write that fails halfway", () =
       `import(${importOf("generator/claude-session-start-hook.ts")}).then((m) => m.writeClaudeSessionStartHook(process.cwd()))`,
     ],
     [
+      ".codex/hooks.json",
+      `${JSON.stringify({ mine: FILLER })}\n`,
+      `import(${importOf("generator/codex-hooks.ts")}).then((m) => m.writeCodexHooks(process.cwd()))`,
+    ],
+    [
       ".qwen/settings.json",
       `${JSON.stringify({ mine: FILLER })}\n`,
       `import(${importOf("generator/qwen-settings.ts")}).then((m) => m.writeQwenSettings(process.cwd()))`,
@@ -48,7 +53,7 @@ describe.skipIf(process.platform === "win32")("a write that fails halfway", () =
     [
       ".gitignore",
       `# ${FILLER}\n`,
-      `import(${importOf("scanner/safe-fixes.ts")}).then((m) => m.executeSafeReadinessFixes(process.cwd(), { generatorVersion: "0.0.0" }))`,
+      `import(${importOf("scanner/safe-fixes.ts")}).then((m) => m.applyKitOwnedIgnores(process.cwd()))`,
     ],
     [
       ".cursor/rules/kit.mdc",
@@ -66,9 +71,7 @@ describe.skipIf(process.platform === "win32")("a write that fails halfway", () =
     expect(result.stderr).toMatch(/EFBIG/);
     expect(result.status).not.toBe(0);
     expect(readFileSync(file, "utf8") === before).toBe(true);
-    const left = readdirSync(path.dirname(file)).filter(
-      (name) => !["registry", ".cursor"].includes(name) || name === path.basename(file),
-    );
+    const left = readdirSync(path.dirname(file)).filter((name) => name !== "registry");
     expect(left).toEqual([path.basename(file)]);
   });
 });
@@ -226,6 +229,37 @@ describe.skipIf(process.platform === "win32")("replaceFile", () => {
       }
     },
   );
+
+  // The Rust `ls` (Ubuntu 25.10 and later) prints the same line as the GNU one.
+  it.skipIf(process.platform !== "linux").each([
+    ["ls (GNU coreutils) 9.4", true],
+    ["ls (uutils coreutils) 0.2.2", true],
+    ["ls (uutils coreutils) 0.10.0", true],
+    ["ls (uutils coreutils) 1.0.0", true],
+    ["ls (uutils coreutils) 0.1.0", false],
+    ["ls (other) 1.0", false],
+  ])("with `%s`, a plain JSON file becomes a new file: %s", (version, renamed) => {
+    const root = makeTempDirSync("ak-ls-version-");
+    const bin = path.join(root, "bin");
+    mkdirSync(bin);
+    writeFileSync(
+      path.join(bin, "ls"),
+      `#!/bin/sh\n[ "$1" = --version ] && echo "${version}" && exit 0\necho "-rw-r--r-- 1 u g 2 f"\n`,
+      { mode: 0o755 },
+    );
+    const file = path.join(root, "f");
+    writeFileSync(file, "{}");
+    const before = statSync(file).ino;
+    const code = `import(${importOf("utils/fs.ts")}).then((m) => m.writeJson("f", { a: 1 }))`;
+    const result = spawnSync(process.execPath, ["--import", TSX, "-e", code], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    });
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ a: 1 });
+    expect(statSync(file).ino !== before).toBe(renamed);
+  });
 
   it.skipIf(!hasAcl)("keeps an access list where `ls` does not show it", () => {
     const root = makeTempDirSync("ak-acl-");

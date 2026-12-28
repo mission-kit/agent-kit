@@ -22,6 +22,7 @@ export interface KitContractPaths {
   readonly managedHashes: string;
   readonly claudeSettingsLedger: string;
   readonly qwenSettingsLedger: string;
+  readonly codexHooksLedger: string;
   readonly profile: string;
   readonly config: string;
   readonly personalization: string;
@@ -87,5 +88,8 @@ export declare const KIT_SOURCE_DIR: string;
 export declare const KIT_DIR: string;
 export declare const KIT_SOURCE_PATHS: KitShippedPaths;
 export declare const KIT_PATHS: KitPaths;
+/** The folders of the 6.x and the 7 layout, for the migration between them. */
+export declare const OLD_ROOT: string;
+export declare const NEXT_ROOT: string;
 /** Manifest of the Mission Kit 7 layout. */
 export declare const NEXT_LAYOUT_MANIFEST_REL: string;

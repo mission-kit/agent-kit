@@ -75,6 +75,7 @@ describe("fresh install output", () => {
   it.each([
     ["with the Claude Code set", ["claude"] as HarnessId[], "fresh-install-claude.txt"],
     ["with the Qwen Code set", ["qwen"] as HarnessId[], "fresh-install-qwen.txt"],
+    ["with the Codex set", ["codex"] as HarnessId[], "fresh-install-codex.txt"],
     ["without either", [] as HarnessId[], "fresh-install.txt"],
   ])("%s matches the snapshot", async (_name, harnesses, file) => {
     vi.spyOn(console, "log").mockImplementation(() => {});

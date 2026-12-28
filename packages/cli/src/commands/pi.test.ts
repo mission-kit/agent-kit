@@ -1,8 +1,12 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeTempDir } from "../test-support/temp-dir.js";
 import {
   type PiRunner,
   type PiRunResult,
   parsePiList,
+  piInstallHint,
   piPackageSpec,
   runPiInstall,
   runPiRemove,
@@ -214,5 +218,38 @@ describe("runPiRemove", () => {
     expect(result.exitCode).toBe(0);
     expect(calls).toEqual([["list", "--approve"]]);
     expect(result.lines[0]).toBe(`Dry run. Would run: pi remove --local --approve npm:${NAME}`);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("piInstallHint", () => {
+  async function setup(withPi = true) {
+    const home = await makeTempDir("ak-pi-hint-");
+    const bin = path.join(home, "bin");
+    await mkdir(bin);
+    if (withPi) await writeFile(path.join(bin, "pi"), "#!/bin/sh\n", { mode: 0o755 });
+    const settings = async (dir: string, packages: string[]) => {
+      await mkdir(dir, { recursive: true });
+      await writeFile(path.join(dir, "settings.json"), JSON.stringify({ packages }));
+    };
+    const project = path.join(home, "repo");
+    const hint = () => piInstallHint(project, { PATH: bin, HOME: home }, "linux");
+    return { home, project, settings, hint };
+  }
+
+  it("names the command when pi does not load the kit", async () => {
+    const { home, settings, hint } = await setup();
+    expect(await hint()).toContain("pi install`");
+    await settings(path.join(home, ".pi/agent"), ["npm:other@1.0.0"]);
+    expect(await hint()).toContain("pi install`");
+  });
+
+  it("is silent without pi, and once the package is in the user or project settings", async () => {
+    expect(await (await setup(false)).hint()).toBeNull();
+    const user = await setup();
+    await user.settings(path.join(user.home, ".pi/agent"), ["npm:@dadado/agent-kit-cli@6.38.1"]);
+    expect(await user.hint()).toBeNull();
+    const local = await setup();
+    await local.settings(path.join(local.project, ".pi"), ["npm:@dadado/agent-kit-cli"]);
+    expect(await local.hint()).toBeNull();
   });
 });

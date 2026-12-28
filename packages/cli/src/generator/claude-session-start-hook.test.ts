@@ -90,6 +90,18 @@ describe("buildSessionStartHookCommand", () => {
     );
   });
 
+  it("reaches the fallback in a clone without the resolver, and the guard blocks nothing", async () => {
+    const project = await makeTempDir("ak-claude-hook-no-kit-");
+    const env = { PATH: TOOLS, HOME: project, CLAUDE_PROJECT_DIR: project };
+    const run = (command: string) =>
+      spawnSync("sh", ["-c", command], { cwd: project, env, encoding: "utf8" });
+    const start = run(buildSessionStartHookCommand());
+    expect([start.status, start.stdout]).toEqual([0, SESSION_START_DEGRADED_TEXT]);
+    // Exit 2 from a PreToolUse hook blocks the tool call.
+    const guard = run(buildGuardShellHookCommand());
+    expect([guard.status, guard.stdout]).toEqual([0, ""]);
+  });
+
   // A mise or asdf shim with no agent-kit for the active Node: stderr only, exit 1.
   const brokenCli = '#!/bin/sh\necho "agent-kit is not provided by the active node" >&2\nexit 1\n';
   // The SessionStart command before the resolver stopped exec'ing (still in consumers'

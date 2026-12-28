@@ -314,10 +314,10 @@ describe("runGuardShellHook --format claude (PreToolUse)", () => {
     expect(JSON.parse(out).hookSpecificOutput.permissionDecision).toBe("deny");
   });
 
-  it("answers a forced push the same way in the cursor, claude and qwen formats", async () => {
+  it("answers a forced push the same way in the cursor, claude, qwen and codex formats", async () => {
     vi.stubEnv("ALLOW_FORCE_PUSH", "");
     vi.stubEnv("ALLOW_TAG_FORCE", "");
-    const run = async (format: "cursor" | "claude" | "qwen", command: string) => {
+    const run = async (format: "cursor" | "claude" | "qwen" | "codex", command: string) => {
       const payload =
         format === "cursor"
           ? { hook_event_name: "beforeShellExecution", command, cwd: "/tmp/repo" }
@@ -340,7 +340,7 @@ describe("runGuardShellHook --format claude (PreToolUse)", () => {
       expect(hookSpecificOutput.permissionDecision).toBe("deny");
       return /rule `([\w-]+)`/.exec(hookSpecificOutput.permissionDecisionReason)?.[1];
     };
-    for (const format of ["cursor", "claude", "qwen"] as const) {
+    for (const format of ["cursor", "claude", "qwen", "codex"] as const) {
       const expected: Array<[string, string]> = [
         ["git push --force origin feat/x", "git-push-force"],
         ["git push --no-verify origin feat/x", "git-push-no-verify"],

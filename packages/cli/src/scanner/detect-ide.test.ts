@@ -1,9 +1,12 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
 import { makeTempDir } from "../test-support/temp-dir.js";
-import { detectIde } from "./detect-ide.js";
+import { detectIde, PACK_RULE_NAMES } from "./detect-ide.js";
+
+const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
 const roots: string[] = [];
 
@@ -75,6 +78,25 @@ describe("detectIde", () => {
     );
     await mkdir(path.join(root, ".vscode"));
     expect(await detectIde(root)).toEqual({ ide: "vscode", plan: "vscode-pro" });
+  });
+
+  it("knows every rule the kit packs install, and does not read one as a user file", async () => {
+    const packs = path.join(REPOSITORY_ROOT, "registry/packs");
+    const names: string[] = [];
+    for (const id of (await readdir(packs)).filter((name) => !name.endsWith(".json"))) {
+      const pack = JSON.parse(await readFile(path.join(packs, id, "pack.json"), "utf8")) as {
+        members: Array<{ kind: string; source: string }>;
+      };
+      for (const member of pack.members) {
+        if (member.kind === "rule") names.push(path.posix.basename(member.source));
+      }
+    }
+    expect([...PACK_RULE_NAMES].sort()).toEqual(names.sort());
+
+    const root = await tmpRoot();
+    await touch(root, MANIFEST_RELATIVE_PATH, "{}");
+    for (const name of names) await touch(root, `.cursor/rules/${name}`);
+    expect(await detectIde(root)).toEqual({ ide: "unknown", plan: "default" });
   });
 
   it("reports unknown for an empty repository", async () => {

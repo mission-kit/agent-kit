@@ -227,12 +227,7 @@ export interface RunSetupGlobalOptions extends AssessEnvironmentOptions {
 }
 
 export type SetupGlobalOutcome =
-  | "already-ok"
-  | "dry-run"
-  | "manual-instructions"
-  | "completed"
-  | "cancelled"
-  | "error";
+  "already-ok" | "dry-run" | "manual-instructions" | "completed" | "cancelled" | "error";
 
 export interface SetupGlobalRunResult {
   exitCode: number;

@@ -2,7 +2,7 @@ import { loadAgentKitManifest } from "../manifest/index.js";
 import { HARNESS_IDS, type HarnessId } from "./types.js";
 
 /** The recorded ids this CLI knows; empty without a list, or with a manifest it cannot read. */
-export async function recordedHarnessIds(rootDir: string): Promise<HarnessId[]> {
+async function recordedHarnessIds(rootDir: string): Promise<HarnessId[]> {
   const manifest = await loadAgentKitManifest(rootDir).catch(() => null);
   return HARNESS_IDS.filter((id) => manifest?.harnesses?.includes(id));
 }

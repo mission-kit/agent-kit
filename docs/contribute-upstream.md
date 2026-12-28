@@ -16,7 +16,7 @@ consumer project
   → agent-kit contribute [--path …]
   → anti-slop / hygiene gate
   → (optional) --write into local kit checkout
-  → human opens PR → main (public registry is canonical after Phase B)
+  → human opens PR → public main (a maintainer applies it in the factory)
 ```
 
 HITL: the CLI never pushes and never runs `/git-prod`. `--write` only copies files into a local checkout.
@@ -66,9 +66,9 @@ Rejected when any of these apply:
 
 New skills still need a `registry/registry.json` entry (and pack membership if applicable) - update those in the PR. Skins are discovered by directory structure and do not require registry entries.
 
-## Target repo (after Phase B)
+## Target repo
 
-Registry contributions target the **public** `agent-kit` repository (main branch) - the public registry is now canonical ([topology-private-public.md](topology-private-public.md)). A CLI or docs change from outside also starts as a PR on public `main`; a maintainer applies it in the private repository ([CONTRIBUTING.md](CONTRIBUTING.md#where-your-pr-goes)).
+Open the PR on the **public** `agent-kit` repository, against `main`, for a registry change as well as for the CLI or the docs. A maintainer applies an accepted change in the private repository, and it reaches public `main` with a release ([CONTRIBUTING.md](CONTRIBUTING.md#where-your-pr-goes), [topology-private-public.md](topology-private-public.md)).
 
 ## Acceptance (`f5-upstream-flow`)
 

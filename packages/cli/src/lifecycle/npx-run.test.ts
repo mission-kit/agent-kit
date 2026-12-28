@@ -8,6 +8,7 @@ import {
   isNpxCachePath,
   isNpxRun,
   NPX_CLI_PREFIX,
+  npxCliPrefix,
   withoutNpxCachePath,
 } from "./npx-run.js";
 
@@ -99,5 +100,12 @@ describe("withoutNpxCachePath", () => {
     expect(out.PATH).toBe("/usr/local/bin:/usr/bin");
     expect(out.X).toBe("1");
     expect(env.PATH).toContain("_npx");
+  });
+});
+
+describe("npxCliPrefix", () => {
+  it("keeps a release candidate on its own channel", () => {
+    expect(npxCliPrefix("6.38.1")).toBe("npx missionkit@latest");
+    expect(npxCliPrefix("7.0.0-rc.1")).toBe("npx missionkit@next");
   });
 });

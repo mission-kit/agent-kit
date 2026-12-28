@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -82,8 +82,19 @@ jobs:
           # The third-party scan action below gets no token from .git/config.
           persist-credentials: false
 
+      - name: Clear earlier scanner installs
+        # A self-hosted runner keeps the tool cache Python between runs. From
+        # 3.62.0 on, the modules come from hol-guard, and pip deletes them when it
+        # then removes an older plugin-scanner that shipped the same files.
+        run: |
+          for py in "$RUNNER_TOOL_CACHE"/Python/3.*/*/bin/python3; do
+            [ -x "$py" ] || continue
+            # As setup-python does: without it the system libpython is loaded, and pip is missing.
+            LD_LIBRARY_PATH="${py%/bin/python3}/lib" "$py" -I -m pip uninstall -y plugin-scanner hol-guard
+          done
+
       - name: Scan plugin
-        uses: hashgraph-online/ai-plugin-scanner-action@6ed3f34b07bbd674da934c532cc7473ab6365d29 # v1.2.821
+        uses: hashgraph-online/ai-plugin-scanner-action@13283b4a4ad4b645560639cf6648f3cf3014ca61 # v1.2.829
         with:
           plugin_dir: "."
           fail_on_severity: high

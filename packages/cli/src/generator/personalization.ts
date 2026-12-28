@@ -25,16 +25,17 @@ import type {
 } from "../types.js";
 import { ensureDir, fileExists, writeJson } from "../utils/fs.js";
 import { KIT_PATHS } from "../utils/kit-paths.js";
-import { generateClaudeKitLoadArtifacts } from "./claude-kit-load.js";
+import {
+  AGENT_KIT_COMMAND_REL,
+  CLAUDE_MD_REL,
+  generateClaudeKitLoadArtifacts,
+} from "./claude-kit-load.js";
 import { generateVSCodeArtifacts } from "./vscode.js";
 
 export const PERSONALIZATION_CONTRACT_VERSION = 1 as const;
 
 export type PersonalizationStatus =
-  | "applied"
-  | "skipped-customized"
-  | "recommended-confirmation"
-  | "unavailable";
+  "applied" | "skipped-customized" | "recommended-confirmation" | "unavailable";
 
 export type PersonalizationKind = "command" | "pack" | "skill" | "agent" | "file";
 
@@ -63,6 +64,9 @@ export interface PersonalizationResult {
 
 const CONTEXT_PATH = KIT_PATHS.contract.projectContext;
 const AGENTS_PATH = "AGENTS.md";
+
+/** Files `install` creates once for every repository and lists as protected. */
+export const GENERATED_FILES = [CONTEXT_PATH, AGENTS_PATH, CLAUDE_MD_REL, AGENT_KIT_COMMAND_REL];
 const RESULT_PATH = KIT_PATHS.contract.personalization;
 
 function uniqueEvidence(evidence: DetectionEvidence[]): DetectionEvidence[] {
@@ -264,12 +268,17 @@ export function renderProjectContext(
   if (purpose.length > 0 && profile.purpose.value !== "unknown") {
     sections.push(`- Purpose: ${profile.purpose.value}.`);
   }
-  const packageEvidence = profile.stack.packageManagerEvidence ?? [];
-  if (packageEvidence.length > 0) {
-    sections.push(`- Runtime family: ${profile.stack.language}.`);
-    if (profile.stack.packageManager) {
-      sections.push(`- Package manager: ${profile.stack.packageManager}.`);
-    }
+  const { stack } = profile;
+  if (stack.language !== "unknown") sections.push(`- Runtime family: ${stack.language}.`);
+  if (stack.packageManager) sections.push(`- Package manager: ${stack.packageManager}.`);
+  if (stack.members?.length) {
+    const members = stack.members.map((member) => `\`${member.path}\` (${member.language})`);
+    sections.push(`- Members: ${members.join(", ")}.`);
+  }
+  const commands = (list: string[]) => list.map((command) => `\`${command}\``).join(", ");
+  if (stack.testCommands.length > 0) sections.push(`- Test: ${commands(stack.testCommands)}.`);
+  if (stack.validationCommands.length > 0) {
+    sections.push(`- Checks: ${commands(stack.validationCommands)}.`);
   }
   if (profile.git.provider && (profile.git.providerEvidence?.length ?? 0) > 0) {
     sections.push(`- Git provider: ${profile.git.provider}.`);
@@ -352,6 +361,53 @@ export async function customizedTargets(
     }),
   );
   return checks.filter((target): target is string => target !== null);
+}
+
+/** A pack or skill that personalization adds by itself, with the files it brings. */
+export interface AutomaticAddition {
+  kind: "pack" | "skill";
+  id: string;
+  /** What in the repository asked for it. */
+  because: string;
+  targets: string[];
+}
+
+/** What `applyPersonalization` will add to `manifest`, for the preview. Read-only. */
+export async function automaticAdditions(input: {
+  registryRoot: string;
+  registry: RegistryIndex;
+  profile: RepositoryProfile;
+  report: ReadinessReport;
+  manifest: Pick<AgentKitManifest, "packs" | "skills">;
+}): Promise<AutomaticAddition[]> {
+  const additions: AutomaticAddition[] = [];
+  for (const item of buildPersonalizationPlan(input.profile, input.report, input.registry)) {
+    if (item.status !== "applied") continue;
+    const because = item.evidence[0]?.value ?? "";
+    if (item.kind === "pack" && !input.manifest.packs?.includes(item.id)) {
+      const files = await packFiles(input.registryRoot, item.id);
+      additions.push({
+        kind: "pack",
+        id: item.id,
+        because,
+        targets: files.map((f) => f.targetRel),
+      });
+    }
+    const skill =
+      item.kind === "skill" && !input.manifest.skills?.includes(item.id)
+        ? allSkills(input.registry).find((entry) => entry.id === item.id)
+        : undefined;
+    if (skill) {
+      const files = await skillFileTargets(input.registryRoot, skill.path, skill.id);
+      additions.push({
+        kind: "skill",
+        id: item.id,
+        because,
+        targets: files.map((f) => f.targetRel),
+      });
+    }
+  }
+  return additions;
 }
 
 export async function applyPersonalization(input: {

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { confirm } from "@clack/prompts";
 import { defineCommand } from "citty";
 import { CLAUDE_MD_REL, migrateClaudeMdCommitSection } from "../generator/claude-kit-load.js";
 import {
@@ -15,19 +16,30 @@ import { buildHookCliCheck } from "../lifecycle/hook-cli.js";
 import { NEXT_LAYOUT_MESSAGE, refuseNextLayout, usesNextLayout } from "../lifecycle/next-layout.js";
 import { seedManagedHashLedger } from "../lifecycle/overlay.js";
 import { syncPathCliToRuntime } from "../lifecycle/path-cli.js";
-import { resolveProtectedGlobs } from "../lifecycle/protected.js";
+import { isProtectedPath, resolveProtectedGlobs } from "../lifecycle/protected.js";
 import { formatSkippedSymlinks, logApplyStats } from "../lifecycle/report.js";
-import { REGISTRY_CLI_ARGS, resolveRegistryFromCli } from "../lifecycle/resolve-cli.js";
+import {
+  blockingPinnedRef,
+  PinnedRefError,
+  REGISTRY_CLI_ARGS,
+  resolveRegistryFromCli,
+  versionToRecord,
+} from "../lifecycle/resolve-cli.js";
 import { dropRetiredSkillIds, formatRetiredSkillDrop } from "../lifecycle/retired.js";
 import { detectStaleCli, formatRerunFlags, formatStaleCliRefusal } from "../lifecycle/stale-cli.js";
 import { syncFromManifest } from "../lifecycle/sync.js";
+import { managedPairs } from "../lifecycle/targets.js";
 import { KIT_VERSION } from "../lifecycle/version.js";
 import { loadAgentKitManifest } from "../manifest/index.js";
 import { MANIFEST_RELATIVE_PATH } from "../manifest/types.js";
+import { NEW_ROOT, OLD_ROOT } from "../migrate/mapping.js";
+import { MigrationError } from "../migrate/migrate.js";
+import { layoutState, migrateBeforeUpdate, undoMove } from "../migrate/update-step.js";
 import { formatQueueLeaseRefusal, inspectQueueLease } from "../plan-loop/queue-lease.js";
 import { canonicalizePackIds } from "../registry/client.js";
 import { formatPackIdRewrite } from "../registry/pack-aliases.js";
-import { KIT_PATHS } from "../utils/kit-paths.js";
+import { applyKitOwnedIgnores, GITIGNORE_REL } from "../scanner/safe-fixes.js";
+import { KIT_DIR, KIT_PATHS } from "../utils/kit-paths.js";
 import { logger } from "../utils/logger.js";
 import { confirmProjectRoot, isNonInteractive, RootRefusedError } from "../utils/terminal.js";
 import { withCliProgress } from "../welcome/visual-kit.js";
@@ -37,6 +49,7 @@ import { NON_INTERACTIVE_ROOT_ARGS } from "./shared-args.js";
 const UPDATE_RERUN_FLAGS = [
   "claude",
   "qwen",
+  "codex",
   "claude-statusline",
   "remove-claude-commit-section",
   "yes",
@@ -49,6 +62,18 @@ const UPDATE_RERUN_FLAGS = [
   "ref",
   "refresh",
 ] as const;
+
+/** Only a CLI of the 7 layout moves files, so only that one offers the way back. */
+const UNDO_MOVE_ARG: Record<string, { type: "boolean"; description: string; default: boolean }> =
+  KIT_DIR === NEW_ROOT
+    ? {
+        "undo-move": {
+          type: "boolean",
+          description: `Put this repository back on the 6.x layout (${OLD_ROOT}/), with the plans, memory and HANDOFF as they are now`,
+          default: false,
+        },
+      }
+    : {};
 
 export const updateCommand = defineCommand({
   meta: {
@@ -99,6 +124,7 @@ export const updateCommand = defineCommand({
       description: `Apply even while another live writer holds the queue lease (${KIT_PATHS.local.queueLock}); an operator choice, never a default`,
       default: false,
     },
+    ...UNDO_MOVE_ARG,
     claude: {
       type: "boolean",
       description: `Write the Claude Code set (the ledger-aware .claude/settings.json merge and the .claude/commands/* pointer adapters) and list claude in ${MANIFEST_RELATIVE_PATH}. Default: the harnesses that list names`,
@@ -109,6 +135,11 @@ export const updateCommand = defineCommand({
       type: "boolean",
       description: `Write the Qwen Code set (the hooks in .qwen/settings.json and the .qwen/commands/* pointers) and list qwen in ${MANIFEST_RELATIVE_PATH}. Default: the harnesses that list names`,
       negativeDescription: "Take qwen out of that list; its files stay",
+    },
+    codex: {
+      type: "boolean",
+      description: `Write the Codex set (the hooks in .codex/hooks.json and the .agents/skills/* pointers) and list codex in ${MANIFEST_RELATIVE_PATH}. Default: the harnesses that list names`,
+      negativeDescription: "Take codex out of that list; its files stay",
     },
     "claude-statusline": {
       type: "boolean",
@@ -208,6 +239,11 @@ export const updateCommand = defineCommand({
       throw err;
     }
 
+    if (KIT_DIR === NEW_ROOT && (args as Record<string, unknown>)["undo-move"] === true) {
+      if (!(await undoMove(projectRoot))) process.exitCode = 1;
+      return;
+    }
+
     const result = await applyUpdateAtRoot(projectRoot, {
       registry: args.registry,
       url: args.url,
@@ -220,7 +256,10 @@ export const updateCommand = defineCommand({
       claudeStatusline: args["claude-statusline"],
       removeClaudeCommitSection: args["remove-claude-commit-section"],
       rerun: formatRerunFlags(args, UPDATE_RERUN_FLAGS),
-      syncPathCli: true,
+      syncPathCli: nonInteractive ? "print" : "ask",
+      confirmMigration: nonInteractive
+        ? undefined
+        : async () => (await confirm({ message: "Move these files?" })) === true,
     });
     if (result.status === "refused" || result.status === "failed") process.exitCode = 1;
   },
@@ -249,8 +288,10 @@ export interface ApplyUpdateOptions extends HarnessFlags {
    * current repository gets no branch for the field). A harness flag records it anyway.
    */
   skipFieldOnlyManifest?: boolean;
+  /** Asked before the move to the 7 layout; absent: the preview is printed and the move runs. */
+  confirmMigration?: () => Promise<boolean>;
   /** Sync the PATH CLI to this runtime after the apply (single-repo update only). */
-  syncPathCli?: boolean;
+  syncPathCli?: "ask" | "print";
 }
 
 export type ApplyUpdateResult =
@@ -261,6 +302,8 @@ export type ApplyUpdateResult =
       stats: ApplyStats;
       /** Files of the selected harnesses, and `CLAUDE.md`, this run changed (not part of `stats`). */
       claudeWritten: string[];
+      /** Lines this run added to `.gitignore` (not part of `stats`). */
+      ignoreLines: string[];
     }
   | { status: "no-manifest" }
   /** Mission Kit 7 layout, lease held or stale CLI: nothing was written. */
@@ -282,7 +325,16 @@ export async function applyUpdateAtRoot(
     logger.error(NEXT_LAYOUT_MESSAGE);
     return { status: "refused", reason: NEXT_LAYOUT_MESSAGE };
   }
-  const existing = await loadAgentKitManifest(projectRoot, { onWarning: logger.warn });
+  const layout = await layoutState(projectRoot);
+  if (layout.kind === "both") {
+    const reason = `This repository has a kit manifest in ${OLD_ROOT}/ and in ${NEW_ROOT}/. Keep the folder with your current HANDOFF and plans, move the other one away, and run update again.`;
+    logger.error(reason);
+    return { status: "refused", reason };
+  }
+  let existing = await loadAgentKitManifest(projectRoot, {
+    onWarning: logger.warn,
+    ...(layout.kind === "pending" ? { rel: layout.manifestRel } : {}),
+  });
   if (!existing) {
     logger.warn(`No ${MANIFEST_RELATIVE_PATH} — run agent-kit install first.`);
     return { status: "no-manifest" };
@@ -297,6 +349,20 @@ export async function applyUpdateAtRoot(
       what: "another live session writes this workspace, so update will not rewrite L0",
       next: "run agent-kit update again (--force applies anyway; operator choice)",
     });
+    logger.error(reason);
+    return { status: "refused", reason };
+  }
+
+  // An update from an old tag installs old files, so it must not read as an update to this CLI.
+  const pinned = await blockingPinnedRef({
+    cwd: projectRoot,
+    registry: options.registry,
+    ref: options.ref,
+    manifest: existing,
+    version: KIT_VERSION,
+  });
+  if (pinned) {
+    const reason = new PinnedRefError(pinned, "update").message;
     logger.error(reason);
     return { status: "refused", reason };
   }
@@ -330,13 +396,36 @@ export async function applyUpdateAtRoot(
       return { status: "refused", reason: refusal.error };
     }
 
+    const version = await versionToRecord(registry, options);
+
+    if (layout.kind === "pending") {
+      const { pairs } = await managedPairs(registry.root, existing);
+      const kitTargets = pairs.map((pair) => pair.targetRel);
+      const kept = resolveProtectedGlobs(existing);
+      const migrated = await migrateBeforeUpdate(projectRoot, layout, {
+        kitTargets,
+        rewritten: kitTargets.filter((rel) => !isProtectedPath(rel, kept)),
+        confirm: options.confirmMigration,
+      }).catch((err: unknown) => {
+        if (err instanceof MigrationError) return { refused: err.message };
+        throw err;
+      });
+      if (migrated === null) return { status: "refused", reason: "Not moved: you said no." };
+      if ("refused" in migrated) {
+        logger.error(migrated.refused);
+        return { status: "refused", reason: migrated.refused };
+      }
+      // Its protected paths and overrides now name the new folder.
+      existing = (await loadAgentKitManifest(projectRoot)) ?? existing;
+    }
+
     // Legacy pack ids (ADR 2026-07-19_l1-pack-ids-english) are rewritten to
     // the id the registry ships; unknown ids stay and sync warns about them.
     const packIds = await canonicalizePackIds(registry.root, existing.packs);
     // Skills the registry retired (ADR 2026-11-26 third-party skill license policy).
     const retiredSkills = dropRetiredSkillIds(existing.skills);
     const next = buildManifest({
-      version: KIT_VERSION,
+      version,
       profile: existing.profile,
       packs: packIds.packs,
       skills: retiredSkills.skills,
@@ -431,16 +520,26 @@ export async function applyUpdateAtRoot(
         claudeWritten.push(...commitSection.written);
       }
     }
+    // Files the kit writes for this machine only: without their lines they read as changes.
+    const ignoreLines = isProtectedPath(GITIGNORE_REL, protectedGlobs)
+      ? []
+      : await applyKitOwnedIgnores(projectRoot);
     const onlyTheField =
       existing.harnesses === undefined &&
       Object.keys(flags).length === 0 &&
-      stats.written.length + stats.removed.length + claudeWritten.length === 0 &&
+      stats.written.length + stats.removed.length + claudeWritten.length + ignoreLines.length ===
+        0 &&
       isDeepStrictEqual(existing, next);
     if (!(options.skipFieldOnlyManifest && onlyTheField)) next.harnesses = selection.record;
     await saveManifest(projectRoot, next);
     for (const rewrite of packIds.rewrites) logger.info(formatPackIdRewrite(rewrite));
     for (const id of retiredSkills.dropped) logger.info(formatRetiredSkillDrop(id));
     logApplyStats(stats);
+    if (ignoreLines.length > 0) {
+      const count = `${ignoreLines.length} line${ignoreLines.length === 1 ? "" : "s"}`;
+      console.log(`${GITIGNORE_REL}: added ${count} for the kit's own local files`);
+      for (const line of ignoreLines) console.log(`  + ${line}`);
+    }
     // State the version actually written: a run that changes no version is a
     // legitimate outcome, but it must not read the same as one that bumps.
     const transition =
@@ -450,7 +549,10 @@ export async function applyUpdateAtRoot(
     logger.success(`Update complete: ${transition} (L3 protected paths left untouched).`);
     await feedInstallsRegistry(projectRoot);
     if (options.syncPathCli) {
-      const sync = await syncPathCliToRuntime({ runtimeVersion: KIT_VERSION });
+      const sync = await syncPathCliToRuntime({
+        runtimeVersion: KIT_VERSION,
+        ...(options.syncPathCli === "print" ? { autoInstall: false } : {}),
+      });
       for (const line of sync.lines) console.log(line);
     }
     for (const line of closing) console.warn(line);
@@ -460,6 +562,7 @@ export async function applyUpdateAtRoot(
       toVersion: next.version,
       stats,
       claudeWritten,
+      ignoreLines,
     };
   } finally {
     await registry.unlock?.();

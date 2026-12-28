@@ -35,7 +35,7 @@ Prepare and validate repository readiness before `/start-project`. This command 
 
 6. Resume the first unresolved essential check before considering any non-essential action. Do not restart completed checks or repeat confirmed facts.
 
-**Fallback:** If Task dispatch is unavailable or the worker template is missing, run the doctor scan and file reads inline (same as pre-delegation behavior: run `agent-kit doctor --json`, read the returned report, `.cursor/context/readiness.json`, `.cursor/context/config.json`, and `.cursor/agent-kit.config.json` when present).
+**Fallback:** If Task dispatch is unavailable or the worker template is missing, do it inline (run `agent-kit doctor --json`, read the returned report, `.cursor/context/readiness.json`, `.cursor/context/config.json`, and `.cursor/agent-kit.config.json` when present).
 
 ## First Useful Message
 
@@ -77,7 +77,7 @@ When complete:
 
 1. Run `agent-kit doctor --json` once more and read the refreshed report before writing completion state.
 2. Verify every check in `pillars[].checks[]` with `essential: true` has `status: "ready"`, **or** has zero `actions` and an explicit deferral (reason + recovery command) in `onboarding.deferredItems`. An essential check with a listed action always resolves through that action, never a deferral, no matter its status.
-3. Verify each remaining non-essential check is ready or explicitly deferred with both a reason and recovery action. Reject deferral for any check with `status: "blocked"`.
+3. Verify each remaining non-essential check is ready or explicitly deferred with both a reason and recovery action. The two `safety` advisories belong to gate 8 and do not hold up completion. Reject deferral for any check with `status: "blocked"`.
 4. If verification fails, leave `onboarding.status: "in_progress"` and `onboarded` unchanged, then resume the first unresolved essential check derived from `pillars[].checks[]`.
 5. Only after verification passes, merge `onboarding.status: "completed"` and `onboarded: true` into `.cursor/context/config.json` without removing other keys.
 6. **Domain-skills scaffold (optional HITL).** Before showing the final finish-setup CTA, run the scaffold gate:
@@ -89,16 +89,20 @@ When complete:
 
      Options: `Scaffold domain skills` / `Defer (record reason)` / `Skip`
 
-   - **Fallback when Ask questions is unavailable:** present the same options as a numbered list, ask the user to reply with the number or the label, and note they can always **type their own answer** if none of the options fit (equivalent of the built-in "Other" choice).
+   - Without Ask questions: a numbered list, and they can type their own answer.
 
 Domain-skills scaffold execution detail (what happens after each label): [procedure.md](../skills/core/agent-kit-onboard/procedure.md).
 
-7. End with exactly one call to action:
+7. **Staging merge (optional HITL).** Only when the report has `stagingMergeWaitsForPerson: true`, ask "Who merges into `staging` here?": `A person merges (default)` / `The agent merges after the gates` / `Not now`. Effects: same procedure.md.
+
+8. **Security files (optional HITL).** Only when `safety.dependency-updates` or `safety.disclosure` is open and not deferred, ask "Add dependency updates and a SECURITY.md?": `Add the missing files` / `Show them first` / `Skip`. Effects: same procedure.md.
+
+9. End with exactly one call to action:
    - `Next: /start-project` when the user wants to plan a deliverable.
    - `Next: finish setup` when no deliverable should start now.
 
-The domain-skills scaffold gate is not a readiness blocker; deferring or skipping it must still allow `/start-project` to proceed.
+Gates 6 to 8 are not readiness blockers; deferring or skipping them must still allow `/start-project` to proceed.
 Mission Control is also **optional** and **not** an essential readiness check. Consumer L0 installs the `/dashboard` command text but not `dashboard/**`; `agent-kit dashboard` serves the panel from the installed CLI (4.8.2 onward) when the operator wants it.
-Do not block `/start-project` on Mission Control or on the domain-skills scaffold. Do not ask about skins or external review before essentials (Hard Stop 1).
+Do not ask about skins or external review before essentials (Hard Stop 1).
 
 Agent Personas remain available through later personalization or settings. External review is offered only when a plan reaches exhaustion.

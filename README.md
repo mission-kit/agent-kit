@@ -53,12 +53,13 @@ On Claude Code before 2.1.275: `/plugin marketplace add mission-kit/agent-kit`, 
 - **Grok Build.** The desktop app reads the kit's `.cursor/` layout: slash commands land in `.cursor/commands/` (`/start-project`, `/continue-plan`, `/run-plan`, `/git-staging`, `/git-prod`, `/dashboard` and more), and confirmations use its Ask questions tool. The `grok` terminal UI reads the Claude Code files below once you trust the folder (`grok --trust`).
 - **Claude Code.** `npx missionkit@latest install` detects it (`claude` on your PATH, or your own files in `.claude/`) and registers the slash commands and hooks; `--claude` forces that and `--no-claude` leaves it out. `CLAUDE.md` plus `/agent-kit` give you the same contracts. Confirmations fall back to numbered lists. `agent-kit launch` opens Claude Code on `/run-plan` with the session named after the active plan and Remote Control on (`--all` for `/run-plan-all`; `--harness pi` opens pi instead, named the same way, with the run state in pi's footer; `--harness codex` and `--harness grok` open the Codex CLI or the Grok Build TUI on the same run and say what they cannot do: name the session, remote control, status line); `agent-kit statusline` is a status line command that shows that plan, its to-do count and the run state in color; `install --claude-statusline` (or `update --claude-statusline`) writes it into `.claude/settings.json` and leaves a status line you already set alone.
 - **Qwen Code.** `npx missionkit@latest install --qwen` (automatic when `qwen` is on your PATH) registers the slash commands, session context and shell guard in `.qwen/`. Works with a local model. See [docs/qwen-code-surface.md](docs/qwen-code-surface.md).
+- **Codex.** `npx missionkit@latest install --codex` (automatic when `codex` is on your PATH) registers the kit's commands as skills, run as `$run-plan`, plus session context and shell guard. See [docs/codex-surface.md](docs/codex-surface.md).
 - **Terminal.** `npx missionkit@latest mission-control` renders Mission Control as a live TUI in your terminal. `--once` prints a single frame and exits. Shipped in 5.6.0.
 - **Browser.** `npx missionkit@latest dashboard` serves Mission Control on `127.0.0.1`. LAN sharing is opt-in and token-gated (`dashboard-broadcast`).
 
 VS Code and Windsurf get partial config generators, not full parity.
 
-In Grok Build, Claude Code and Qwen Code, a shell guard refuses commands that throw away uncommitted work, push to `main` or force a push: [what it covers and what it does not](docs/shell-guard.md).
+In Grok Build, Claude Code, Qwen Code and Codex, a shell guard refuses commands that throw away uncommitted work, push to `main` or force a push: [what it covers and what it does not](docs/shell-guard.md).
 
 ## MCP server
 
@@ -95,7 +96,7 @@ The tools return text and write nothing to your repository. Setup for other clie
 /git-prod           staging to main, only after you say yes
 ```
 
-`install` ends with one `Next:` line naming the first command for your repository: `/agent-kit-onboard` while readiness has pending actions, otherwise `/start-project`. Type it in your agent chat: the Grok Build desktop app, or Claude Code once its commands are installed (automatic when it is detected, or `--claude`).
+`install` ends with one `Next:` line naming the first command for your repository: `/agent-kit-onboard` while an essential readiness check is open, otherwise `/start-project`. Type it in your agent chat: the Grok Build desktop app, or Claude Code once its commands are installed (automatic when it is detected, or `--claude`).
 
 Production promotion is never automatic. The kit asks; you answer.
 

@@ -2,7 +2,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { makeTempDir } from "../test-support/temp-dir.js";
-import { detectPurpose, detectSafety, isTrackedSecretFile } from "./detect-repository.js";
+import {
+  detectContext,
+  detectPurpose,
+  detectSafety,
+  isTrackedSecretFile,
+} from "./detect-repository.js";
 import { detectStack } from "./detect-stack.js";
 import { createReadinessReport } from "./readiness.js";
 import { runScanner } from "./scan.js";
@@ -46,6 +51,19 @@ describe("tracked secret matcher (derived from REQUIRED_SECRET_PATTERNS)", () =>
       "README.md",
     ]);
     expect(safety.trackedSensitiveFiles).toEqual([".env.production", "gcp-service-account.json"]);
+  });
+});
+
+describe("detectContext", () => {
+  it("does not count the rules the kit wrote, and counts the user's own", async () => {
+    const root = await makeTempDir("agent-kit-context-");
+    await mkdir(path.join(root, ".cursor", "rules"), { recursive: true });
+    await writeFile(path.join(root, ".cursor", "agent-kit.json"), "{}");
+    expect((await detectContext(root)).sources).toEqual([]);
+    await writeFile(path.join(root, ".cursor", "rules", "house-style.mdc"), "x");
+    expect((await detectContext(root)).sources.map((item) => item.value)).toEqual([
+      ".cursor/rules:Cursor rules",
+    ]);
   });
 });
 

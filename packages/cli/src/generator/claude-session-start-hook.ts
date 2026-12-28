@@ -97,13 +97,20 @@ export interface HookCommandSpec {
   projectDirVar: string;
   /** CLI arguments; also the marker that identifies the entry as the kit's. */
   marker: string;
+  /**
+   * The agent runs the command with `sh`. In a POSIX shell a `.` that cannot open its file ends
+   * the shell (exit 2 in dash, which Claude Code reads as "block this tool call"), so a
+   * repository without the resolver needs `command .` to reach the fallback.
+   */
+  posixSh?: boolean;
 }
 
 /** Resolve the CLI and run `marker` with it. Continues after `;` only when no CLI answered. */
-function resolveAndRun({ projectDirVar, marker }: HookCommandSpec, clear = ""): string {
+function resolveAndRun({ projectDirVar, marker, posixSh }: HookCommandSpec, clear = ""): string {
+  const source = posixSh ? "command ." : ".";
   // run_agent_kit quotes args (repo paths with spaces); an older resolver lacks it.
   const run = `{ if command -v run_agent_kit >/dev/null 2>&1; then run_agent_kit ${marker}; else exec $AGENT_KIT_RESOLVED ${marker}; fi; }`;
-  return `_AGENT_KIT_HOOK_ROOT="\${${projectDirVar}}"; ${clear}. "\${${projectDirVar}}/${RESOLVE_AGENT_KIT_REL}" 2>/dev/null && resolve_agent_kit && ${run};`;
+  return `_AGENT_KIT_HOOK_ROOT="\${${projectDirVar}}"; ${clear}${source} "\${${projectDirVar}}/${RESOLVE_AGENT_KIT_REL}" 2>/dev/null && resolve_agent_kit && ${run};`;
 }
 
 /** SessionStart command that prints `degradedText` when no CLI answers. */
@@ -121,7 +128,7 @@ const CLAUDE_PROJECT_DIR_VAR = "CLAUDE_PROJECT_DIR";
 
 export function buildSessionStartHookCommand(): string {
   return buildContextHookCommand(
-    { projectDirVar: CLAUDE_PROJECT_DIR_VAR, marker: SESSION_START_HOOK_MARKER },
+    { projectDirVar: CLAUDE_PROJECT_DIR_VAR, marker: SESSION_START_HOOK_MARKER, posixSh: true },
     SESSION_START_DEGRADED_TEXT,
   );
 }
@@ -143,6 +150,7 @@ export function buildGuardShellHookCommand(): string {
   return buildGuardHookCommand({
     projectDirVar: CLAUDE_PROJECT_DIR_VAR,
     marker: GUARD_SHELL_HOOK_MARKER,
+    posixSh: true,
   });
 }
 
@@ -156,7 +164,7 @@ export function buildGuardShellHookEntry(): ClaudeGuardShellHookEntry {
   return { type: "command", command: buildGuardShellHookCommand(), timeout: 10 };
 }
 
-function shellSingleQuote(text: string): string {
+export function shellSingleQuote(text: string): string {
   return `'${text.replace(/'/g, "'\\''")}'`;
 }
 

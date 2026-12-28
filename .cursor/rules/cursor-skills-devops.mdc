@@ -1,5 +1,5 @@
 ---
-description: Kit guidance for DevOps (Docker, Kubernetes, CI/CD, Terraform): staging first, build once and promote, infrastructure as code.
+description: "Kit guidance for DevOps (Docker, Kubernetes, CI/CD, Terraform): staging first, build once and promote, infrastructure as code."
 globs: "**/Dockerfile,**/docker-compose*.{yml,yaml},**/.github/**/*.yml,**/.gitlab-ci.yml,**/*.yml,**/k8s/**/*,**/*.tf,**/*.tfvars"
 alwaysApply: false
 ---

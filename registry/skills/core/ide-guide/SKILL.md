@@ -1,7 +1,7 @@
 ---
 name: IDE Guide
-description: IDE Guide skill.
-version: 0.1.0
+description: Prefer native IDE features (Cursor /resume, /worktree, /best-of-n, Agents Window) over custom rules. Use before writing a rule an IDE already covers.
+version: 0.1.1
 category: core
 ---
 

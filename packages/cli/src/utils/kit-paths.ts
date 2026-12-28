@@ -14,7 +14,10 @@ export {
   KIT_PATHS,
   KIT_SOURCE_DIR,
   KIT_SOURCE_PATHS,
+  kitLayout,
   NEXT_LAYOUT_MANIFEST_REL,
+  NEXT_ROOT,
+  OLD_ROOT,
 } from "../../../../dashboard/lib/kit-paths.mjs";
 
 /** Active handoff file (inventory SoT with plan-index). */

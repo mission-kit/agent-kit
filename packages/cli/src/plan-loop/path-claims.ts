@@ -188,9 +188,9 @@ function asRecord(owner: ClaimRecord | null): ClaimRecord | null {
 export async function readClaims(
   root: string,
   probe: Partial<ClaimProbe> = {},
+  dir: string = claimsDir(root),
 ): Promise<ClaimEntry[]> {
   const p = defaultProbe(probe);
-  const dir = claimsDir(root);
   let names: string[];
   try {
     names = await readdir(dir);

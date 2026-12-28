@@ -53,6 +53,12 @@ import {
   summarizeInstallHealth,
   writeInstallHealthSnapshot,
 } from "../readiness/install-health.js";
+import {
+  formatSecurityFiles,
+  planSecurityFiles,
+  securityBaselineLines,
+  writeSecurityFiles,
+} from "../readiness/security-files.js";
 import { runSessionLoadCheck } from "../readiness/session-load.js";
 import {
   stagingMergeRouteLines,
@@ -128,6 +134,16 @@ interface OnboardingConfigShape {
   onboarding?: {
     deferredItems?: Array<{ checkId?: unknown; reason?: unknown }>;
   };
+}
+
+/** Ids of the checks that the user put off in `/agent-kit-onboard`. */
+async function readDeferredIds(rootDir: string): Promise<Set<string>> {
+  const config = await readJson<OnboardingConfigShape>(
+    path.join(rootDir, KIT_PATHS.contract.config),
+  ).catch(() => null);
+  const items = config?.onboarding?.deferredItems;
+  if (!Array.isArray(items)) return new Set();
+  return new Set(items.flatMap(({ checkId }) => (typeof checkId === "string" ? [checkId] : [])));
 }
 
 async function readDeferredEssentials(
@@ -376,7 +392,11 @@ export function printEnvFile(envFile: EnvFileReport): void {
   if (envFile.fix && envFile.severity !== "ok") console.log(`  fix: ${envFile.fix}`);
 }
 
-export function printDoctorSummary(result: DoctorResult, rootDir: string): void {
+export function printDoctorSummary(
+  result: DoctorResult,
+  rootDir: string,
+  deferredChecks: ReadonlySet<string> = new Set(),
+): void {
   if (result.workspaceParent) {
     for (const line of workspaceParentAdvisoryLines(rootDir, result.workspaceParent, "doctor")) {
       console.log(line);
@@ -451,6 +471,7 @@ export function printDoctorSummary(result: DoctorResult, rootDir: string): void 
   for (const line of forgeEmailWarningLines(result.forgeEmail)) console.log(line);
   for (const line of branchProtectionWarningLines(result.branchProtection)) console.log(line);
   for (const line of stagingMergeRouteLines(result.stagingMergeWaitsForPerson)) console.log(line);
+  for (const line of securityBaselineLines(result.report.scan, deferredChecks)) console.log(line);
   for (const line of gitEditorAdvisoryLines(result.gitEditor)) console.log(line);
 
   // Check for ALLOW_MAIN_PUSH environment variable
@@ -547,10 +568,33 @@ export const doctorCommand = defineCommand({
       description: `Reconcile ${KIT_PATHS.contract.profile} with current scanner facts: fresh values win on shared keys, unrecognized existing keys are preserved`,
       default: false,
     },
+    "security-files": {
+      type: "enum",
+      options: ["show", "write"],
+      description:
+        "Only this, no diagnosis: show, or write, the missing dependency update configuration (Dependabot on GitHub, Renovate on GitLab) and SECURITY.md. A file that exists is never changed",
+    },
+    "private-reporting-on": {
+      type: "boolean",
+      description:
+        "With --security-files, on GitHub: you confirm that private vulnerability reporting is on, so SECURITY.md can point to it",
+      default: false,
+    },
   },
   async run({ args }) {
     // doctor writes its reports into the kit folder, and --fix-safe more than that.
     if (await refuseNextLayout(args.cwd)) return;
+    const mode = args["security-files"];
+    if (mode === "show" || mode === "write") {
+      const root = path.resolve(args.cwd);
+      const files = planSecurityFiles(await runScanner(root), {
+        privateReportingOn: args["private-reporting-on"],
+      });
+      if (mode === "write") await writeSecurityFiles(root, files);
+      const lines = args.json ? [JSON.stringify(files, null, 2)] : formatSecurityFiles(files, mode);
+      for (const line of lines) console.log(line);
+      return;
+    }
     if (!args.json) {
       // npm latest comes from the machine notice cache (one lookup a day); no
       // config.json stamp, so a consumer repo gains no new file.
@@ -589,7 +633,8 @@ export const doctorCommand = defineCommand({
       console.log(JSON.stringify(result, null, 2));
       return;
     }
-    printDoctorSummary(result, path.resolve(args.cwd));
+    const root = path.resolve(args.cwd);
+    printDoctorSummary(result, root, await readDeferredIds(root));
     if (!args["install-git-hooks"]) {
       await offerGitHooksInstall(path.resolve(args.cwd), {
         flag: false,

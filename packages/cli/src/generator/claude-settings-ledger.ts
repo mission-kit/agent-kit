@@ -62,9 +62,7 @@ export class ClaudeSettingsLedgerInvalidError extends Error {
 }
 
 type ReadState =
-  | { kind: "missing" }
-  | { kind: "invalid" }
-  | { kind: "ok"; ledger: ClaudeSettingsLedger };
+  { kind: "missing" } | { kind: "invalid" } | { kind: "ok"; ledger: ClaudeSettingsLedger };
 
 function emptyLedger(): ClaudeSettingsLedger {
   return {

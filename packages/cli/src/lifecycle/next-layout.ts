@@ -6,7 +6,7 @@
  */
 import path from "node:path";
 import { fileExists } from "../utils/fs.js";
-import { NEXT_LAYOUT_MANIFEST_REL } from "../utils/kit-paths.js";
+import { KIT_PATHS, NEXT_LAYOUT_MANIFEST_REL } from "../utils/kit-paths.js";
 
 export const NEXT_LAYOUT_COMMAND = "npx missionkit@7 update";
 export const NEXT_LAYOUT_MESSAGE = `This repository uses the Mission Kit 7 layout (${NEXT_LAYOUT_MANIFEST_REL}). Run: ${NEXT_LAYOUT_COMMAND}`;
@@ -21,6 +21,7 @@ export class NextLayoutError extends Error {
 
 /** Whether `cwd` is in a repository on the 7 layout: its manifest there or above, up to `.git`. */
 export async function usesNextLayout(cwd: string): Promise<boolean> {
+  if (KIT_PATHS.contract.manifest === NEXT_LAYOUT_MANIFEST_REL) return false; // This CLI writes it.
   let dir = path.resolve(cwd);
   for (;;) {
     if (await fileExists(path.join(dir, NEXT_LAYOUT_MANIFEST_REL))) return true;

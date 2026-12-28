@@ -69,6 +69,24 @@ Priority order:
 6. missing project context;
 7. Agent Kit component recommendations.
 
+### Dependency updates and vulnerability reporting
+
+Two advisory checks in the safety pillar, `safety.dependency-updates` and `safety.disclosure`. They never block a plan, a merge or the end of the onboarding.
+
+- The first is open when the repository has package manifests and no Dependabot or Renovate configuration. The second is open without a `SECURITY.md` in the root, `.github/` or `docs/`.
+- They read local files only. They cannot say whether alerts or private reporting are on, because those are settings of the forge.
+- `/agent-kit-onboard` asks once whether to add the files. From a terminal, `agent-kit doctor --security-files show` prints them and `write` writes the missing ones. A file that exists is never changed.
+
+| | GitHub | GitLab |
+| --- | --- | --- |
+| Update configuration | `.github/dependabot.yml`: the ecosystems found, weekly, minor and patch updates grouped | `renovate.json`: weekly, minor and patch updates grouped; Renovate finds the ecosystems |
+| Target branch | `staging` when it exists | `staging` when it exists |
+| `SECURITY.md` points to | a private vulnerability report | a confidential issue |
+| Before `SECURITY.md` is written | you confirm that private vulnerability reporting is on (`--private-reporting-on`) | nothing |
+| Yours to turn on | Dependabot alerts and security updates; in a public repository, private vulnerability reporting and the CodeQL default setup | Renovate itself: the Mend app or your own runner |
+
+The tools read their file from the default branch, so it works after it gets there. With another forge or no remote, the kit writes no file.
+
 ### Stage 4: Validate
 
 The onboarding reruns affected checks and records evidence. It completes only when:

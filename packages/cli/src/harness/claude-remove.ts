@@ -6,7 +6,7 @@
  * settings ledger records.
  * The settings ledger also records a kit row the user had written first, so such a row goes too.
  */
-import { readdir, readFile, rm } from "node:fs/promises";
+import { readFile, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 import {
   CLAUDE_ADAPTER_MARKER,
@@ -98,13 +98,25 @@ export function stripKitSettings(
   return JSON.stringify(next) === JSON.stringify(settings) ? null : next;
 }
 
+/** Drops `rel` and its parents below `stopRel` while they are empty (one folder per skill). */
+async function removeEmptyFolders(rootDir: string, rel: string, stopRel: string): Promise<void> {
+  for (let dir = rel; dir.startsWith(`${stopRel}/`); dir = path.posix.dirname(dir)) {
+    try {
+      await rmdir(resolveContained(rootDir, dir));
+    } catch {
+      return;
+    }
+  }
+}
+
 async function removeAdapters(rootDir: string, keep: readonly string[], files: HarnessFiles) {
   const result: HarnessRemoveResult = { removed: [], kept: [] };
   const ledger = await loadManagedHashLedger(rootDir);
-  const names = await readdir(path.join(rootDir, files.commandsDirRel)).catch(() => []);
-  for (const name of names.sort()) {
-    const rel = `${files.commandsDirRel}/${name}`;
-    if (!(rel in ledger.hashes) || coversPath(keep, rel)) continue;
+  const recorded = Object.keys(ledger.hashes).filter((rel) =>
+    rel.startsWith(`${files.commandsDirRel}/`),
+  );
+  for (const rel of recorded.sort()) {
+    if (coversPath(keep, rel)) continue;
     const abs = resolveContained(rootDir, rel);
     if (!(await isRealWriteTargetContained(rootDir, abs))) {
       result.kept.push(rel);
@@ -117,6 +129,7 @@ async function removeAdapters(rootDir: string, keep: readonly string[], files: H
       continue;
     }
     await rm(abs);
+    await removeEmptyFolders(rootDir, path.posix.dirname(rel), files.commandsDirRel);
     delete ledger.hashes[rel];
     result.removed.push(rel);
   }

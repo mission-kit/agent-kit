@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { KIT_PATHS } from "./kit-paths.mjs";
+import { planFrontmatter, planTodoRows } from "./plan-todos.mjs";
 
 export const OUTCOME_LEDGER_REL = KIT_PATHS.local.outcomeLedger;
 export const TEST_RESULTS_REL = KIT_PATHS.local.testResults;
@@ -55,7 +56,6 @@ const SHA_RE = /^[0-9a-f]{7,40}$/;
 const RUN_ID_RE = /^[0-9]{1,20}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}(?:[T ][0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const FULL_REVIEW_HEAD_RE = /^## Full review\b[^\n]*?\bHEAD\b[^\n]{0,24}?\b([0-9a-f]{7,40})\b/gm;
-const TODO_RE = /^\s*-\s+id:\s*(\S+)\s*\n\s*content:\s*"(?:.+)"\s*\n\s*status:\s*(\S+)/gm;
 
 const isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const safePart = (v) => (typeof v === "string" && SAFE_PART_RE.test(v) ? v : null);
@@ -126,13 +126,11 @@ export function serializeOutcomeLedger(ledger) {
   return `${JSON.stringify({ version: OUTCOME_LEDGER_VERSION, entries, sources }, null, 2)}\n`;
 }
 
-/** Parse plan frontmatter to-dos (same shape dashboard-data.mjs reads). */
+/** Plan to-dos with a status, from the shared reader (plan-todos.mjs). */
 export function parsePlanTodos(content) {
-  const fm = /^---\n([\s\S]*?)\n---/.exec(String(content ?? ""));
-  if (!fm) return [];
-  const todos = [];
-  for (const m of fm[1].matchAll(TODO_RE)) todos.push({ id: m[1], status: m[2] });
-  return todos;
+  return planTodoRows(planFrontmatter(content))
+    .filter((row) => row.status)
+    .map(({ id, status }) => ({ id, status }));
 }
 
 /**

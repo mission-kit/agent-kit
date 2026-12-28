@@ -6,7 +6,7 @@ The guard is one layer, not a sandbox. Keep branch protection on in your forge a
 
 ## What it denies
 
-The rules are the same in the Grok Build desktop app (through `.cursor/hooks.json`), Claude Code and Qwen Code.
+The rules are the same in the Grok Build desktop app (through `.cursor/hooks.json`), Claude Code, Qwen Code and Codex.
 
 | Area | Denied | Still allowed |
 |------|--------|---------------|

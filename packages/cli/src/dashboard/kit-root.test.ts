@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { kitPathAt } from "../migrate/mapping.js";
 import { importAtKitRoot, TESTED_KIT_ROOTS } from "../test-support/kit-root.js";
 import { makeTempDirSync } from "../test-support/temp-dir.js";
 
@@ -32,24 +33,22 @@ describe.each(TESTED_KIT_ROOTS)("kit folder %s", (root) => {
     const { resolveContextConfigPath } = await load();
     const fs = { existsSync, realpathSync, mkdirSync };
     const repo = realpathSync(makeTempDirSync("ak-dash-root-"));
-    const file = join(repo, root, "context/config.json");
+    const file = join(repo, kitPathAt(root, "context/config.json"));
     expect(resolveContextConfigPath(repo, fs)).toEqual({ ok: true, path: file });
     expect(existsSync(dirname(file))).toBe(true);
     expect(existsSync(join(repo, other))).toBe(false);
 
     const refused = { ok: false, error: "path escape" };
     const outside = makeTempDirSync("ak-dash-outside-");
-    write(outside, `${root}/context/config.json`);
-    symlinkSync(join(outside, root, "context/config.json"), file);
+    write(outside, kitPathAt(root, "context/config.json"));
+    symlinkSync(join(outside, kitPathAt(root, "context/config.json")), file);
     expect(resolveContextConfigPath(repo, fs)).toEqual(refused);
 
     const inside = realpathSync(makeTempDirSync("ak-dash-root-"));
-    write(inside, `${other}/context/config.json`);
-    mkdirSync(join(inside, root, "context"), { recursive: true });
-    symlinkSync(
-      join(inside, other, "context/config.json"),
-      join(inside, root, "context/config.json"),
-    );
+    write(inside, kitPathAt(other, "context/config.json"));
+    const link = join(inside, kitPathAt(root, "context/config.json"));
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(join(inside, kitPathAt(other, "context/config.json")), link);
     expect(resolveContextConfigPath(inside, fs)).toEqual(refused);
   });
 
@@ -75,9 +74,10 @@ describe.each(TESTED_KIT_ROOTS)("kit folder %s", (root) => {
       classifyReleasePending({ commits: [{ headline: "chore: x", parents: ["p"], paths: [path] }] })
         .docs === 1;
     for (const rel of ["HANDOFF.md", "memory/_index.md", "plans/a.plan.md", "dogfood/n.md"]) {
-      expect(docs(`${root}/${rel}`), rel).toBe(true);
-      expect(docs(`${other}/${rel}`), rel).toBe(false);
-      expect(docs(`x${root.slice(1)}/${rel}`), rel).toBe(false);
+      const path = kitPathAt(root, rel);
+      expect(docs(path), rel).toBe(true);
+      expect(docs(kitPathAt(other, rel)), rel).toBe(false);
+      expect(docs(`x${path.slice(1)}`), rel).toBe(false);
     }
     for (const rel of ["HANDOFF.md.bak", "commands/a.md", "plansx/a.md", "rules/r.mdc"]) {
       expect(docs(`${root}/${rel}`), rel).toBe(false);
@@ -94,7 +94,7 @@ describe.each(TESTED_KIT_ROOTS)("kit folder %s", (root) => {
       const id = folder.slice(1);
       write(repo, `${folder}/rules/${id}.mdc`);
       write(repo, `${folder}/memory/decisions/${id}.md`);
-      write(repo, `${folder}/loop-logs/tick-${logStamp(folder)}.log`);
+      write(repo, kitPathAt(folder, `loop-logs/tick-${logStamp(folder)}.log`));
     }
     write(repo, ".agent-kit/loop-logs/tick-20261203-120000000.log");
     const id = root.slice(1);
@@ -104,13 +104,13 @@ describe.each(TESTED_KIT_ROOTS)("kit folder %s", (root) => {
     ]);
     const logs = (env: Record<string, string>) =>
       cli.collectRunLogs(repo, { stateDir: cli.resolveRunnerStateDir(env) }).map((row) => row.path);
-    expect(logs({})).toEqual([`${root}/loop-logs/tick-${logStamp(root)}.log`]);
+    expect(logs({})).toEqual([kitPathAt(root, `loop-logs/tick-${logStamp(root)}.log`)]);
     for (const name of ["AGENT_KIT_STATE_ROOT", "MISSIONKIT_STATE_ROOT"]) {
       expect(logs({ [name]: ".agent-kit" })).toEqual([
         ".agent-kit/loop-logs/tick-20261203-120000000.log",
       ]);
       expect(logs({ [name]: "../elsewhere" })).toEqual([
-        `${root}/loop-logs/tick-${logStamp(root)}.log`,
+        kitPathAt(root, `loop-logs/tick-${logStamp(root)}.log`),
       ]);
     }
   });

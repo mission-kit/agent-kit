@@ -2,7 +2,7 @@
 
 Living schedule for Mission Kit recap, release, and contributor-ask drafts. Seed copy: [public-launch-announcement.md](public-launch-announcement.md) (keep that file; evolve here).
 
-**SoT for "is it shipped?":** `CHANGELOG.md` closed versions, GitHub Releases on the public repo, and live [missionkit.io](https://missionkit.io). Product version for current claims: newest closed `CHANGELOG.md` version, **5.3.0** as of 2026-08-15.
+**SoT for "is it shipped?":** `CHANGELOG.md` closed versions, GitHub Releases on the public repo, and live [missionkit.io](https://missionkit.io). Product version for current claims: the newest closed `CHANGELOG.md` version that is also live on npm. Read it there; this page carries no number on purpose.
 
 ## How to add a row
 
@@ -16,7 +16,7 @@ Living schedule for Mission Kit recap, release, and contributor-ask drafts. Seed
 | When | Kind | Hook (shipped artifact) | Status | Channels (after HITL) |
 |------|------|-------------------------|--------|------------------------|
 | 2026-08-12 | release | CHANGELOG `[5.0.0]`; npm `@dadado/agent-kit-cli@5.0.0`; missionkit.io Mission Kit 5 | **seed** (launch paste already exists) | site, GitHub, social paste in [public-launch-announcement.md](public-launch-announcement.md) |
-| After next closed CHANGELOG version | release | New `## [X.Y.Z]` plus GitHub Release | planned | site, X, optional HN/Medium |
+| After each closed minor or major version | release | New `## [X.Y.Z]` plus GitHub Release | routine: `/kit-prod` section 6 | X, LinkedIn, Bluesky, Threads, Substack ([publish pipeline](comms-publish-pipeline.md)) |
 | Weekly while `[Unreleased]` has merged staging work | recap | `[Unreleased]` bullets that are already in `staging` (do not recap unmerged WIP) | planned | X short; optional newsletter |
 | Ongoing | contributor-ask | [CONTRIBUTING.md](CONTRIBUTING.md), [contribute-upstream.md](contribute-upstream.md), community skills under `registry/skills/community/` | planned | GitHub issues, social only after Ask |
 

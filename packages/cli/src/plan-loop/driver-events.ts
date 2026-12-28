@@ -257,8 +257,7 @@ export type DriverInbound =
   | { type: "stop_after_tick"; reason?: string };
 
 export type DriverInboundParse =
-  | { ok: true; message: DriverInbound }
-  | { ok: false; error: string };
+  { ok: true; message: DriverInbound } | { ok: false; error: string };
 
 /**
  * Parse one inbound line. `hitl_reply.reply` is a 1-based number, an exact

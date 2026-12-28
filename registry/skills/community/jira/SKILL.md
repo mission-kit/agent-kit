@@ -1,7 +1,7 @@
 ---
 name: Jira
-description: Jira skill.
-version: 0.1.0
+description: Manage Jira stories, subtasks, transitions, and release readiness. Use when the project's work is tracked in Jira.
+version: 0.1.1
 category: community
 ---
 

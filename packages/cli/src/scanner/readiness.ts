@@ -8,7 +8,9 @@ import type {
   ReadinessReport,
   ReadinessStatus,
   ScanResult,
+  SecurityBaselineDetection,
 } from "../types.js";
+import { packageEcosystems } from "./detect-security-baseline.js";
 
 interface ReadinessReportOptions {
   generatorVersion: string;
@@ -58,6 +60,44 @@ function repositoryFingerprint(scan: ScanResult): string {
     agentKitVersion: scan.agentKit.version,
   };
   return createHash("sha256").update(JSON.stringify(fingerprintInput)).digest("hex");
+}
+
+/** Advisory: both may stay open. They read files, so they cannot say what the forge has on. */
+function securityBaselineChecks(baseline: SecurityBaselineDetection | undefined): ReadinessCheck[] {
+  if (!baseline) return [];
+  const { updateConfig, disclosureFile } = baseline;
+  const packages = packageEcosystems(baseline);
+  const evidence = (value: string | undefined): DetectionEvidence[] =>
+    value ? [{ source: "file", value }] : [];
+  const advise = (ready: boolean, id: string, text: string) =>
+    ready ? [] : [action(id, "manual", text, "user")];
+  const updated = packages.length === 0 || updateConfig !== undefined;
+  return [
+    check(
+      "safety.dependency-updates",
+      "Dependency updates",
+      updated ? "ready" : "manual",
+      false,
+      evidence(updateConfig),
+      advise(
+        updated,
+        "configure-dependency-updates",
+        `Configure dependency updates (${packages.join(", ")}): Dependabot or Renovate`,
+      ),
+    ),
+    check(
+      "safety.disclosure",
+      "Vulnerability reporting",
+      disclosureFile ? "ready" : "manual",
+      false,
+      evidence(disclosureFile),
+      advise(
+        disclosureFile !== undefined,
+        "add-security-policy",
+        "Add a SECURITY.md that says how to report a vulnerability in private",
+      ),
+    ),
+  ];
 }
 
 function buildPillars(scan: ScanResult): ReadinessPillarReport[] {
@@ -233,6 +273,7 @@ function buildPillars(scan: ScanResult): ReadinessPillarReport[] {
                   ),
                 ],
       ),
+      ...securityBaselineChecks(scan.securityBaseline),
     ]),
     pillar("stack-tooling", [
       check(

@@ -9,7 +9,7 @@
  */
 
 /** Also the flag names: `--<id>` / `--no-<id>`. In registry order. */
-export const HARNESS_IDS = ["claude", "qwen"] as const;
+export const HARNESS_IDS = ["claude", "qwen", "codex"] as const;
 export type HarnessId = (typeof HARNESS_IDS)[number];
 
 export interface HarnessDetectOptions {

@@ -37,6 +37,8 @@
     "git-autogit",
     "git-staging.md",
     "git-prod.md",
+    "kit-staging.md",
+    "kit-prod.md",
     "git-secrets-safety.mdc"
   ]
 }

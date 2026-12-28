@@ -6,12 +6,12 @@ Target architecture for Agent Kit distribution and contribution. Complements [re
 
 | Surface | Repo | Owns | Does not own |
 |---------|------|------|----------------|
-| **Private** | `agent-kit-dev` | CLI (`packages/`), generators, CI secrets, sync tooling, roadmap/plans, experiments, dogfood session state | Canonical registry after cutover |
-| **Public** | `agent-kit` | **Canonical registry** (`registry/**`), L0 samples under `.cursor/{rules,commands,hooks}`, packs, docs consumers need, CONTRIBUTING + PR gate | Private history, HANDOFF, memory, plans |
+| **Private** | `agent-kit-dev` | CLI (`packages/`), **registry** (`registry/**`), generators, CI secrets, sync tooling, roadmap/plans, experiments, dogfood session state | Outside PRs (they open on public) |
+| **Public** | `agent-kit` | Published copy of the registry (`registry/**`), L0 samples under `.cursor/{rules,commands,hooks}`, packs, docs consumers need, CONTRIBUTING + PR gate | Private history, HANDOFF, memory, plans |
 | **Paid (R2)** | MCP product | Managed updates, premium/private packs, team context | Free static registry (stays public) |
 
 ```text
-Private (core + feats) ──promote mature artifact──► Public registry (PRs + tags)
+Private (core + registry) ──staging, main, sync──► Public (published copy + tags)
        ▲                                              │
        │ consume registry URL                         │ agent-kit install/add/update
        └────────────── Fleet projects ◄───────────────┘
@@ -23,59 +23,49 @@ Private (core + feats) ──promote mature artifact──► Public registry (P
 
 `sync-public`, `sync-landing` and `publish-engine` run on the **private** repo on `v*` tags. `publish-npm` runs on the **public** repo (ADR `2026-10-26_npm-publish-from-public-repo-oidc-provenance`, Accepted). It runs on the public `v*` tag that `sync-public` creates, on a GitHub-hosted runner, with npm trusted publishing (OIDC) and provenance and no npm token. A public `v*` tag ruleset gates it. `sync-public` and `sync-landing` need the private tree and `landing/` is factory-only, so they stay private together with `publish-engine`. Details: [repository-boundaries.md](repository-boundaries.md#flow-git-staging--git-prod--public).
 
+## Registry route
+
+Since 2026-12-27 the factory owns `registry/**` (ADR `2026-07-19_sync-preserve-public-owned-registry`, Amend 2026-12-27):
+
+1. A skill, pack or persona is written in private, with `registry/registry.json` rebuilt by `node scripts/build-registry.mjs`.
+2. It goes through staging and main, and `scripts/sync-public.mjs` replaces the public copy, with append-only history.
+3. An outside PR still opens on public. A maintainer applies it in private ([External contributions](repository-boundaries.md#external-contributions)).
+4. When public `registry/` has content that the factory never had, the sync stops before any public change and names the files. `scripts/public-tree-preflight.mjs` runs the same check before the tag.
+
 ## Phases
 
-### Phase A - legacy (mirror) ⚠️ DEPRECATED
+### Phase A and Phase B - closed
 
-- Registry **authored** in private; `scripts/sync-public.mjs` copies allowlist (including `registry/**`) to public with **append-only** history.
-- Fleet may already resolve remote registry via public URL (`DEFAULT_REGISTRY_URL` → `agent-kit`).
-- Community PRs on public are possible but can be overwritten if private re-syncs the same paths - treat public registry edits as needing a **promote-back** into private until Phase B.
-
-**Status:** Phase A is deprecated. Manifest no longer includes `registry/**`; private registry writes do not publish.
-
-### Phase B - registry-canonical public (cutover) 🚀 COMPLETE
-
-1. [x] **Stop** syncing `registry/**` from private → public (manifest exclusion landed: include removed, `!registry/**` present).
-2. Public `registry/**` is the only write path for skills/packs (PRs + maintainers).
-3. Private **consumes** public registry like any consumer (`--url` / cache) when developing CLI; optional local `registry/` checkout for offline tests only (not SoT).
-4. Promote flow for new artifacts invented in private: open PR **to public** (same gate as `agent-kit contribute`).
-5. Sync allowlist keeps CLI, docs, templates, L0 samples. Product code ships private → public via append-only sync that **preserves** public-owned `registry/**` when replacing the allowlist tree.
-
-**Status:** Phase B complete. Private `registry/` is out of the outbound sync set; public is SoT for registry; contribute is public-first; leak audit + public-URL install/update dogfood passed (2026-07-19).
+- **Phase A** (until 2026-07-19): the sync copied `registry/**` to public without checking the public copy.
+- **Phase B** (2026-07-19 to 2026-12-27): public owned `registry/**`, and the sync kept the public copy.
 
 ### Phase C - marketplace + paid
 
 - `f7-marketplace` - ✅ catalog versioning + gate docs ([marketplace.md](marketplace.md)); live Marketplace submission = ops/HITL.
 - `f7-mcp-pago` - ✅ product spec (private doc); implementation gated on free marketplace.
 
-## Manifest adjustments
+## Manifest
 
-| Glob | Phase A | Phase B |
-|------|---------|---------|
-| `registry/**` | included (mirror) | **excluded** from private→public sync |
-| `packages/**`, `docs/**`, L0 `.cursor/**` samples | included | included |
-| Session paths | always excluded | always excluded |
+| Glob | In the public sync |
+|------|--------------------|
+| `registry/**` | included, with the check above |
+| `packages/**`, `docs/**`, L0 `.cursor/**` samples | included |
+| `.github/dependabot.yml` | excluded; public keeps its own |
+| Session paths | always excluded |
 
-Cutover checklist lives in the “Phase B cutover” section of [repository-boundaries.md](repository-boundaries.md). `scripts/public-sync.manifest` excludes `registry/**` (`!registry/**`); do not re-add the include.
+## Promote a mature artifact (runbook)
 
-**Manifest exclude landed:** Private registry edits no longer publish via sync. Author registry changes on public only.
-
-## Promote mature artifact (runbook)
-
-When a skill/pack/rule is ready to leave private experiments:
-
-1. Ensure content passes contribute gate (hygiene, no secrets, no session state).
-2. Prefer `agent-kit contribute --write` from a consumer **or** copy into a branch that targets **public** `agent-kit`.
-3. Open PR → `main` (public) with Conventional Commits; update `registry/registry.json` via `node scripts/build-registry.mjs` in that tree.
-4. Tag / release on public as needed for fleet pins.
-5. Private dogfood: `agent-kit update --url https://github.com/mission-kit/agent-kit --ref <tag>` (or `@ main` until a release tag).
+1. Ensure the content passes the contribute gate (hygiene, no secrets, no session state).
+2. Copy it to `registry/` on a branch of the private repo, or run `agent-kit contribute --write` from a consumer into that checkout.
+3. Rebuild the catalog with `node scripts/build-registry.mjs` and open the PR to `staging`.
+4. It reaches public with the next release.
 
 Do **not** `/git-prod` as part of promote; private prod remains HITL for CLI releases.
 
 ## CLI defaults
 
 - Remote registry default URL already points at the **public** repo (`packages/cli` `DEFAULT_REGISTRY_URL`).
-- After Phase B, private CI should not treat local `registry/` as publish SoT - only as optional cache.
+- Private CI checks that `registry/registry.json` matches its sources.
 
 ## Acceptance (`f7-topologia-repos`)
 

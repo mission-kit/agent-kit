@@ -4,6 +4,7 @@
  * (piped stdin, CI, VS Code output panels without TTY).
  */
 
+import { execFile } from "node:child_process";
 import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -22,6 +23,8 @@ export function isNonInteractive(): boolean {
 export interface ConfirmProjectRootOptions {
   nonInteractive: boolean;
   command: "install" | "update";
+  /** The caller asks its own question with this path in it: no confirm for a valid root. */
+  asksLater?: boolean;
   /** Bypass the ambiguous-root guard. */
   forceRoot?: boolean;
 }
@@ -63,6 +66,39 @@ export async function findNestedRepoChildren(resolved: string): Promise<string[]
   return nested;
 }
 
+/** Files a file manager leaves in a folder nobody has used yet. */
+const FOLDER_METADATA = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+
+/**
+ * A new, empty folder outside every Git work tree, with `git` available: `install` offers
+ * `git init` there. Never `/` or the home directory.
+ */
+export async function isNewProjectFolder(resolved: string): Promise<boolean> {
+  if (resolved === path.parse(resolved).root || resolved === path.resolve(homedir())) return false;
+  const names = await readdir(resolved).catch(() => null);
+  if (!names || names.some((name) => !FOLDER_METADATA.has(name))) return false;
+  const git = await runGit(["rev-parse", "--is-inside-work-tree"], resolved);
+  return git.started && !git.ok;
+}
+
+/** `git init` in `resolved`; throws with Git's message when it fails. */
+export async function gitInit(resolved: string): Promise<void> {
+  const git = await runGit(["init"], resolved);
+  if (!git.ok) throw new Error(`git init failed: ${git.output.trim() || "git did not start"}`);
+}
+
+function runGit(
+  args: string[],
+  cwd: string,
+): Promise<{ started: boolean; ok: boolean; output: string }> {
+  return new Promise((resolve) => {
+    execFile("git", args, { cwd, encoding: "utf8" }, (error, stdout, stderr) => {
+      const started = (error as NodeJS.ErrnoException | null)?.code !== "ENOENT";
+      resolve({ started, ok: error === null, output: `${stderr}${stdout}` });
+    });
+  });
+}
+
 export type ProjectRootValidation =
   | { ok: true }
   /**
@@ -89,12 +125,13 @@ export async function validateProjectRoot(resolved: string): Promise<ProjectRoot
       ok: false,
       reason: `Refused ${resolved}: no .git and no ${MANIFEST_RELATIVE_PATH}.`,
       recovery: [
-        "Starting from an empty folder? Pick one of these:",
+        "Starting a new project here? Pick one of these:",
         "  1. git init          - then re-run. Recommended: readiness and the",
         "                         staging -> prod flow both want Git.",
         "  2. --force-root      - install without Git. /agent-kit-onboard will",
         "                         still offer to initialize it later.",
-        "  3. Answer yes to the 'Proceed anyway?' prompt in an interactive terminal.",
+        "  3. Run it in an interactive terminal: it offers git init in an empty folder,",
+        "                         and asks 'Proceed anyway?' in one with files.",
         "Or re-run from the project directory you actually meant.",
       ].join("\n"),
     };
@@ -150,7 +187,7 @@ export async function confirmProjectRoot(
     return resolved;
   }
 
-  if (opts.nonInteractive) {
+  if (opts.nonInteractive || opts.asksLater) {
     return resolved;
   }
 

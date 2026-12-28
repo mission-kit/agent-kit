@@ -21,18 +21,19 @@ import {
 } from "../generator/claude-statusline-setting.js";
 import { findKitCliOnPath } from "../lifecycle/kit-bin.js";
 import { cliCommand, NPX_CLI_PREFIX, withoutNpxCachePath } from "../lifecycle/npx-run.js";
+import { loadAgentKitManifest } from "../manifest/index.js";
 import { findOnPath } from "../utils/find-on-path.js";
 import { fileExists } from "../utils/fs.js";
 import { probeGuardHook } from "./guard-probe.js";
 import type { HarnessAdvisory } from "./types.js";
-import { recordedHarnessIds, updateWithHarness } from "./update-flags.js";
+import { updateWithHarness } from "./update-flags.js";
 
 /**
  * Soft advisory: `.claude/` exists (kit-load always emits `.claude/commands/agent-kit.md`)
  * but some installed `.cursor/commands/*.md` have no `.claude/commands/<name>.md`
  * pointer adapter, so `/run-plan`, `/handoff` etc. are not recognized in Claude Code.
  * Silent without `.claude/`, without installed kit commands to adapt, or when the manifest
- * lists other coding agents only. Read-only:
+ * has a list of coding agents without Claude Code in it (an empty list included). Read-only:
  * adoption is the operator's `agent-kit update --claude` (issue #92).
  */
 export async function assessClaudeCommandAdapters(rootDir: string): Promise<string[]> {
@@ -47,8 +48,8 @@ export async function assessClaudeCommandAdapters(rootDir: string): Promise<stri
     }
   }
   if (missing.length === 0) return [];
-  const recorded = await recordedHarnessIds(root);
-  if (recorded.length > 0 && !recorded.includes("claude")) return [];
+  const manifest = await loadAgentKitManifest(root).catch(() => null);
+  if (manifest?.harnesses && !manifest.harnesses.includes("claude")) return [];
   const shown = missing.slice(0, 3).map((n) => `/${n}`);
   const more = missing.length > shown.length ? `, +${missing.length - shown.length} more` : "";
   return [

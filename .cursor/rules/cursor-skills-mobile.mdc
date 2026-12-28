@@ -1,5 +1,5 @@
 ---
-description: Kit guidance for mobile (React Native, Expo, Flutter): platform wrappers, performance, offline states, release hygiene.
+description: "Kit guidance for mobile (React Native, Expo, Flutter): platform wrappers, performance, offline states, release hygiene."
 globs: "**/*.dart,**/android/**/*,**/ios/**/*,**/App.tsx,**/app.json"
 alwaysApply: false
 ---

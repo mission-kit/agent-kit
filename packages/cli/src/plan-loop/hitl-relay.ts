@@ -488,8 +488,7 @@ export interface AskOperatorOptions {
 }
 
 export type AskOutcome =
-  | { kind: "reply"; stamp: HitlReplyStamp }
-  | { kind: "stop"; stop: HitlStop };
+  { kind: "reply"; stamp: HitlReplyStamp } | { kind: "stop"; stop: HitlStop };
 
 /**
  * One gate, one decision. Prints the list, reads one line, resolves it. The

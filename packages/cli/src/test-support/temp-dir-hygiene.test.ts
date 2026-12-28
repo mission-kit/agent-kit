@@ -83,7 +83,7 @@ describe("temp-dir hygiene rule", () => {
 describe("temp-dir hygiene guard (vitest globalSetup)", () => {
   it("runs this suite inside a private agent-kit-vitest- temp root", async () => {
     const { tmpdir } = await import("node:os");
-    expect(path.basename(tmpdir())).toMatch(/^agent-kit-vitest-/);
+    expect(path.basename(tmpdir())).toMatch(/^agent-kit-vitest-\d+-\w{6}$/);
   });
 
   it("reports every leftover entry and ignores tool caches", () => {

@@ -27,8 +27,19 @@ async function anyExists(rootDir: string, rels: readonly string[]): Promise<bool
 const CURSOR_OWNED_DIRS = [".cursor/rules", ".cursor/commands"] as const;
 
 /**
+ * Rules that kit packs install (`registry/packs/<id>/pack.json`). The managed-hash ledger
+ * does not record rules, so they are named here; a test compares the list with the packs.
+ */
+export const PACK_RULE_NAMES: ReadonlySet<string> = new Set([
+  "cursor-skills-clickup.mdc",
+  "cursor-skills-devops.mdc",
+  "cursor-skills-testing.mdc",
+  "git-secrets-safety.mdc",
+]);
+
+/**
  * True when `.cursor/rules/` or `.cursor/commands/` holds a file the kit did not
- * write: not an L0 target and not in the managed-hash ledger (packs, skills).
+ * write: not an L0 target, not a pack rule and not in the managed-hash ledger.
  */
 export async function hasUserCursorFiles(rootDir: string): Promise<boolean> {
   const kit = new Set<string>(L0_ARTIFACTS.map((artifact) => artifact.target));
@@ -42,7 +53,9 @@ export async function hasUserCursorFiles(rootDir: string): Promise<boolean> {
     }
     for (const name of names) {
       const rel = `${dir}/${name}`;
-      if (!kit.has(rel) && !(rel in ledger.hashes)) return true;
+      if (kit.has(rel) || rel in ledger.hashes) continue;
+      if (dir === ".cursor/rules" && PACK_RULE_NAMES.has(name)) continue;
+      return true;
     }
   }
   return false;

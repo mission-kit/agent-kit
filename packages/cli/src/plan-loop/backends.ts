@@ -30,13 +30,7 @@ import { UsageTally } from "./token-usage.js";
 import { VENDOR_CLI_PINS, vendorVersionStatus } from "./vendor-cli-pins.js";
 
 export type BackendId =
-  | "cursor-agent"
-  | "claude"
-  | "codex"
-  | "cursor-acp"
-  | "openrouter"
-  | "local"
-  | "grok";
+  "cursor-agent" | "claude" | "codex" | "cursor-acp" | "openrouter" | "local" | "grok";
 
 /** Test seam: `claude --version` reader (default: execFileSync). Null = unknown. */
 export type VersionFn = (bin: string) => string | null;

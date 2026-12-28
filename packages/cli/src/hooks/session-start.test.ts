@@ -7,6 +7,7 @@ import { makeTempDir } from "../test-support/temp-dir.js";
 import { formatSessionStartOutput } from "./format-session-start.js";
 import { HANDOFF_EXCERPT_MAX_BYTES } from "./handoff-excerpt.js";
 import {
+  CODEX_HOST_HITL,
   COLONY_HOST_HINT,
   CURSOR_AWARENESS_NUDGE,
   HARD_RULES,
@@ -142,7 +143,7 @@ describe("buildSessionStartAdditionalContext", () => {
       },
       updateNotice: { env: { AGENT_KIT_NO_UPDATE_CHECK: "1" } },
     };
-    const build = async (host?: "cursor" | "claude" | "pi" | "qwen") =>
+    const build = async (host?: "cursor" | "claude" | "pi" | "qwen" | "codex") =>
       (await buildSessionStartAdditionalContext(root, {}, { ...seams, host })).additional_context;
     const base = await build();
     expect(base.startsWith(HARD_RULES)).toBe(true);
@@ -153,6 +154,9 @@ describe("buildSessionStartAdditionalContext", () => {
     expect(pi).toBe(`${HARD_RULES}\n\n${PI_HOST_HITL}${base.slice(HARD_RULES.length)}`);
     const qwen = await build("qwen");
     expect(qwen).toBe(`${HARD_RULES}\n\n${QWEN_HOST_HITL}${base.slice(HARD_RULES.length)}`);
+    expect(await build("codex")).toBe(
+      `${HARD_RULES}\n\n${CODEX_HOST_HITL}${base.slice(HARD_RULES.length)}`,
+    );
   });
 
   it("pi host trims the HANDOFF excerpt to 6 KiB and leaves plan lists to the index; hard rules, HITL and the claude output keep their text", async () => {
@@ -185,7 +189,7 @@ describe("buildSessionStartAdditionalContext", () => {
       },
       updateNotice: { env: { AGENT_KIT_NO_UPDATE_CHECK: "1" } },
     };
-    const build = async (host?: "claude" | "pi" | "qwen") =>
+    const build = async (host?: "claude" | "pi" | "qwen" | "codex") =>
       (await buildSessionStartAdditionalContext(root, {}, { ...seams, host })).additional_context;
     const claude = await build("claude");
     const pi = await build("pi");
@@ -205,6 +209,7 @@ describe("buildSessionStartAdditionalContext", () => {
     expect(pi.length).toBeLessThan(claude.length);
     // Qwen Code gets the same cut as pi, with its own HITL section.
     expect(await build("qwen")).toBe(pi.replace(PI_HOST_HITL, () => QWEN_HOST_HITL));
+    expect(await build("codex")).toBe(pi.replace(PI_HOST_HITL, () => CODEX_HOST_HITL));
   });
 
   it("the Qwen Code HITL section names its question tool, the numbered-list fallback and the stops", () => {
@@ -375,6 +380,30 @@ describe("buildSessionStartAdditionalContext", () => {
     expect(additional_context).toContain("Add origin remote URL");
     expect(additional_context).toContain("`/agent-kit-onboard`");
     expect(additional_context).not.toContain("Optional readiness item: `optional.skin`");
+  });
+
+  it("is silent about optional checks that were put off or are the owner's", async () => {
+    const root = await fixtureRoot();
+    const check = (id: string) => ({
+      id,
+      essential: false,
+      status: "manual",
+      title: id,
+      actions: [{ id: `do-${id}`, recommendation: "Do it." }],
+    });
+    const snapshot = path.join(root, ".cursor", "context", "readiness.json");
+    const checks = ["git.staging-branch", "safety.disclosure"].map(check);
+    const pendingActions = checks.flatMap(({ actions }) => actions);
+    await writeFile(snapshot, JSON.stringify({ pillars: [{ checks }], pendingActions }), "utf8");
+    const before = await buildSessionStartAdditionalContext(root);
+    expect(before.additional_context).toContain("do-git.staging-branch");
+    await writeFile(
+      path.join(root, ".cursor", "context", "config.json"),
+      JSON.stringify({ onboarding: { deferredItems: [{ checkId: "git.staging-branch" }] } }),
+      "utf8",
+    );
+    const after = await buildSessionStartAdditionalContext(root);
+    expect(after.additional_context).not.toContain("## Repository readiness");
   });
 
   it("surfaces optional readiness when no essential remains", async () => {

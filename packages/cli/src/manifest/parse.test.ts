@@ -1,5 +1,6 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { inspect } from "node:util";
 import { describe, expect, it } from "vitest";
 import { makeTempDir } from "../test-support/temp-dir.js";
 import { loadAgentKitManifest } from "./index.js";
@@ -34,6 +35,42 @@ describe("parseAgentKitManifest", () => {
     expect(m.skills).toEqual(["json-data-config"]);
     expect(m.overrides?.[0]?.path).toBe(".cursor/rules/domain.mdc");
     expect(m.personalization?.origin).toBe("repository-profile");
+  });
+
+  it("converts the skill objects of old manifests, with one note for each", () => {
+    const notes: string[] = [];
+    const m = parseAgentKitManifest(
+      {
+        schemaVersion: 1,
+        version: "6.30.0",
+        skills: [
+          "json-data-config",
+          { id: "billing", path: ".cursor/skills/domain/billing", origin: "project" },
+          { id: "crm", path: ".cursor/skills/domain/crm/SKILL.md" },
+          { id: "docs-repo", path: ".cursor/skills/community/docs-repo", origin: "registry" },
+          { id: "json-data-config" },
+        ],
+      },
+      [],
+      notes,
+    );
+    expect(m.skills).toEqual(["json-data-config", "docs-repo"]);
+    expect(notes).toHaveLength(4);
+    expect(notes[0]).toContain("`billing` is a skill of this project");
+  });
+
+  it("names every entry to change, without a stack trace", () => {
+    let error: unknown;
+    try {
+      parseAgentKitManifest({ schemaVersion: 1, version: "6.30.0", skills: [{ path: "x" }, 3] });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ManifestValidationError);
+    const printed = inspect(error);
+    expect(printed).toContain("skills[0] must be a non-empty string");
+    expect(printed).toContain("skills[1] must be a non-empty string");
+    expect(printed).not.toMatch(/\n\s+at |ManifestValidationError/);
   });
 
   it("reads the harness list, empty and unknown ids included, without a warning", () => {

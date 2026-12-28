@@ -34,7 +34,7 @@
 .cursor/commands/summary.md: copy .cursor/commands/summary.md
 .cursor/commands/update.md: copy .cursor/commands/update.md
 .cursor/context/config.example.json: copy .cursor/context/config.example.json
-.cursor/context/config.json: sha256 6aebe802814940f3efdbcd69f218f5191a5dfbf05df3d2e1a390c65323543d89
+.cursor/context/config.json: sha256 d7d4f31e0a500de0acf4fc5e725edd20e54159a5df84f422e3ff2fb16edb3683
 .cursor/context/personalization.json: sha256 36961ea0201dfcf6409a113f0d184089f558a6186f5cf928722094c034c368b6
 .cursor/context/readiness.json: present
 .cursor/context/templates/adr.md: copy .cursor/context/templates/adr.md
